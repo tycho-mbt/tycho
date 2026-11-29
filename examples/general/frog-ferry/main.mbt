@@ -1,4 +1,4 @@
-// 3d/frog-ferry — a native port of the Frog Ferry pond game on tycho_3d.
+// general/frog-ferry — a native port of the Frog Ferry pond game on tycho_3d.
 //
 // Headless by default: simulates the pond, runs the gameplay state machine and
 // verifies the frame (water, floor, boat, frog tower) before writing the
@@ -296,10 +296,10 @@ fn verify_gameplay(
 ///|
 fn main {
   try {
-    let opts = @exwin.Options::parse("3d/frog-ferry")
+    let opts = @exwin.Options::parse("general/frog-ferry")
     let show_window = opts.window
     let dev = @tycho.Device::new_desc(
-      @tycho.DeviceDesc::new("3d/frog-ferry", validation=true, headless=!show_window),
+      @tycho.DeviceDesc::new("general/frog-ferry", validation=true, headless=!show_window),
     )
     let renderer = @t3d.Renderer3D::new(dev)
     let g2d = @g2d.Renderer2D::new(dev)
@@ -504,7 +504,7 @@ fn main {
       opts.capture(opts.width.to_int(), opts.height.to_int(), mixed)
       let errs = dev.validation_errors()
       println(
-        "[3d/frog-ferry] \{renderer.stats().summary()} lit=\{lit} teal=\{teal} warm=\{warm} green=\{green} hud=\{hud_diff} stack=\{game.manager.stack.height()} ferried=\{game.frogs_ferried} score=\{game.score} errs=\{errs}",
+        "[general/frog-ferry] \{renderer.stats().summary()} lit=\{lit} teal=\{teal} warm=\{warm} green=\{green} hud=\{hud_diff} stack=\{game.manager.stack.height()} ferried=\{game.frogs_ferried} score=\{game.score} errs=\{errs}",
       )
       rt.destroy()
 
@@ -520,15 +520,15 @@ fn main {
         camera,
       )
       println(
-        "[3d/frog-ferry] gameplay picked=\{picked} ferried=\{ferried} score=\{score}",
+        "[general/frog-ferry] gameplay picked=\{picked} ferried=\{ferried} score=\{score}",
       )
       let errs2 = dev.validation_errors()
       if errs == 0 && errs2 == 0 && teal > 8000 && warm > 300 && green > 200 &&
         hud_diff > 1000 && picked >= 1 && ferried >= 1 && score > 0 {
-        println("[3d/frog-ferry] OK — pond, water, boat, tower, HUD + pickup/delivery loop")
+        println("[general/frog-ferry] OK — pond, water, boat, tower, HUD + pickup/delivery loop")
       } else {
         println(
-          "[3d/frog-ferry] FAIL — errs=\{errs}/\{errs2} teal=\{teal} warm=\{warm} green=\{green} hud=\{hud_diff} picked=\{picked} ferried=\{ferried} score=\{score}",
+          "[general/frog-ferry] FAIL — errs=\{errs}/\{errs2} teal=\{teal} warm=\{warm} green=\{green} hud=\{hud_diff} picked=\{picked} ferried=\{ferried} score=\{score}",
         )
       }
     } else {
@@ -616,12 +616,12 @@ fn main {
     let leaks = dev.allocator_used_bytes()
     dev.destroy()
     if errs != 0 {
-      println("[3d/frog-ferry] validation errors: \{errs}")
+      println("[general/frog-ferry] validation errors: \{errs}")
     }
     if leaks != (0 : UInt64) {
-      println("[3d/frog-ferry] LEAK — \{leaks} bytes after destroy")
+      println("[general/frog-ferry] LEAK — \{leaks} bytes after destroy")
     }
   } catch {
-    err => println("[3d/frog-ferry] FAIL — \{err}")
+    err => println("[general/frog-ferry] FAIL — \{err}")
   }
 }
