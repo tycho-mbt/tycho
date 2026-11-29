@@ -345,6 +345,7 @@ pub(all) struct DeviceCapabilities {
   max_image_dimension_2d : Int32
   max_framebuffer_samples : Int32
   max_sampler_anisotropy : Float
+  min_uniform_buffer_offset_alignment : Int32
   supports_anisotropy : Bool
   supports_indirect_draw : Bool
   supports_bindless : Bool

@@ -1,8 +1,9 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "laplaceliu/tycho_vulkan_examples/3d/frog-ferry"
+package "laplaceliu/tycho_vulkan_examples/general/frog-ferry"
 
 import {
   "laplaceliu/tycho",
+  "laplaceliu/tycho_2d",
   "laplaceliu/tycho_3d",
   "laplaceliu/tycho_geometry",
   "laplaceliu/tycho_math",
@@ -46,6 +47,8 @@ pub fn build_floor_albedo(Theme, Int32) -> Bytes
 
 pub fn build_floor_mesh(Int32) -> @tycho_geometry.MeshData
 
+pub fn build_hud(Game, Theme, Float, Float) -> @tycho_2d.DisplayList
+
 pub fn build_hull_shell(Float, Bool) -> @tycho_geometry.MeshData
 
 pub fn build_oar() -> @tycho_geometry.MeshData
@@ -84,7 +87,15 @@ pub fn mat_rgba(@tycho_math.Vec3, a? : Float) -> @tycho_math.Vec4
 
 pub fn noise2d(Float, Float) -> Float
 
+pub fn pad_press(Boat, Float, Float, Float) -> Float
+
 pub fn pond_shore_radius(Float) -> Float
+
+pub fn record_dir() -> String
+
+pub fn record_frames() -> Int32
+
+pub fn record_sequence(String, Int32, @tycho.Device, @tycho_3d.Renderer3D, @tycho_2d.Renderer2D, @tycho_3d.Scene, Theme, Game, Boat, PondData, Ripples, PadField, Wildlife, CameraRig, @tycho_3d.CustomShader, @tycho_3d.CustomShader, Int32, Int32) -> Unit raise
 
 pub fn sample_floor_height(Float, Float) -> Float
 
@@ -244,8 +255,20 @@ pub struct Frog {
   mut swim_timer : Float
   mut spawn_timer : Float
   mut idle_phase : Float
+  lid_l : @tycho_3d.NodeId
+  lid_r : @tycho_3d.NodeId
+  throat : @tycho_3d.NodeId
+  leg_l : @tycho_3d.NodeId
+  leg_r : @tycho_3d.NodeId
+  arm_l : @tycho_3d.NodeId
+  arm_r : @tycho_3d.NodeId
+  mut blink_cooldown : Float
+  mut blink_progress : Float
+  mut croak_cooldown : Float
+  mut croak_timer : Float
 }
 pub fn Frog::new(@tycho_3d.Renderer3D, @tycho_3d.Scene, FrogAssets, Int32, @tycho_3d.NodeId) -> Self raise
+pub fn Frog::trigger_croak(Self) -> Unit
 pub fn Frog::update_visual(Self, @tycho_3d.Scene, Float, Float) -> Unit
 
 pub struct FrogAssets {
@@ -255,7 +278,10 @@ pub struct FrogAssets {
   white : @tycho_3d.MeshHandle
   pupil : @tycho_3d.MeshHandle
   glint : @tycho_3d.MeshHandle
-  limb : @tycho_3d.MeshHandle
+  throat : @tycho_3d.MeshHandle
+  eyelid : @tycho_3d.MeshHandle
+  leg : @tycho_3d.MeshHandle
+  foot : @tycho_3d.MeshHandle
   ribbon : @tycho_3d.MeshHandle
   hats : Array[@tycho_3d.MeshHandle]
   mat_green : @tycho_3d.MaterialHandle
@@ -287,6 +313,7 @@ pub struct FrogManager {
   mut color_seed : Int32
   mut next_id : Int32
 }
+pub fn FrogManager::croak_all(Self) -> Unit
 pub fn FrogManager::new(@tycho_3d.Renderer3D, @tycho_3d.Scene, PondData, Homes, Theme) -> Self raise
 pub fn FrogManager::reset_for_new_run(Self, @tycho_3d.Renderer3D, @tycho_3d.Scene, Boat, Ripples) -> Unit raise
 pub fn FrogManager::update(Self, @tycho_3d.Renderer3D, @tycho_3d.Scene, Float, Float, Bool, Boat, Ripples, @tycho_math.Vec3, @tycho_3d.NodeId) -> Unit raise
@@ -448,10 +475,6 @@ pub struct PadField {
 }
 pub fn PadField::new(@tycho_3d.Renderer3D, @tycho_3d.Scene, PondData, Theme) -> Self raise
 pub fn PadField::update(Self, @tycho_3d.Scene, Float, Boat) -> Unit
-pub fn pad_press(Boat, Float, Float, Float) -> Float
-pub fn record_dir() -> String
-pub fn record_frames() -> Int32
-pub fn record_sequence(String, Int32, @tycho.Device, @tycho_3d.Renderer3D, @tycho_2d.Renderer2D, @tycho_3d.Scene, Theme, Game, Boat, PondData, Ripples, PadField, Wildlife, CameraRig, @tycho_3d.CustomShader, @tycho_3d.CustomShader, Int32, Int32) -> Unit raise
 
 pub struct PhaseLighting {
   bg : @tycho_math.Vec3
@@ -462,6 +485,8 @@ pub struct PhaseLighting {
   hemi_ground : @tycho_math.Vec3
   hemi_intensity : Float
 }
+
+type Pilot
 
 pub struct PondData {
   pads : Array[LilyPad]
