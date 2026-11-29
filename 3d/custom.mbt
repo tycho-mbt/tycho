@@ -65,7 +65,15 @@ pub fn Renderer3D::create_custom_shader(
   } else {
     ((uniform_floats + 3) / 4) * 4
   }
-  let slot_bytes = slot_floats * 4
+  // Uniform descriptor offsets must be a multiple of the device's
+  // minUniformBufferOffsetAlignment, so stride the two frame slots by that
+  // alignment (not merely by the vec4-padded block size). Without this, slot 1
+  // of e.g. a 44-float block lands at byte 176 and trips validation on devices
+  // with a 64-byte (or 256-byte) alignment requirement.
+  let dev_align = self.dev.capabilities().min_uniform_buffer_offset_alignment
+  let align = if dev_align > 16 { dev_align } else { 16 }
+  let raw_bytes = slot_floats * 4
+  let slot_bytes = ((raw_bytes + align - 1) / align) * align
   let samples = if self.msaa {
     @tycho.SampleCount::X4
   } else {

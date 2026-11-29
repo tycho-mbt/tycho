@@ -384,6 +384,7 @@ fn dx12_capabilities(state : Dx12DeviceState) -> DeviceCapabilities {
     max_image_dimension_2d: (16384 : Int),
     max_framebuffer_samples: (1 : Int),
     max_sampler_anisotropy: (16.0 : Float),
+    min_uniform_buffer_offset_alignment: (256 : Int),
     supports_anisotropy: true,
     supports_indirect_draw: true,
     supports_bindless: false,

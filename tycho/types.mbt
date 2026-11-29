@@ -79,6 +79,10 @@ pub(all) struct DeviceCapabilities {
   max_image_dimension_2d : Int
   max_framebuffer_samples : Int
   max_sampler_anisotropy : Float
+  /// Minimum byte alignment for uniform-buffer descriptor offsets / ranges
+  /// (Vulkan `minUniformBufferOffsetAlignment`; 256 for D3D12 constant buffers).
+  /// Any ring of uniform blocks must stride by a multiple of this value.
+  min_uniform_buffer_offset_alignment : Int
   supports_anisotropy : Bool
   supports_indirect_draw : Bool
   supports_bindless : Bool

@@ -677,6 +677,7 @@ fn vk_device_create(desc : DeviceDesc) -> VkDeviceState raise RhiError {
   let mut max_dim_2d = 0
   let mut max_samples = 1
   let mut max_aniso : Float = (1.0 : Float)
+  let mut min_ubo_align = 256
   for pi = 0; pi < pcount; pi = pi + 1 {
     let pd = pdevs[pi]
     let pprops = @vk.VkPhysicalDeviceProperties::new()
@@ -691,6 +692,7 @@ fn vk_device_create(desc : DeviceDesc) -> VkDeviceState raise RhiError {
     let dim_2d = limits.get_maxImageDimension2D().reinterpret_as_int()
     let msaa = max_samples_from_mask(limits.get_framebufferColorSampleCounts())
     let aniso = limits.get_maxSamplerAnisotropy()
+    let ubo_align = limits.get_minUniformBufferOffsetAlignment().to_int()
     pprops.free()
     let qfc = FixedArray::make(1, (0 : UInt32))
     (ifn.vkGetPhysicalDeviceQueueFamilyProperties)(
@@ -721,6 +723,7 @@ fn vk_device_create(desc : DeviceDesc) -> VkDeviceState raise RhiError {
           max_dim_2d = dim_2d
           max_samples = msaa
           max_aniso = aniso
+          min_ubo_align = if ubo_align > 0 { ubo_align } else { 256 }
         }
         break
       }
@@ -823,6 +826,7 @@ fn vk_device_create(desc : DeviceDesc) -> VkDeviceState raise RhiError {
     max_image_dimension_2d: max_dim_2d,
     max_framebuffer_samples: max_samples,
     max_sampler_anisotropy: max_aniso,
+    min_uniform_buffer_offset_alignment: min_ubo_align,
     supports_anisotropy,
     supports_indirect_draw,
     supports_bindless,
