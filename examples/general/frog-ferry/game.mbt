@@ -67,7 +67,10 @@ pub struct FrogAssets {
   white : @t3d.MeshHandle
   pupil : @t3d.MeshHandle
   glint : @t3d.MeshHandle
-  limb : @t3d.MeshHandle
+  throat : @t3d.MeshHandle
+  eyelid : @t3d.MeshHandle
+  leg : @t3d.MeshHandle
+  foot : @t3d.MeshHandle
   ribbon : @t3d.MeshHandle
   hats : Array[@t3d.MeshHandle]
   mat_green : @t3d.MaterialHandle
@@ -93,6 +96,12 @@ pub fn FrogAssets::new(renderer : @t3d.Renderer3D, theme : Theme) -> FrogAssets 
   let cheek = @tgeo.sphere(radius=(0.08 : Float), width_segments=7, height_segments=5)
   let foot = @tgeo.capsule(radius=(0.072 : Float), length=(0.14 : Float), cap_segments=4, radial_segments=6)
   let leg = @tgeo.capsule(radius=(0.105 : Float), length=(0.24 : Float), cap_segments=4, radial_segments=7)
+  let eyelid = @tgeo.sphere(
+    radius=(0.182 : Float),
+    width_segments=10,
+    height_segments=6,
+    theta_length=(3.141592653589793 : Float) * (0.56 : Float),
+  )
   let brim = @tgeo.cylinder(radius_top=(0.36 : Float), radius_bottom=(0.37 : Float), height=(0.045 : Float), radial_segments=18)
   let crown = @tgeo.sphere(
     radius=(0.20 : Float),
@@ -107,10 +116,7 @@ pub fn FrogAssets::new(renderer : @t3d.Renderer3D, theme : Theme) -> FrogAssets 
     mesh_at(socket, -(0.25 : Float), (0.56 : Float), -(0.22 : Float)),
     mesh_at(socket, (0.25 : Float), (0.56 : Float), -(0.22 : Float)),
   ])
-  let belly_mesh = merge([
-    mesh_at(belly, (0.0 : Float), (0.25 : Float), -(0.10 : Float), sx=(1.02 : Float), sy=(0.68 : Float), sz=(0.96 : Float)),
-    mesh_at(throat, (0.0 : Float), (0.24 : Float), -(0.38 : Float)),
-  ])
+  let belly_mesh = mesh_at(belly, (0.0 : Float), (0.25 : Float), -(0.10 : Float), sx=(1.02 : Float), sy=(0.68 : Float), sz=(0.96 : Float))
   let cheek_mesh = merge([
     mesh_at(cheek, -(0.31 : Float), (0.34 : Float), -(0.34 : Float)),
     mesh_at(cheek, (0.31 : Float), (0.34 : Float), -(0.34 : Float)),
@@ -126,12 +132,6 @@ pub fn FrogAssets::new(renderer : @t3d.Renderer3D, theme : Theme) -> FrogAssets 
   let glint_mesh = merge([
     mesh_at(glint, -(0.30 : Float), (0.66 : Float), -(0.43 : Float)),
     mesh_at(glint, (0.30 : Float), (0.66 : Float), -(0.43 : Float)),
-  ])
-  let limb_mesh = merge([
-    mesh_at(leg, -(0.38 : Float), (0.17 : Float), (0.12 : Float)),
-    mesh_at(leg, (0.38 : Float), (0.17 : Float), (0.12 : Float)),
-    mesh_at(foot, -(0.32 : Float), (0.16 : Float), -(0.26 : Float)),
-    mesh_at(foot, (0.32 : Float), (0.16 : Float), -(0.26 : Float)),
   ])
   let hat_mesh = merge([
     mesh_at(brim, (0.0 : Float), (0.65 : Float), (0.07 : Float)),
@@ -162,7 +162,10 @@ pub fn FrogAssets::new(renderer : @t3d.Renderer3D, theme : Theme) -> FrogAssets 
     white: renderer.upload_mesh(white_mesh),
     pupil: renderer.upload_mesh(pupil_mesh),
     glint: renderer.upload_mesh(glint_mesh),
-    limb: renderer.upload_mesh(limb_mesh),
+    throat: renderer.upload_mesh(throat),
+    eyelid: renderer.upload_mesh(eyelid),
+    leg: renderer.upload_mesh(leg),
+    foot: renderer.upload_mesh(foot),
     ribbon: renderer.upload_mesh(ribbon_mesh),
     hats,
     mat_green: renderer.create_material(
@@ -224,6 +227,19 @@ pub struct Frog {
   mut swim_timer : Float
   mut spawn_timer : Float
   mut idle_phase : Float
+  // Animated sub-parts (kept as separate nodes so they can blink / puff / kick;
+  // identical mesh+material pairs still instance-batch across all frogs).
+  lid_l : @t3d.NodeId
+  lid_r : @t3d.NodeId
+  throat : @t3d.NodeId
+  leg_l : @t3d.NodeId
+  leg_r : @t3d.NodeId
+  arm_l : @t3d.NodeId
+  arm_r : @t3d.NodeId
+  mut blink_cooldown : Float
+  mut blink_progress : Float
+  mut croak_cooldown : Float
+  mut croak_timer : Float
 }
 
 ///|
@@ -242,7 +258,6 @@ pub fn Frog::new(
     (assets.white, assets.mat_white),
     (assets.pupil, assets.mat_pupil),
     (assets.glint, assets.mat_glint),
-    (assets.limb, assets.mat_limb),
     (assets.green, assets.mat_green),
     (assets.ribbon, assets.mat_ribbon),
   ]
@@ -276,6 +291,75 @@ pub fn Frog::new(
     Some(b) => scene.set_local_bounds(hat_node, Some(b))
     None => ()
   }
+  // Animated sub-parts: eyelids (blink), throat sac (croak puff), back legs and
+  // front arms (tuck / dangle / kick). Separate nodes, but shared mesh+material
+  // so the renderer still instance-batches them across every frog.
+  let mk = fn(
+    mesh : @t3d.MeshHandle,
+    mat : @t3d.MaterialHandle,
+    xf : @tmath.Transform,
+  ) -> @t3d.NodeId raise {
+    let n = renderer.create_mesh_node(scene, mesh, mat, transform=xf, parent=visual)
+    match renderer.mesh_bounds(mesh) {
+      Some(b) => scene.set_local_bounds(n, Some(b))
+      None => ()
+    }
+    n
+  }
+  let pi = (3.141592653589793 : Float)
+  let one = @tmath.Vec3::one()
+  let eye_l = @tmath.Vec3::new(-(0.25 : Float), (0.58 : Float), -(0.22 : Float))
+  let eye_r = @tmath.Vec3::new((0.25 : Float), (0.58 : Float), -(0.22 : Float))
+  let q_eye_l = @tmath.Quat::from_euler(@tmath.EulerOrder::XYZ, (0.58 : Float), (0.16 : Float), (0.0 : Float))
+  let q_eye_r = @tmath.Quat::from_euler(@tmath.EulerOrder::XYZ, (0.58 : Float), -(0.16 : Float), (0.0 : Float))
+  let q_open = @tmath.Quat::from_euler(@tmath.EulerOrder::XYZ, -pi * (0.72 : Float), (0.0 : Float), (0.0 : Float))
+  let lid_l = mk(assets.eyelid, assets.mat_green, @tmath.Transform::new(eye_l, q_eye_l * q_open, one))
+  let lid_r = mk(assets.eyelid, assets.mat_green, @tmath.Transform::new(eye_r, q_eye_r * q_open, one))
+  let throat = mk(
+    assets.throat,
+    assets.mat_belly,
+    @tmath.Transform::new(
+      @tmath.Vec3::new((0.0 : Float), (0.24 : Float), -(0.38 : Float)),
+      @tmath.Quat::identity(),
+      @tmath.Vec3::splat((0.55 : Float)),
+    ),
+  )
+  let leg_l = mk(
+    assets.leg,
+    assets.mat_limb,
+    @tmath.Transform::new(
+      @tmath.Vec3::new(-(0.38 : Float), (0.17 : Float), (0.12 : Float)),
+      @tmath.Quat::from_euler(@tmath.EulerOrder::XYZ, (0.95 : Float), (0.25 : Float), (0.42 : Float)),
+      one,
+    ),
+  )
+  let leg_r = mk(
+    assets.leg,
+    assets.mat_limb,
+    @tmath.Transform::new(
+      @tmath.Vec3::new((0.38 : Float), (0.17 : Float), (0.12 : Float)),
+      @tmath.Quat::from_euler(@tmath.EulerOrder::XYZ, (0.95 : Float), -(0.25 : Float), -(0.42 : Float)),
+      one,
+    ),
+  )
+  let arm_l = mk(
+    assets.foot,
+    assets.mat_limb,
+    @tmath.Transform::new(
+      @tmath.Vec3::new(-(0.32 : Float), (0.16 : Float), -(0.26 : Float)),
+      @tmath.Quat::from_euler(@tmath.EulerOrder::XYZ, (0.45 : Float), (0.0 : Float), (0.38 : Float)),
+      one,
+    ),
+  )
+  let arm_r = mk(
+    assets.foot,
+    assets.mat_limb,
+    @tmath.Transform::new(
+      @tmath.Vec3::new((0.32 : Float), (0.16 : Float), -(0.26 : Float)),
+      @tmath.Quat::from_euler(@tmath.EulerOrder::XYZ, (0.45 : Float), (0.0 : Float), -(0.38 : Float)),
+      one,
+    ),
+  )
   {
     node,
     visual,
@@ -292,6 +376,17 @@ pub fn Frog::new(
     swim_timer: (0.0 : Float),
     spawn_timer: (0.0 : Float),
     idle_phase: (0.0 : Float),
+    lid_l,
+    lid_r,
+    throat,
+    leg_l,
+    leg_r,
+    arm_l,
+    arm_r,
+    blink_cooldown: (2.0 : Float),
+    blink_progress: (0.0 : Float),
+    croak_cooldown: (4.0 : Float),
+    croak_timer: (0.0 : Float),
   }
 }
 
@@ -303,11 +398,71 @@ pub fn Frog::update_visual(
   dt : Float,
   elapsed : Float,
 ) -> Unit {
-  let breathe = @tmath.sin(elapsed * (2.8 : Float) + self.idle_phase) * (0.035 : Float)
+  let pi = (3.141592653589793 : Float)
+  let ph = self.idle_phase
+  // 1. Periodic cute eye blink (lid folds down over the white bulb).
+  self.blink_cooldown = self.blink_cooldown - dt
+  if self.blink_cooldown <= (0.0 : Float) && self.blink_progress <= (0.0 : Float) {
+    self.blink_progress = (0.16 : Float)
+    self.blink_cooldown = (2.2 : Float) + hash01(elapsed * (0.37 : Float) + ph) * (3.8 : Float)
+  }
+  let lid_rot = if self.blink_progress > (0.0 : Float) {
+    self.blink_progress = fmax((0.0 : Float), self.blink_progress - dt)
+    let t = @tmath.sin(self.blink_progress / (0.16 : Float) * pi)
+    @tmath.lerp_f(-pi * (0.72 : Float), (0.12 : Float), t)
+  } else {
+    -pi * (0.72 : Float)
+  }
+  let q_lid = @tmath.Quat::from_euler(@tmath.EulerOrder::XYZ, lid_rot, (0.0 : Float), (0.0 : Float))
+  let q_eye_l = @tmath.Quat::from_euler(@tmath.EulerOrder::XYZ, (0.58 : Float), (0.16 : Float), (0.0 : Float))
+  let q_eye_r = @tmath.Quat::from_euler(@tmath.EulerOrder::XYZ, (0.58 : Float), -(0.16 : Float), (0.0 : Float))
+  scene.set_rotation(self.lid_l, q_eye_l * q_lid)
+  scene.set_rotation(self.lid_r, q_eye_r * q_lid)
+
+  // 2. Idle throat-puff croak.
+  if self.state == Waiting || self.state == Stacked {
+    self.croak_cooldown = self.croak_cooldown - dt
+    if self.croak_cooldown <= (0.0 : Float) {
+      self.croak_timer = (0.44 : Float)
+      self.croak_cooldown = (3.8 : Float) + hash01(elapsed * (0.53 : Float) + ph * (1.7 : Float)) * (7.0 : Float)
+    }
+  }
+  let croak_p = if self.croak_timer > (0.0 : Float) {
+    self.croak_timer = fmax((0.0 : Float), self.croak_timer - dt)
+    @tmath.sin(self.croak_timer / (0.44 : Float) * pi)
+  } else {
+    (0.0 : Float)
+  }
+  let throat_scale = if croak_p > (0.0 : Float) {
+    @tmath.Vec3::new(
+      (0.55 : Float) + croak_p * (0.95 : Float),
+      (0.55 : Float) + croak_p * (0.85 : Float),
+      (0.55 : Float) + croak_p * (1.15 : Float),
+    )
+  } else {
+    @tmath.Vec3::splat((0.55 : Float) + (0.08 : Float) * @tmath.sin(elapsed * (3.2 : Float) + ph))
+  }
+  scene.set_scale(self.throat, throat_scale)
+  let croak_bounce = croak_p * (0.08 : Float)
+
+  // 3. Limb poses + squash & stretch per state.
+  let pose = fn(
+    id : @t3d.NodeId,
+    x : Float,
+    y : Float,
+    z : Float,
+    rx : Float,
+    ry : Float,
+    rz : Float,
+  ) -> Unit {
+    scene.set_position(id, @tmath.Vec3::new(x, y, z))
+    scene.set_rotation(id, @tmath.Quat::from_euler(@tmath.EulerOrder::XYZ, rx, ry, rz))
+  }
+  let breathe = @tmath.sin(elapsed * (2.8 : Float) + ph) * (0.035 : Float)
   match self.state {
     Spawning => {
       let u = @tmath.clamp_f(self.spawn_timer / (0.38 : Float), (0.0 : Float), (1.0 : Float))
-      let bounce = (1.0 : Float) + @tmath.sin(u * (6.283185307179586 : Float) * (1.1 : Float)) * ((1.0 : Float) - u) * (0.35 : Float)
+      let bounce = (1.0 : Float) + @tmath.sin(u * pi * (2.2 : Float)) * ((1.0 : Float) - u) * (0.35 : Float)
       let s = @tmath.smoothstep((0.0 : Float), (0.55 : Float), u) * bounce
       scene.set_scale(
         self.visual,
@@ -316,39 +471,71 @@ pub fn Frog::update_visual(
       scene.set_euler(self.visual, (0.0 : Float), (0.0 : Float), (0.0 : Float))
     }
     HoppingToStack | HoppingToPad | Delivering => {
-      let u = @tmath.clamp_f(self.hop_timer / @tmath.max_f((0.01 : Float), self.hop_duration), (0.0 : Float), (1.0 : Float))
-      let stretch = @tmath.sin(u * (3.141592653589793 : Float))
+      let u = @tmath.clamp_f(self.hop_timer / fmax((0.01 : Float), self.hop_duration), (0.0 : Float), (1.0 : Float))
+      let stretch = @tmath.sin(u * pi)
       let sxz = (1.0 : Float) - stretch * (0.16 : Float)
       let sy = (1.0 : Float) + stretch * (0.26 : Float)
       scene.set_scale(self.visual, @tmath.Vec3::new(sxz, sy, sxz))
       scene.set_euler(self.visual, ((0.5 : Float) - u) * (0.52 : Float), (0.0 : Float), (0.0 : Float))
+      pose(self.leg_l, -(0.36 : Float), (0.12 : Float), (0.18 : Float), (1.9 : Float), (0.15 : Float), (0.35 : Float))
+      pose(self.leg_r, (0.36 : Float), (0.12 : Float), (0.18 : Float), (1.9 : Float), -(0.15 : Float), -(0.35 : Float))
     }
     Falling => {
-      let kick = @tmath.sin(elapsed * (28.0 : Float) + self.idle_phase)
+      let kick = @tmath.sin(elapsed * (28.0 : Float) + ph)
       scene.set_scale(self.visual, @tmath.Vec3::new((0.95 : Float), (1.08 : Float), (0.95 : Float)))
       scene.set_euler(self.visual, kick * (0.12 : Float), (0.0 : Float), kick * (0.2 : Float))
+      pose(self.leg_l, -(0.42 : Float), (0.14 : Float), (0.14 : Float), (1.6 : Float) + kick * (0.8 : Float), (0.25 : Float), (0.72 : Float))
+      pose(self.leg_r, (0.42 : Float), (0.14 : Float), (0.14 : Float), (1.6 : Float) - kick * (0.8 : Float), -(0.25 : Float), -(0.72 : Float))
+      pose(self.arm_l, -(0.32 : Float), (0.16 : Float), -(0.26 : Float), (0.2 : Float) + kick * (0.5 : Float), (0.0 : Float), (0.9 : Float))
+      pose(self.arm_r, (0.32 : Float), (0.16 : Float), -(0.26 : Float), (0.2 : Float) - kick * (0.5 : Float), (0.0 : Float), -(0.9 : Float))
     }
     Swimming => {
-      let stroke = @tmath.sin(elapsed * (11.0 : Float) + self.idle_phase)
+      let stroke = @tmath.sin(elapsed * (11.0 : Float) + ph)
       scene.set_scale(self.visual, @tmath.Vec3::new((1.0 : Float) + stroke * (0.05 : Float), (0.9 : Float), (1.08 : Float) - stroke * (0.05 : Float)))
       scene.set_euler(self.visual, -(0.22 : Float), (0.0 : Float), (0.0 : Float))
+      pose(self.leg_l, -(0.38 : Float), (0.16 : Float), (0.18 : Float), (1.85 : Float) + stroke * (0.5 : Float), (0.35 : Float) + stroke * (0.25 : Float), (0.58 : Float))
+      pose(self.leg_r, (0.38 : Float), (0.16 : Float), (0.18 : Float), (1.85 : Float) + stroke * (0.5 : Float), -(0.35 : Float) - stroke * (0.25 : Float), -(0.58 : Float))
     }
     Stacked => {
+      // Stacked frogs dangle their chunky back legs & little arms outward.
+      let dangle = @tmath.sin(elapsed * (3.6 : Float) + ph) * (0.18 : Float)
       scene.set_scale(
         self.visual,
-        @tmath.Vec3::new((1.0 : Float) + breathe, (1.0 : Float) - breathe, (1.0 : Float) + breathe),
+        @tmath.Vec3::new(
+          (1.0 : Float) + breathe + croak_bounce * (0.4 : Float),
+          (1.0 : Float) - breathe + croak_bounce,
+          (1.0 : Float) + breathe + croak_bounce * (0.4 : Float),
+        ),
       )
       scene.set_euler(self.visual, (0.0 : Float), (0.0 : Float), (0.0 : Float))
+      pose(self.leg_l, -(0.46 : Float), (0.12 : Float), (0.06 : Float), (0.35 : Float) + dangle, (0.15 : Float), (0.92 : Float) + dangle * (0.4 : Float))
+      pose(self.leg_r, (0.46 : Float), (0.12 : Float), (0.06 : Float), (0.35 : Float) - dangle, -(0.15 : Float), -(0.92 : Float) + dangle * (0.4 : Float))
+      pose(self.arm_l, -(0.32 : Float), (0.16 : Float), -(0.26 : Float), (0.25 : Float), (0.0 : Float), (0.68 : Float))
+      pose(self.arm_r, (0.32 : Float), (0.16 : Float), -(0.26 : Float), (0.25 : Float), (0.0 : Float), -(0.68 : Float))
     }
     _ => {
+      // Seated on lily pad: legs tucked, stubby hands forward.
       scene.set_scale(
         self.visual,
-        @tmath.Vec3::new((1.0 : Float) + breathe, (1.0 : Float) - breathe, (1.0 : Float) + breathe),
+        @tmath.Vec3::new(
+          (1.0 : Float) + breathe + croak_bounce * (0.5 : Float),
+          (1.0 : Float) - breathe + croak_bounce,
+          (1.0 : Float) + breathe + croak_bounce * (0.5 : Float),
+        ),
       )
       scene.set_euler(self.visual, (0.0 : Float), (0.0 : Float), (0.0 : Float))
+      pose(self.leg_l, -(0.38 : Float), (0.17 : Float), (0.12 : Float), (0.95 : Float), (0.25 : Float), (0.42 : Float))
+      pose(self.leg_r, (0.38 : Float), (0.17 : Float), (0.12 : Float), (0.95 : Float), -(0.25 : Float), -(0.42 : Float))
+      pose(self.arm_l, -(0.32 : Float), (0.16 : Float), -(0.26 : Float), (0.45 : Float), (0.0 : Float), (0.38 : Float))
+      pose(self.arm_r, (0.32 : Float), (0.16 : Float), -(0.26 : Float), (0.45 : Float), (0.0 : Float), -(0.38 : Float))
     }
   }
-  let _ = dt
+}
+
+///|
+/// Happy croak: puff the throat sac (reference `Frog.triggerCroak`).
+pub fn Frog::trigger_croak(self : Frog) -> Unit {
+  self.croak_timer = (0.42 : Float)
 }
 
 ///|
@@ -769,6 +956,8 @@ fn spawn_on_pad(
   frog.state = if pop { Spawning } else { Waiting }
   frog.spawn_timer = (0.0 : Float)
   frog.idle_phase = hash01(fi(self.next_id) * (5.7 : Float)) * (6.283185307179586 : Float)
+  frog.blink_cooldown = (1.4 : Float) + hash01(fi(self.next_id) * (3.3 : Float)) * (3.2 : Float)
+  frog.croak_cooldown = (2.5 : Float) + hash01(fi(self.next_id) * (7.9 : Float)) * (6.0 : Float)
   self.next_id = self.next_id + 1
   scene.set_position(frog.node, @tmath.Vec3::new(pad.x, (0.05 : Float), pad.z))
   scene.set_euler(
@@ -782,6 +971,17 @@ fn spawn_on_pad(
     ripples.disturb(pad.x, pad.z, -(0.28 : Float), (0.55 : Float))
   }
   frog
+}
+
+///|
+/// Makes all frogs on pads and on the boat croak happily (reference
+/// `FrogManager.croakAll`).
+pub fn FrogManager::croak_all(self : FrogManager) -> Unit {
+  for f in self.frogs {
+    if f.state == Waiting || f.state == Stacked {
+      f.trigger_croak()
+    }
+  }
 }
 
 ///|
@@ -1012,7 +1212,14 @@ pub fn FrogManager::update(
         }
         match pad {
           Some(p) =>
-            scene.set_position(f.node, @tmath.Vec3::new(p.x, (0.05 : Float) + wave_bob(p.x, p.z, elapsed), p.z))
+            scene.set_position(
+              f.node,
+              @tmath.Vec3::new(
+                p.x,
+                (0.05 : Float) + wave_bob(p.x, p.z, elapsed) - pad_press(boat, p.x, p.z, p.radius),
+                p.z,
+              ),
+            )
           None => ()
         }
         if f.spawn_timer >= (0.38 : Float) {
@@ -1024,7 +1231,11 @@ pub fn FrogManager::update(
           let pad = self.pond.pads[f.pad_id]
           scene.set_position(
             f.node,
-            @tmath.Vec3::new(pad.x, (0.05 : Float) + wave_bob(pad.x, pad.z, elapsed), pad.z),
+            @tmath.Vec3::new(
+              pad.x,
+              (0.05 : Float) + wave_bob(pad.x, pad.z, elapsed) - pad_press(boat, pad.x, pad.z, pad.radius),
+              pad.z,
+            ),
           )
           // Look curiously at the boat when it drifts near.
           let dx = boat.px - pad.x
@@ -1188,6 +1399,8 @@ pub struct HomeSite {
   z : Float
   ring : @t3d.NodeId
   flag : @t3d.NodeId
+  group : @t3d.NodeId
+  radius : Float
   mut pulse : Float
   phase : Float
 }
@@ -1334,6 +1547,8 @@ pub fn Homes::new(
       z: pad.z,
       ring,
       flag,
+      group: home_group,
+      radius: pad.radius,
       pulse: (0.0 : Float),
       phase: fi(color) * (1.4 : Float),
     })
@@ -1348,8 +1563,13 @@ pub fn Homes::update(
   dt : Float,
   elapsed : Float,
   top_color : Int,
+  boat : Boat,
 ) -> Unit {
   for site in self.sites {
+    // Sink the home wreath/ring/signpost under the hull while the boat rows
+    // over the pad, exactly like the loose lily pads.
+    let press = pad_press(boat, site.x, site.z, site.radius)
+    scene.set_position(site.group, @tmath.Vec3::new(site.x, -press, site.z))
     let target = if top_color == site.color { (1.0 : Float) } else { (0.0 : Float) }
     site.pulse = @tmath.lerp_f(site.pulse, target, (1.0 : Float) - @tmath.exp(-(5.0 : Float) * dt))
     let scale = (1.0 : Float) + site.pulse * (0.08 : Float) + @tmath.sin(elapsed * (2.8 : Float) + site.phase) * (0.01 : Float)
@@ -1694,7 +1914,7 @@ pub fn Game::update(
     Some(f) => f.color
     None => -1
   }
-  self.homes.update(scene, clamped_dt, elapsed, top_color)
+  self.homes.update(scene, clamped_dt, elapsed, top_color, boat)
 
   // Drain this frame's gameplay events into score and toasts.
   let ev = self.manager.events

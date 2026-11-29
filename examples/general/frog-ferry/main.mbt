@@ -407,16 +407,33 @@ fn main {
 
     // Upload the custom uniform blocks for the current frame.
     let frame_upload = fn(elapsed : Float) -> Unit raise {
-      let sun_dir = game.sun_dir()
-      renderer.set_custom_uniforms(floor_shader, floor_uniforms(theme, game, boat, sun_dir, elapsed))
-      renderer.set_custom_uniforms(water_shader, water_uniforms(theme, game, boat, sun_dir, elapsed))
-      renderer.set_background(lin_rgba(srgb_v3(game.bg_color())))
-      renderer.set_fog(
-        @t3d.fog_linear(srgb_v3(game.fog_color()), near=theme.fog_near, far=theme.fog_far),
-      )
+      upload_frame_uniforms(renderer, theme, game, boat, floor_shader, water_shader, elapsed)
     }
 
-    if !show_window {
+    let promo_dir = record_dir()
+    if promo_dir != "" {
+      // Documentation hook: autopiloted frames for the README video.
+      record_sequence(
+        promo_dir,
+        record_frames(),
+        dev,
+        renderer,
+        g2d,
+        scene,
+        theme,
+        game,
+        boat,
+        pond,
+        ripples,
+        pads,
+        wildlife,
+        camera,
+        floor_shader,
+        water_shader,
+        opts.width,
+        opts.height,
+      )
+    } else if !show_window {
       // Deterministic verification run: row forward while turning, stack a
       // few frogs, then render a representative frame.
       let _ = game.start_run(GameMode::Day)
@@ -448,7 +465,7 @@ fn main {
         let steer = @tmath.sin(elapsed * (0.8 : Float)) * (0.55 : Float)
         boat.update(scene, dt, elapsed, throttle, steer, ripples, pond)
         ripples.update(dt)
-        pads.update(scene, elapsed)
+        pads.update(scene, elapsed, boat)
         wildlife.update(scene, elapsed, game.day_progress)
         camera.update(scene, dt, boat.position(), boat.vx, boat.vz)
         game.update(
@@ -562,6 +579,7 @@ fn main {
           }
         } else if croak {
           ripples.disturb(boat.px, boat.pz, -(0.3 : Float), (0.6 : Float))
+          game.manager.croak_all()
         }
 
         let (throttle, steer) = if game.state == GameState::Playing {
@@ -571,7 +589,7 @@ fn main {
         }
         boat.update(scene, dt, elapsed, throttle, steer, ripples, pond)
         ripples.update(dt)
-        pads.update(scene, elapsed)
+        pads.update(scene, elapsed, boat)
         wildlife.update(scene, elapsed, game.day_progress)
         let wheel = input.take_wheel()
         if wheel != (0.0 : Float) {

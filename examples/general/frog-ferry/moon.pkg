@@ -1,7 +1,9 @@
 pkgtype(kind: "executable")
 
 import {
+  "moonbitlang/core/env" @env,
   "laplaceliu/tycho" @tycho,
+  "laplaceliu/tycho_shader" @shader,
   "laplaceliu/tycho_2d" @g2d,
   "laplaceliu/tycho_3d" @t3d,
   "laplaceliu/tycho_geometry" @tgeo,

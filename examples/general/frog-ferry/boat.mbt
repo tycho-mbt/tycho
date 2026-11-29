@@ -430,21 +430,33 @@ pub fn Boat::spawn(
     "HatCrown",
   )
 
-  // --- Oars: a pivot at the oarlock, shaft + blade along +X ---
+  // --- Oars: a pivot at the oarlock, shaft + blade along +X. The port oar
+  // reuses the same mesh yawed 180° so each blade reaches out on its own side
+  // of the hull (a yaw keeps the triangle winding, unlike a -X scale). ---
   let oar_mesh = build_oar()
   let oar_handle = renderer.upload_mesh(oar_mesh)
+  let oar_port_handle = renderer.upload_mesh(
+    oar_mesh.transformed(
+      @tmath.Affine3::from_quat(
+        @tmath.Quat::from_axis_angle(
+          @tmath.Vec3::new((0.0 : Float), (1.0 : Float), (0.0 : Float)),
+          (3.141592653589793 : Float),
+        ),
+      ),
+    ),
+  )
   let oar_l = scene.add_group(parent=visual, name="OarPort")
   scene.set_position(oar_l, @tmath.Vec3::new(-(0.78 : Float), (0.45 : Float), -(0.33 : Float)))
   scene.set_euler(oar_l, (0.0 : Float), -(0.18 : Float), (0.24 : Float))
   let oar_l_body = renderer.create_mesh_node(
     scene,
-    oar_handle,
+    oar_port_handle,
     oar_mat,
     transform=@tmath.Transform::identity(),
     name="OarPortBody",
     parent=oar_l,
   )
-  set_mesh_bounds(renderer, scene, oar_l_body, oar_handle)
+  set_mesh_bounds(renderer, scene, oar_l_body, oar_port_handle)
 
   let oar_r = scene.add_group(parent=visual, name="OarStarboard")
   scene.set_position(oar_r, @tmath.Vec3::new((0.78 : Float), (0.45 : Float), -(0.33 : Float)))
