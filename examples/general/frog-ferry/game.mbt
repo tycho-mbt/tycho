@@ -1400,6 +1400,7 @@ pub struct HomeSite {
   ring : @t3d.NodeId
   flag : @t3d.NodeId
   group : @t3d.NodeId
+  sign : @t3d.NodeId
   radius : Float
   mut pulse : Float
   phase : Float
@@ -1548,6 +1549,7 @@ pub fn Homes::new(
       ring,
       flag,
       group: home_group,
+      sign: sign,
       radius: pad.radius,
       pulse: (0.0 : Float),
       phase: fi(color) * (1.4 : Float),
@@ -1570,6 +1572,12 @@ pub fn Homes::update(
     // over the pad, exactly like the loose lily pads.
     let press = pad_press(boat, site.x, site.z, site.radius)
     scene.set_position(site.group, @tmath.Vec3::new(site.x, -press, site.z))
+    // The 1.75-unit signpost is too tall to duck under the keel with the rest
+    // of the wreath, so it dives deeper and its pennant clears the hull.
+    scene.set_position(
+      site.sign,
+      @tmath.Vec3::new((0.0 : Float), (0.05 : Float) - press * (2.6 : Float), -site.radius * (0.52 : Float)),
+    )
     let target = if top_color == site.color { (1.0 : Float) } else { (0.0 : Float) }
     site.pulse = @tmath.lerp_f(site.pulse, target, (1.0 : Float) - @tmath.exp(-(5.0 : Float) * dt))
     let scale = (1.0 : Float) + site.pulse * (0.08 : Float) + @tmath.sin(elapsed * (2.8 : Float) + site.phase) * (0.01 : Float)

@@ -394,6 +394,9 @@ pub struct HomeSite {
   z : Float
   ring : @tycho_3d.NodeId
   flag : @tycho_3d.NodeId
+  group : @tycho_3d.NodeId
+  sign : @tycho_3d.NodeId
+  radius : Float
   mut pulse : Float
   phase : Float
 }
@@ -403,7 +406,7 @@ pub struct Homes {
   sites : Array[HomeSite]
 }
 pub fn Homes::new(@tycho_3d.Renderer3D, @tycho_3d.Scene, PondData, Theme) -> Self raise
-pub fn Homes::update(Self, @tycho_3d.Scene, Float, Float, Int32) -> Unit
+pub fn Homes::update(Self, @tycho_3d.Scene, Float, Float, Int32, Boat) -> Unit
 
 pub struct Input {
   mut enabled : Bool
@@ -440,12 +443,15 @@ pub struct LilyPad {
 }
 
 pub struct PadField {
-  nodes : Array[@tycho_3d.NodeId]
+  groups : Array[@tycho_3d.NodeId]
   pads : Array[LilyPad]
-  base_y : Array[Float]
 }
 pub fn PadField::new(@tycho_3d.Renderer3D, @tycho_3d.Scene, PondData, Theme) -> Self raise
-pub fn PadField::update(Self, @tycho_3d.Scene, Float) -> Unit
+pub fn PadField::update(Self, @tycho_3d.Scene, Float, Boat) -> Unit
+pub fn pad_press(Boat, Float, Float, Float) -> Float
+pub fn record_dir() -> String
+pub fn record_frames() -> Int32
+pub fn record_sequence(String, Int32, @tycho.Device, @tycho_3d.Renderer3D, @tycho_2d.Renderer2D, @tycho_3d.Scene, Theme, Game, Boat, PondData, Ripples, PadField, Wildlife, CameraRig, @tycho_3d.CustomShader, @tycho_3d.CustomShader, Int32, Int32) -> Unit raise
 
 pub struct PhaseLighting {
   bg : @tycho_math.Vec3

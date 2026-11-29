@@ -21,7 +21,8 @@ moon build --target native examples/general/frog-ferry
 
 ## Gameplay video
 
-Autopiloted 30 s play session (1800 frames at 60 fps) captured from the headless
+Autopiloted 30 s play session (1800 frames rendered at 60 fps, encoded at 30 fps)
+captured from the headless
 render path of this example:
 
 <video src="./frog-ferry.mp4" poster="./screenshot.png" autoplay loop muted playsinline width="800"></video>
@@ -65,7 +66,7 @@ rm -rf /tmp/frog-ferry-frames && mkdir -p /tmp/frog-ferry-frames
 FROG_FERRY_RECORD=/tmp/frog-ferry-frames FROG_FERRY_RECORD_FRAMES=1800 \
   ./_build/native/debug/build/laplaceliu/tycho_vulkan_examples/general/frog-ferry/frog-ferry
 ffmpeg -framerate 60 -i /tmp/frog-ferry-frames/frame_%04d.png \
-  -c:v libx264 -pix_fmt yuv420p -crf 24 -preset slow -movflags +faststart \
+  -vf fps=30 -c:v libx264 -pix_fmt yuv420p -crf 30 -preset slow -movflags +faststart \
   examples/general/frog-ferry/frog-ferry.mp4
 ```
 
