@@ -29,6 +29,7 @@ test "material three.js-style aliases" {
   match m.shading {
     Shading::Pbr => ()
     Shading::Unlit => fail("standard is pbr")
+    Shading::Custom(_) => fail("standard is pbr")
   }
   need(close(m.metallic, (0.25 : Float)), "standard metallic")
   need(close(m.roughness, (0.75 : Float)), "standard roughness")
@@ -36,6 +37,7 @@ test "material three.js-style aliases" {
   match b.shading {
     Shading::Unlit => ()
     Shading::Pbr => fail("basic is unlit")
+    Shading::Custom(_) => fail("basic is unlit")
   }
   let tweaked = m.with_metallic((1.0 : Float)).with_roughness((0.1 : Float)).with_base_color(hex(0xFFFFFF))
   need(close(tweaked.metallic, (1.0 : Float)) && close(tweaked.roughness, (0.1 : Float)), "with_* factors")

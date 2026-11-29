@@ -43,6 +43,10 @@ pub fn MaterialHandle::id(self : MaterialHandle) -> Int {
 pub(all) enum Shading {
   Pbr
   Unlit
+  // User-supplied SPIR-V pipeline (see `Renderer3D::create_custom_shader`).
+  // The payload is the custom-shader slot index; the renderer draws these
+  // nodes with the registered pipeline instead of the PBR family.
+  Custom(Int)
 }
 
 ///|
@@ -213,6 +217,38 @@ pub fn MaterialDesc::standard(
 /// no lighting, IBL or shadow response.
 pub fn MaterialDesc::basic(color : @tmath.Vec4) -> MaterialDesc {
   MaterialDesc::unlit(color)
+}
+
+///|
+/// A material shaded by a user-registered custom shader pipeline
+/// (`Renderer3D::create_custom_shader`), the equivalent of three.js
+/// `ShaderMaterial` / `NodeMaterial`. The PBR fields are ignored; the shader
+/// reads its parameters from the per-shader uniform block uploaded with
+/// `Renderer3D::set_custom_uniforms`. Blending and depth-write are fixed when
+/// the shader is registered, not by `alpha_mode`.
+pub fn MaterialDesc::custom(shader : CustomShader) -> MaterialDesc {
+  {
+    shading: Shading::Custom(shader.id()),
+    base_color: @tmath.Vec4::one(),
+    metallic: 0.0,
+    roughness: 1.0,
+    clearcoat: 0.0,
+    clearcoat_roughness: 0.04,
+    emissive: @tmath.Vec3::zero(),
+    sheen_color: @tmath.Vec3::zero(),
+    sheen_roughness: 0.5,
+    transmission: 0.0,
+    ior: 1.5,
+    iridescence: 0.0,
+    iridescence_ior: 1.3,
+    iridescence_thickness: 400.0,
+    alpha_mode: AlphaMode::Opaque,
+    double_sided: false,
+    albedo_tex: None,
+    normal_tex: None,
+    metallic_roughness_tex: None,
+    emissive_tex: None,
+  }
 }
 
 ///|

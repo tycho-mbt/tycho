@@ -203,6 +203,7 @@ test "material linear colors" {
   match m.shading {
     Shading::Pbr => ()
     Shading::Unlit => fail("expected pbr")
+    Shading::Custom(_) => fail("expected pbr")
   }
   let glowing = m.with_emissive(@tmath.Vec3::new(4.0, 2.0, 0.0))
   need(glowing.emissive.x == 4.0, "hdr emissive")

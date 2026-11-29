@@ -212,6 +212,12 @@ pub fn Clock::new(max_delta? : Float) -> Self
 pub fn Clock::reset(Self) -> Unit
 pub fn Clock::tick(Self, Float) -> Float
 
+#derive(Eq, @debug.Debug)
+pub(all) struct CustomShader {
+  // private fields
+}
+pub fn CustomShader::id(Self) -> Int32
+
 pub(all) struct DirectionalLight {
   color : @tycho_math.Vec3
   intensity : Float
@@ -345,6 +351,7 @@ pub(all) struct MaterialDesc {
   emissive_tex : TextureHandle?
 }
 pub fn MaterialDesc::basic(@tycho_math.Vec4) -> Self
+pub fn MaterialDesc::custom(CustomShader) -> Self
 pub fn MaterialDesc::pbr(@tycho_math.Vec4, metallic? : Float, roughness? : Float) -> Self
 pub fn MaterialDesc::standard(@tycho_math.Vec4, metallic? : Float, roughness? : Float) -> Self
 pub fn MaterialDesc::unlit(@tycho_math.Vec4) -> Self
@@ -509,6 +516,7 @@ pub fn Renderer3D::brdf_lut(Self) -> @tycho.Texture
 pub fn Renderer3D::clear_background(Self) -> Unit
 pub fn Renderer3D::clear_debug_lines(Self) -> Unit
 pub fn Renderer3D::clear_fog(Self) -> Unit
+pub fn Renderer3D::create_custom_shader(Self, FixedArray[UInt32], FixedArray[UInt32], Int32, texture_slots? : Int32, blend? : Bool, depth_write? : Bool, cull_mode? : @tycho.CullMode, depth_test? : Bool) -> CustomShader raise
 pub fn Renderer3D::create_line_node(Self, Scene, LineHandle, material? : LineMaterial, transform? : @tycho_math.Transform, name? : String, parent? : NodeId) -> NodeId
 pub fn Renderer3D::create_lod_instance(Self, Scene, LodHandle, MaterialHandle, transform? : @tycho_math.Transform, name? : String, parent? : NodeId) -> NodeId raise
 pub fn Renderer3D::create_lod_node(Self, Scene, Array[MeshHandle], Array[Float], MaterialHandle, transform? : @tycho_math.Transform, name? : String, parent? : NodeId) -> NodeId raise
@@ -521,6 +529,7 @@ pub fn Renderer3D::create_pbr_node(Self, Scene, MeshHandle, MaterialDesc, transf
 pub fn Renderer3D::create_skinned_mesh_node(Self, Scene, MeshHandle, MaterialHandle, Array[NodeId], Array[@tycho_math.Mat4], transform? : @tycho_math.Transform, name? : String, parent? : NodeId) -> NodeId raise
 pub fn Renderer3D::create_skinned_node(Self, Scene, MeshHandle, MaterialDesc, Array[NodeId], Array[@tycho_math.Mat4], transform? : @tycho_math.Transform, name? : String, parent? : NodeId) -> NodeId raise
 pub fn Renderer3D::create_texture(Self, Int32, Int32, FixedArray[Byte], srgb? : Bool) -> TextureHandle raise
+pub fn Renderer3D::custom_shader_count(Self) -> Int32
 pub fn Renderer3D::destroy(Self) -> Unit
 pub fn Renderer3D::fog(Self) -> Fog?
 pub fn Renderer3D::lines_bounds(Self, LineHandle) -> @tycho_math.Aabb3?
@@ -538,6 +547,8 @@ pub fn Renderer3D::render_swapchain(Self, @tycho.Swapchain, Scene, CameraId) -> 
 pub fn Renderer3D::render_swapchain_into(Self, @tycho.CommandBuffer, @tycho.Swapchain, Scene, CameraId) -> Unit raise
 pub fn Renderer3D::reset_taa(Self) -> Unit
 pub fn Renderer3D::set_background(Self, @tycho_math.Vec4) -> Unit
+pub fn Renderer3D::set_custom_texture(Self, CustomShader, Int32, @tycho.Texture?, sampler? : @tycho.Sampler) -> Unit raise
+pub fn Renderer3D::set_custom_uniforms(Self, CustomShader, FixedArray[Float]) -> Unit raise
 pub fn Renderer3D::set_environment(Self, @tycho.Texture, @tycho_math.Vec3, intensity? : Float) -> Unit
 pub fn Renderer3D::set_fog(Self, Fog) -> Unit
 pub fn Renderer3D::set_morph_weights(Self, NodeId, Array[Float]) -> Unit raise
@@ -653,6 +664,7 @@ pub fn Scene::world_transform(Self, NodeId) -> @tycho_math.Affine3
 pub(all) enum Shading {
   Pbr
   Unlit
+  Custom(Int32)
 }
 
 pub(all) struct ShadowDesc {

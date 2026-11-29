@@ -382,6 +382,7 @@ pub struct Renderer3D {
   priv mut present_w : Int
   priv mut present_h : Int
   priv mut stats : RenderStats3D
+  priv custom_shaders : Array[CustomShaderState]
 }
 
 ///|
@@ -548,6 +549,7 @@ fn Renderer3D::pack_material(self : Renderer3D, m : MaterialDesc) -> Unit {
   let unlit : Bool = match m.shading {
     Unlit => true
     Pbr => false
+    Custom(_) => false
   }
   let mut flags : Int = 0
   if unlit {
@@ -1281,6 +1283,7 @@ pub fn Renderer3D::new(
     present_w: 0,
     present_h: 0,
     stats: RenderStats3D::new(),
+    custom_shaders: [],
   }
 }
 
@@ -2451,6 +2454,7 @@ fn Renderer3D::render_frame(
   let solid : Array[DrawItem] = []
   let transparent : Array[DrawItem] = []
   let transmissive : Array[DrawItem] = []
+  let custom : Array[DrawItem] = []
   let line_items : Array[(NodeId, LineInstance)] = []
   for id in visible {
     match scene.payload(id) {
@@ -2476,16 +2480,20 @@ fn Renderer3D::render_frame(
             cast_shadow: inst.cast_shadow,
             transparent: is_blend_mode(mat.alpha_mode),
           }
-          if item.transparent {
-            transparent.push(item)
-          } else if mat.transmission > 0.0 &&
-            !self.meshes[mi].skinned() &&
-            self.meshes[mi].morph() == 0 {
-            // Screen-space transmission: static meshes only, drawn in the
-            // second pass against the opaque color copy.
-            transmissive.push(item)
-          } else {
-            solid.push(item)
+          match mat.shading {
+            Custom(_) => custom.push(item)
+            _ =>
+              if item.transparent {
+                transparent.push(item)
+              } else if mat.transmission > 0.0 &&
+                !self.meshes[mi].skinned() &&
+                self.meshes[mi].morph() == 0 {
+                // Screen-space transmission: static meshes only, drawn in the
+                // second pass against the opaque color copy.
+                transmissive.push(item)
+              } else {
+                solid.push(item)
+              }
           }
         }
       }
@@ -2599,6 +2607,31 @@ fn Renderer3D::render_frame(
       morph_w0: mw0,
       morph_w1: mw1,
     })
+    records = records + 1
+  }
+  // Custom-shader batches share the object-record arena with PBR; equal
+  // (mesh, material) pairs collapse into one instanced draw just like opaque.
+  let custom_batches : Array[DrawBatch] = []
+  for item in custom {
+    self.pack_object(item, scene)
+    let n = custom_batches.length()
+    if n > 0 &&
+      custom_batches[n - 1].mesh == item.mesh &&
+      custom_batches[n - 1].material == item.material {
+      custom_batches[n - 1].count = custom_batches[n - 1].count + 1
+    } else {
+      custom_batches.push({
+        mesh: item.mesh,
+        material: item.material,
+        first: records,
+        count: 1,
+        cull_cmd: -1,
+        list_offset: 0,
+        skinned: false,
+        morph_w0: 0.0,
+        morph_w1: 0.0,
+      })
+    }
     records = records + 1
   }
   let casters : Array[DrawItem] = []
@@ -2788,7 +2821,7 @@ fn Renderer3D::render_frame(
     self.line_vbuf.upload_floats(FixedArray::from_array(self.line_floats))
   }
   self.stats.upload_bytes = upload_bytes + line_verts * 24
-  self.stats.visible_nodes = solid.length() + transparent.length()
+  self.stats.visible_nodes = solid.length() + transparent.length() + custom.length()
   // CPU path: report what the frustum rejected. The GPU-driven path culls in
   // compute, so its rejected count is not known on the CPU and stays 0.
   if !gpu_cull_enabled {
@@ -3070,7 +3103,7 @@ fn Renderer3D::render_frame(
       pass.bind_texture(self.sky_pipe, 0, self.env_cube, self.env_sampler)
       pass.draw(3, 1)
     }
-    if main_count > 0 {
+    if main_count > 0 || custom_batches.length() > 0 {
       self.bind_arenas(cmd)
       let culling = cull_cmd_count > 0
       let use_rt = self.rt_enabled && self.rt_tlas is Some(_)
@@ -3304,6 +3337,15 @@ fn Renderer3D::render_frame(
           self.stats.draw_calls = self.stats.draw_calls + 1
         }
         self.bind_arenas(cmd)
+      }
+      // Custom-shader nodes (water, decals, ShaderMaterial-style surfaces):
+      // drawn after opaque PBR so they can depth-test against it, before the
+      // alpha-blended PBR pass.
+      if custom_batches.length() > 0 {
+        self.bind_arenas(cmd)
+        for b in custom_batches {
+          self.draw_custom_batch(pass, b, object_offset, object_count, slot)
+        }
       }
       for b in solid_batches {
         let mesh = self.meshes[b.mesh]
@@ -3945,6 +3987,7 @@ pub fn Renderer3D::destroy(self : Renderer3D) -> Unit {
   self.flat_normal_tex.destroy()
   self.material_sampler.destroy()
   self.shadow_atlas.destroy()
+  self.destroy_custom_shaders()
   self.material_ssbo.destroy()
   self.sky_ubo.destroy()
   self.frame_ubo.destroy()
