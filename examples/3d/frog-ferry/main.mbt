@@ -69,7 +69,7 @@ fn water_uniforms(
   out[36] = sky.x
   out[37] = sky.y
   out[38] = sky.z
-  out[39] = game.glint_intensity()
+  out[39] = game.glint_intensity() * (0.25 : Float)
 
   let foam = theme.foam.color
   out[40] = foam.x
@@ -302,6 +302,7 @@ fn main {
       @tycho.DeviceDesc::new("3d/frog-ferry", validation=true, headless=!show_window),
     )
     let renderer = @t3d.Renderer3D::new(dev)
+    let g2d = @g2d.Renderer2D::new(dev)
     let scene = @t3d.Scene::new()
     let theme = lagoon_theme()
     let pond = PondData::generate()
@@ -474,11 +475,36 @@ fn main {
       )
       renderer.render_offscreen(rt, scene, camera.cam)
       let px = rt.readback()
-      opts.capture(opts.width.to_int(), opts.height.to_int(), px)
       let (lit, teal, warm, green) = pixel_stats(px)
+      // Composite the 2D HUD over the 3D frame without clearing it.
+      let hud = build_hud(
+        game,
+        theme,
+        Float::from_int(opts.width.to_int()),
+        Float::from_int(opts.height.to_int()),
+      )
+      g2d.render_offscreen(
+        rt,
+        hud,
+        clear_color=@g2d.Color::transparent(),
+        load_op=@tycho.LoadOp::Load,
+      )
+      let mixed = rt.readback()
+      let mut hud_diff = 0
+      let mut k = 0
+      while k + 3 < px.length() {
+        let d = (px[k].to_int() - mixed[k].to_int()).abs() +
+          (px[k + 1].to_int() - mixed[k + 1].to_int()).abs() +
+          (px[k + 2].to_int() - mixed[k + 2].to_int()).abs()
+        if d > 24 {
+          hud_diff = hud_diff + 1
+        }
+        k = k + 4
+      }
+      opts.capture(opts.width.to_int(), opts.height.to_int(), mixed)
       let errs = dev.validation_errors()
       println(
-        "[3d/frog-ferry] \{renderer.stats().summary()} lit=\{lit} teal=\{teal} warm=\{warm} green=\{green} stack=\{game.manager.stack.height()} ferried=\{game.frogs_ferried} score=\{game.score} errs=\{errs}",
+        "[3d/frog-ferry] \{renderer.stats().summary()} lit=\{lit} teal=\{teal} warm=\{warm} green=\{green} hud=\{hud_diff} stack=\{game.manager.stack.height()} ferried=\{game.frogs_ferried} score=\{game.score} errs=\{errs}",
       )
       rt.destroy()
 
@@ -498,16 +524,15 @@ fn main {
       )
       let errs2 = dev.validation_errors()
       if errs == 0 && errs2 == 0 && teal > 8000 && warm > 300 && green > 200 &&
-        picked >= 1 && ferried >= 1 && score > 0 {
-        println("[3d/frog-ferry] OK — pond, water, boat, tower + pickup/delivery loop")
+        hud_diff > 1000 && picked >= 1 && ferried >= 1 && score > 0 {
+        println("[3d/frog-ferry] OK — pond, water, boat, tower, HUD + pickup/delivery loop")
       } else {
         println(
-          "[3d/frog-ferry] FAIL — errs=\{errs}/\{errs2} teal=\{teal} warm=\{warm} green=\{green} picked=\{picked} ferried=\{ferried} score=\{score}",
+          "[3d/frog-ferry] FAIL — errs=\{errs}/\{errs2} teal=\{teal} warm=\{warm} green=\{green} hud=\{hud_diff} picked=\{picked} ferried=\{ferried} score=\{score}",
         )
       }
     } else {
       let sc = @exwin_rhi.open(dev, opts)
-      game.start_run(GameMode::Day)
       input.enabled = true
       camera.snap_to(scene, boat.position())
       while true {
@@ -515,15 +540,35 @@ fn main {
         if stop {
           break
         }
+        let mut click = false
         for ev in events {
           input.handle(ev)
+          match ev {
+            @tycho.Event::MouseDown(@tycho.MouseButton::Left, _, _) => click = true
+            _ => ()
+          }
         }
         let dt = clock.tick(Float::from_double(@tycho.Swapchain::time()))
         let elapsed = clock.elapsed()
         let (w, h) = sc.framebuffer_size()
         camera.resize(scene, fi(w), fi(h))
 
-        let (throttle, steer) = input.sample()
+        let croak = input.take_croak()
+        if game.state != GameState::Playing {
+          if croak || click {
+            game.start_run(GameMode::Day)
+            game.manager.reset_for_new_run(renderer, scene, boat, ripples)
+            camera.snap_to(scene, boat.position())
+          }
+        } else if croak {
+          ripples.disturb(boat.px, boat.pz, -(0.3 : Float), (0.6 : Float))
+        }
+
+        let (throttle, steer) = if game.state == GameState::Playing {
+          input.sample()
+        } else {
+          ((0.0 : Float), (0.0 : Float))
+        }
         boat.update(scene, dt, elapsed, throttle, steer, ripples, pond)
         ripples.update(dt)
         pads.update(scene, elapsed)
@@ -548,13 +593,23 @@ fn main {
         } catch {
           _ => ()
         }
-        renderer.render_swapchain(sc, scene, camera.cam)
+        let cmd = sc.begin_frame_commands()
+        renderer.render_swapchain_into(cmd, sc, scene, camera.cam)
+        let hud = build_hud(game, theme, fi(w), fi(h))
+        g2d.render_swapchain_pass(
+          cmd,
+          sc,
+          hud,
+          clear_color=@g2d.Color::transparent(),
+        )
+        sc.end_frame(cmd)
       }
       sc.destroy()
     }
 
     let errs = dev.validation_errors()
     renderer.destroy()
+    g2d.destroy()
     ripples.destroy()
     pond_map.destroy()
     albedo.destroy()

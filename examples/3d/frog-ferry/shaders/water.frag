@@ -259,9 +259,9 @@ void main() {
         float s = behind;
         float outerTarget = 0.50 * SCALE + s * 0.354;
         float innerTarget = 0.24 * SCALE + s * 0.195;
-        float armFade = exp(-s * 0.145) * smoothstep(0.08, 0.85, s);
-        float outerArm = smoothstep(0.095, 0.020, abs(abs(localX) - outerTarget));
-        float innerArm = smoothstep(0.068, 0.015, abs(abs(localX) - innerTarget)) * 0.68;
+        float armFade = exp(-s * 0.30) * smoothstep(0.08, 0.85, s);
+        float outerArm = smoothstep(0.16, 0.05, abs(abs(localX) - outerTarget));
+        float innerArm = smoothstep(0.11, 0.03, abs(abs(localX) - innerTarget)) * 0.50;
         wakeArms = max(outerArm, innerArm) * armFade;
 
         float centerHalfW = 0.42 * SCALE + s * 0.095;
@@ -269,17 +269,17 @@ void main() {
         float churnN1 = vnoise(vec2(localX * 3.2, s * 1.85 - t * 1.8));
         float churnN2 = vnoise(vec2(localX * 6.4 + 7.3, s * 3.4 + t * 1.1));
         float churnMask = smoothstep(0.28, 0.72, churnN1 * 0.62 + churnN2 * 0.38);
-        centerTrail = smoothstep(0.40, 0.98, s) * exp(-s * 0.20) * centerBand * churnMask;
+        centerTrail = smoothstep(0.40, 0.98, s) * exp(-s * 0.35) * centerBand * churnMask;
     }
     centerTrail *= smoothstep(0.25, 1.6, boatSpeed);
     wakeArms *= smoothstep(0.25, 1.6, boatSpeed);
 
     float rawFoam = max(max(shorePrimary * 0.68, shoreRipple),
-                        max(rockFoam, max(boatFoam, centerTrail * 0.95)));
+                        max(rockFoam, max(boatFoam, centerTrail * 0.30)));
     float foamAmount = max(
         rawFoam * smoothstep(0.26, 0.58,
                              foamN1 * 0.62 + foamN2 * 0.46 + rawFoam * 0.44),
-        bowMoustache * 0.96);
+        bowMoustache * 0.60);
 
     // --- Ripple crest rings ---
     float slopeRatio = length(rGrad) / max(rCrest, 0.0008);
@@ -288,9 +288,9 @@ void main() {
     float thinRing = ringFade * smoothstep(0.18, 0.02, slopeRatio) *
                      (0.35 + radialFade * 0.65);
 
-    float vWakeAlpha = smoothstep(0.02, 0.55, length(rGrad)) * 0.22 +
-                       max(wakeArms * 0.30, centerTrail * 0.10);
-    float rippleAlpha = clamp(max(thinRing * user.uMisc.x * 8.0, vWakeAlpha), 0.0, 0.94);
+    float vWakeAlpha = smoothstep(0.02, 0.55, length(rGrad)) * 0.12 +
+                       max(wakeArms * 0.18, centerTrail * 0.06);
+    float rippleAlpha = clamp(max(thinRing * user.uMisc.x * 2.2, vWakeAlpha), 0.0, 0.55);
 
     waterColor = mix(waterColor, user.uWake.rgb, rippleAlpha);
     waterColor = mix(waterColor, user.uFoam.rgb,
@@ -344,12 +344,12 @@ void main() {
                         (1.0 - foamAmount * 0.85) * (1.0 - padMask * 0.95) *
                         user.uSkyGlint.w;
 
-    waterColor += vec3(1.0, 0.97, 0.90) * streakGlint * 1.0;
+    waterColor += vec3(1.0, 0.97, 0.90) * streakGlint * 0.55;
 
     // --- Final alpha ---
-    float alpha = max(baseAlpha, max(rippleAlpha * 0.95, padContact));
+    float alpha = max(baseAlpha, max(rippleAlpha * 0.60, padContact));
     alpha = mix(alpha, 0.88, clamp(foamAmount * user.uFoam.a, 0.0, 1.0));
-    alpha = alpha + streakGlint * 0.88 + fresnel * 0.04;
+    alpha = alpha + streakGlint * 0.50 + fresnel * 0.04;
     float edgeFeather = smoothstep(0.0, 0.14, depth);
     alpha = clamp(alpha, 0.0, 0.96) * edgeFeather;
 
