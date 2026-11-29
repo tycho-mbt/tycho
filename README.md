@@ -18,6 +18,36 @@
 
 *`laplaceliu/tycho_ui` declarative gallery via `examples/ui/gallery`.*
 
+![Tycho 3D Layer — binary glTF, physical glass, thin-film iridescence, HDR sky & spot shadows](examples/3d/iridescence-lamp/screenshot.png)
+
+*`laplaceliu/tycho_3d` layer via `examples/3d/iridescence-lamp` (three.js `webgl_loader_gltf_iridescence` port).*
+
+<video src="examples/general/frog-ferry/frog-ferry.mp4" poster="examples/general/frog-ferry/screenshot.png" autoplay loop muted playsinline width="800"></video>
+
+*`Frog Ferry` — a complete pond game in pure MoonBit (3D world + 2D HUD composition) via `examples/general/frog-ferry`; the clip above is recorded from the example's own headless render path ([README](examples/general/frog-ferry/README.md)).*
+
+## What's New
+
+- **`laplaceliu/tycho_3d` (0.11)** — a three.js-inspired 3D layer on top of the RHI: arena scene graph
+  with generation-checked `NodeId`s, glTF/binary-glTF loading, `AnimationClip` / `AnimationMixer`,
+  forward PBR with split-sum IBL, shadow atlas, TAA, SSAO, MSAA, bloom + ACES, physical
+  clearcoat/sheen/iridescence/transmission, GPU skinning, morph targets, distance LOD, automatic
+  instancing, GPU-driven culling, picking with a per-mesh BVH, and `ShaderMaterial`-style custom
+  shader pipelines.
+- **`laplaceliu/tycho_geometry` (0.11)** — zero-dependency mesh data layer: canonical
+  `MeshData`, parametric primitives (box/sphere/cylinder/cone/torus/tube/capsule/plane,
+  `catmull_rom_chain`, …), merging/transform/normal utilities and geometry-only glTF/OBJ IO.
+  Compiles on `native`, `wasm` and `js`.
+- **`laplaceliu/tycho_image` (0.9)** — pure-MoonBit `stb_image` v2.34 decoder (PNG, JPEG, BMP,
+  TGA, GIF, PSD, HDR, PNM) plus `Image` helpers; the C `stb_image.h` shim is gone.
+- **DX12 is complete** — the generated full-surface COM layer covers 125 interfaces / 2753 methods
+  (100% of `d3d12.h` + `dxgi*.h`) behind coverage gates, with raw device/command-list/DXGI/state
+  examples, ray query and a live Vulkan↔DX12 shared-memory + fence interop example.
+- **One example contract** — `examples/exwin` owns the CLI, window and 800x600 capture policy for
+  every example, and each example verifies headless before it ever opens a window.
+- **`Frog Ferry`** — a full game example (pond, rowboat physics, frog tower, day cycle, HUD) that
+  cross-checks gameplay state, ships a screenshot and a recorded gameplay video.
+
 ## Architecture (Multi-Module Workspace)
 
 | Module (`mooncakes.io`) | Directory | Purpose | Native Link Deps |
@@ -26,20 +56,30 @@
 | `laplaceliu/tycho_dx12` | `dx12/` | Pure-MoonBit Direct3D 12 bindings: device, command list, DXIL pipeline, render target + readback, resource-state tracking, DXGI flip-model swapchain, plus a generated **full-surface** COM dispatch layer (125 interfaces / 2753 methods, 100% of d3d12.h + dxgi*.h, with a coverage gate); runtime loads `d3d12.dll` / `dxgi.dll`, no import libs | *(none)* |
 | `laplaceliu/tycho_window` | `window/` | Thin native window + input events + Vulkan WSI surface helper across Linux (Wayland/X11 via `dlopen`), Windows (Win32 via `LoadLibraryA`), and macOS (Cocoa + `CAMetalLayer` via `dlopen`) | *(none)* |
 | `laplaceliu/tycho_shader` | `shader/` | GLSL (`glslangValidator`), Slang (`slangc`), pure-MoonBit SPIR-V reflection (`reflect_spirv`), & PPM/BMP/PNG/HDR image helpers | *(none)* |
-| `laplaceliu/tycho` | `tycho/` | Unified pure-MoonBit RHI over Vulkan 1.3 dynamic rendering, sync2, 2 frames-in-flight, free-list sub-allocator, auto-reflected pipelines (`from_spirv`), MRT, mipmaps, storage images, bindless, mesh shaders, inline Ray Query (BLAS/TLAS), stencil state, and GPU timestamps; typed math seams via `tycho_math` (`push_constants_mat4`, `RayInstanceDesc::from_affine3`); `BackendKind::Dx12` selects the DX12 backend (present/clear/draw/readback, uniform slots via root CBVs, vertex/index buffers, multi-slot texture+sampler descriptor tables, UAV compute, depth targets, multi-render-target output with sRGB formats, indirect draws (including GPU-side counts), timestamps, push constants (root constants) and storage buffers, and mesh shader pipelines today; everything else raises `BackendUnsupported` instead of silently doing nothing) | *(none)* |
+| `laplaceliu/tycho` | `tycho/` | Unified pure-MoonBit RHI over Vulkan 1.3 dynamic rendering, sync2, 2 frames-in-flight, free-list sub-allocator, auto-reflected pipelines (`from_spirv`), MRT, mipmaps, storage images, bindless, mesh shaders, inline Ray Query (BLAS/TLAS), stencil state, GPU timestamps, and custom `ShaderMaterial` pipelines with aligned UBO slots; typed math seams via `tycho_math` (`push_constants_mat4`, `RayInstanceDesc::from_affine3`); `BackendKind::Dx12` selects the DX12 backend (present/clear/draw/readback, uniform slots via root CBVs, vertex/index buffers, multi-slot texture+sampler descriptor tables, UAV compute, depth targets, multi-render-target output with sRGB formats, indirect draws (including GPU-side counts), timestamps, push constants (root constants), storage buffers and mesh shader pipelines); everything else raises `BackendUnsupported` instead of silently doing nothing | *(none)* |
 | `laplaceliu/tycho_math` | `math/` | Zero-dependency pure-MoonBit fixed-dimension graphics & geometry math: `Vec2/3/4`, `IVec`/`UVec`, `Quat`, column-major `Mat2/3/4`, `Affine2/3`, `Transform`, clip-space-aware projections, `Ray`/`Aabb`/`Frustum`, std140/std430 packing, batch kernels | *(none)* |
+| `laplaceliu/tycho_geometry` | `geometry/` | Zero-dependency CPU content layer: canonical `MeshData` (positions/normals/uvs/indices + optional tangents, colors, skin, morph targets), parametric primitive generators, merge/transform/line/tube utilities, and geometry-only glTF/OBJ parsing; no GPU dependency, runs on `native` / `wasm` / `js` | *(none)* |
+| `laplaceliu/tycho_image` | `image/` | Typed image IO: pure-MoonBit `stb_image` v2.34 decoder (PNG/JPEG/BMP/TGA/GIF/PSD/HDR/PNM + zlib), `Image`/`ImageFormat` helpers, and golden-data parity with the upstream C implementation | *(none)* |
 | `laplaceliu/tycho_2d` | `2d/` | Skia/Impeller-inspired pure-MoonBit 2D engine: `Canvas`/`DisplayList`, AOT embedded SPIR-V pipelines, Tier-1 SDF/gradient/atlas batcher, pure-MoonBit TrueType + built-in font & `Paragraph` layout, Tier-2 Stencil-then-Cover paths & strokes, `save_layer`, and Gaussian `BackdropFilter` blur | *(none)* |
+| `laplaceliu/tycho_3d` | `3d/` | three.js-inspired 3D layer over the RHI: arena scene graph with generation-checked `NodeId`, dirty-flag transforms, frustum culling and reparenting; `AnimationClip` / `AnimationMixer`; `Renderer3D` forward PBR (metallic-roughness, clearcoat, sheen, thin-film iridescence, screen-space transmission), shadow atlas with PCF, point cube shadows, split-sum IBL + PMREM, TAA, SSAO, MSAA, bloom + ACES; glTF/GLB instances with physical extensions; skinning, morph targets, distance LOD, automatic instancing, GPU-driven culling, BVH picking, fog, debug/line nodes, `OrbitCamera`/`FlyCamera`, and 2D HUD composition | *(none)* |
 | `laplaceliu/tycho_ui` | `ui/` | Flutter-inspired declarative UI framework: Widget/Element/RenderObject/Layer trees, fine-grained `Signal[T]`, single-pass `BoxConstraints` (`Row`/`Column`/`Stack`/`Wrap`), `GestureArena`, `TextField`, `ThemeData`, virtualized `ListView`, `AppRunner` & headless `WidgetTester` | *(none)* |
 | `laplaceliu/tycho_codegen` *(private)* | `codegen/` | Khronos `vk.xml` → MoonBit + C shim generator | *(none)* |
-| `laplaceliu/tycho_vulkan_examples` *(private)* | `examples/` | Pure-MoonBit examples grouped by the module they teach: `examples/vulkan/` (low-level `tycho_vulkan` API suites), `examples/rhi/` (unified `@tycho` RHI over Vulkan), `examples/dx12/` (the DX12 family: the raw `tycho_dx12` binding plus the `@tycho` examples running on `BackendKind::Dx12`), `examples/window/`, `examples/2d/`, `examples/3d/`, `examples/geometry/`, `examples/ui/`, and `examples/general/` for cross-module compositions; the shared window/CLI policy lives in `examples/exwin`, `examples/exwin_rhi`, `examples/exwin_native` and `examples/exwin_2d` | *(none)* |
+| `laplaceliu/tycho_vulkan_examples` *(private)* | `examples/` | 118 pure-MoonBit examples grouped by the module they teach: `examples/vulkan/` (32 low-level `tycho_vulkan` API suites), `examples/rhi/` (21 unified `@tycho` RHI demos), `examples/dx12/` (23 DX12 binding + backend demos), `examples/3d/` (29 `tycho_3d` scenes), `examples/2d/` (7), `examples/window/` (2), `examples/geometry/`, `examples/ui/`, and `examples/general/` (2 cross-module compositions: `frog-ferry`, `3d-hud`); the shared window/CLI policy lives in `examples/exwin`, `examples/exwin_rhi`, `examples/exwin_native` and `examples/exwin_2d` | *(none)* |
 
 Documentation:
 - [Architecture Overview](docs/architecture.md)
 - [RHI Programming Guide](docs/rhi-guide.md)
+- [`laplaceliu/tycho_3d` guide and three.js mapping](3d/README.md)
+- [`laplaceliu/tycho_geometry`](geometry/README.md) · [`laplaceliu/tycho_image`](image/README.md)
+- [Example conventions (CLI, headless-first, 800x600 screenshots)](examples/README.md)
 
-Planned next phase:
-- Grow `laplaceliu/tycho_dx12` from its M1a hand-written surface to the generated full binding + DXGI presentation, then add the DX12 backend under `laplaceliu/tycho`.
-- Add `laplaceliu/tycho_metal` (macOS/iOS), plus cross-platform shader compilation (SPIR-V today, DXIL/MSL artifacts next).
+Roadmap:
+- `laplaceliu/tycho_metal` (macOS/iOS) on the same RHI surface, plus cross-platform shader
+  compilation (SPIR-V today, DXIL/MSL artifacts next).
+- Per-object motion vectors so TAA stops ghosting fast geometry; ray-traced SSAO/GI next to the
+  existing ray-query sun shadows.
+- Grow `tycho_3d` toward the rest of the three.js example catalogue (skinned crowds, morph-heavy
+  characters, post-processing chain) and keep every port verified at 800x600.
 
 ## Key Design Improvements for `mooncakes.io`
 
@@ -47,6 +87,7 @@ Planned next phase:
 2. **Self-contained vendored headers**: Vulkan 1.4.363 C headers (including `vk_video/`) live inside `vulkan/include/vulkan/` and are included via relative `#include "include/vulkan/vulkan.h"` — requiring **zero `-I` flags** and **zero Vulkan SDK** for downstream consumers. `1.4.363` is only the Khronos header/spec revision shipped with the package: it never forces a matching loader, because every command is fetched through `vkGetInstanceProcAddr` / `vkGetDeviceProcAddr` and the RHI requests API version **1.3**.
 3. **Zero link flags across Linux, Windows & macOS**: `laplaceliu/tycho_vulkan` and `laplaceliu/tycho_window` load Vulkan (`libvulkan.so.1` / `vulkan-1.dll` / `libvulkan.1.dylib` / `libMoltenVK.dylib`) and windowing libraries (`libwayland-client.so.0`, `libX11.so.6`, `user32.dll`, `AppKit` + `QuartzCore`) dynamically at runtime, so downstream executables need **no `cc-link-flags`** (`-lvulkan`, `-lX11`, `vulkan-1.lib`, or `-framework`). `vk.xml` stays in `codegen/registry/` so the published `laplaceliu/tycho_vulkan` tarball stays compact (~1.3 MB).
 4. **Compile-time ABI audit**: generated stubs embed thousands of static-assert checks (`_Static_assert` / C89 fallback for MSVC) enforcing `sizeof(C type) <= MoonBit type width` across all generated struct fields and scalar command parameters.
+5. **Layered 2D/3D instead of one monolith**: `tycho_math` and `tycho_geometry` are leaf packages, `tycho` (RHI) depends only on the math façade, and `tycho_2d` / `tycho_3d` compose the RHI with the content layers — enforced by `tools/check-math-layering.sh` and `tools/check-3d-layering.sh`.
 
 ## Runtime Requirements (downstream users)
 
@@ -87,7 +128,7 @@ Still manual:
 1. **New platform header**: the update script only refreshes the headers this package already vendors and *lists* the ones upstream adds; pass `--add-headers` to adopt them (this also widens the compilable surface that `tools/coverage.py` measures). If a backend needs one, add a matching `VK_USE_PLATFORM_*` entry to the `platforms` map in `codegen/main.mbt` (plus WSI wiring in `tycho_window`).
 2. **The RHI is hand-written** and stays on Vulkan 1.3: header bumps do not move its runtime requirement. Adopting a newer core version is a deliberate change in `tycho/vk_backend.mbt` (`set_apiVersion`), not part of an upgrade.
 3. **Doc numbers** (`813` commands, `5,520` constants, `664/664` coverage) are quoted for 1.4.363 and need a refresh; `tools/coverage.py` recomputes them from `vk.xml`.
-4. **Package versions**: bump the seven published `moon.mod` versions (`vulkan`, `shader`, `window`, `math`, `tycho`, `2d`, `ui`) and republish in dependency order; dependents pin exact versions (`@0.7.0` / `@0.8.1` / `@0.9.0` today), so their `import` lines move too.
+4. **Package versions**: bump the ten published `moon.mod` versions (`vulkan`, `shader`, `window`, `math`, `geometry`, `image`, `tycho`, `2d`, `3d`, `ui`) and republish in dependency order; dependents pin exact versions (`@0.8.0` / `@0.9.0` / `@0.10.0` / `@0.11.0` today), so their `import` lines move too.
 
 ## Linux Vulkan API Coverage
 
@@ -114,14 +155,19 @@ moon test --target native
 # 4. Run every pure-MoonBit verification example on lavapipe + NVIDIA
 ./tools/run-all.sh both
 
-# 5. Measure reproducible Linux Vulkan API coverage
+# 5. 2D and 3D family gates (every ICD, plus layer-purity checks)
+./tools/run-2d-gates.sh
+./tools/run-3d-gates.sh
+
+# 6. Measure reproducible Linux Vulkan API coverage
 ./tools/coverage.py
 
-# 6. CI gates
+# 7. CI gates
 ./verify.sh                # fast gate: moon check + every package's unit tests + 10 headless examples
 ./check-generated.sh       # codegen zero-diff check
 ./check-examples-pure.sh   # assert zero .c / native-stub in examples
 ./check-math-layering.sh   # tycho_math stays a leaf; RHI uses @tmath only in its façade
+./tools/check-3d-layering.sh  # tycho_3d only talks to the RHI façade + math/geometry
 ```
 
 `./verify.sh` builds on demand and only needs *a* Vulkan driver, so it is the
@@ -199,9 +245,12 @@ Install in downstream MoonBit packages with:
 moon add laplaceliu/tycho_vulkan
 moon add laplaceliu/tycho_shader
 moon add laplaceliu/tycho_window
-moon add laplaceliu/tycho
 moon add laplaceliu/tycho_math
+moon add laplaceliu/tycho_geometry
+moon add laplaceliu/tycho_image
+moon add laplaceliu/tycho
 moon add laplaceliu/tycho_2d
+moon add laplaceliu/tycho_3d
 moon add laplaceliu/tycho_ui
 ```
 
@@ -213,9 +262,12 @@ Or publish from source in dependency order (after `moon login` as `laplaceliu`):
 (cd vulkan && moon publish)
 (cd shader && moon publish)
 (cd window && moon publish)
-(cd math && moon publish)   # tycho depends on it, so math goes first
-(cd tycho && moon publish)
+(cd math && moon publish)
+(cd geometry && moon publish)   # 3d depends on it
+(cd image && moon publish)      # 2d / 3d depend on it
+(cd tycho && moon publish)      # RHI: needs math
 (cd 2d && moon publish)
+(cd 3d && moon publish)
 (cd ui && moon publish)
 ```
 
