@@ -350,12 +350,13 @@ pub fn build_floor_mesh(segments : Int) -> @tgeo.MeshData {
       let c = ((j + 1) * n + i + 1).reinterpret_as_uint()
       let d = (j * n + i + 1).reinterpret_as_uint()
       // (a, c, d) and (a, d, b) face +Y.
+      // Both triangles wind CCW seen from +Y so back-face culling keeps them.
       indices[out] = a
       indices[out + 1] = c
       indices[out + 2] = d
       indices[out + 3] = a
-      indices[out + 4] = d
-      indices[out + 5] = b
+      indices[out + 4] = b
+      indices[out + 5] = c
       out = out + 6
     }
   }

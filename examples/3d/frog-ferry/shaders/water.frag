@@ -320,9 +320,9 @@ void main() {
     float twinkle2 = vnoise(vec2(uAcross * 4.6 - t * 3.10, uAlong * 6.2 + t * 2.45) + 19.4);
     float fastFlicker = smoothstep(0.38, 0.86, twinkle1 * 0.6 + twinkle2 * 0.4);
 
-    float dashLayer1 = smoothstep(0.84, 0.965, ridgeA * ridgeB * 1.18 + twinkle1 * 0.16) *
+    float dashLayer1 = smoothstep(0.90, 0.985, ridgeA * ridgeB * 1.18 + twinkle1 * 0.16) *
                        fastFlicker;
-    float dashLayer2 = smoothstep(0.88, 0.98, ridgeB * twinkle2 * 1.15) *
+    float dashLayer2 = smoothstep(0.93, 0.995, ridgeB * twinkle2 * 1.15) *
                        smoothstep(0.35, 0.85, clusterMask);
 
     vec2 cGrid = vec2(uAcross * 1.15 + t * 0.16, uAlong * 2.35 - t * 0.32);
@@ -344,7 +344,7 @@ void main() {
                         (1.0 - foamAmount * 0.85) * (1.0 - padMask * 0.95) *
                         user.uSkyGlint.w;
 
-    waterColor += vec3(1.0, 0.97, 0.90) * streakGlint * 1.55;
+    waterColor += vec3(1.0, 0.97, 0.90) * streakGlint * 1.0;
 
     // --- Final alpha ---
     float alpha = max(baseAlpha, max(rippleAlpha * 0.95, padContact));

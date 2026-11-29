@@ -57,19 +57,28 @@ float vnoise(vec2 p) {
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
-// Classic animated caustic web (three iterations is plenty at pond scale).
-float causticWeb(vec2 p, float t) {
-    vec2 i = p;
-    float c = 0.0;
-    float inten = 0.005;
-    for (int n = 0; n < 3; n++) {
-        float tt = t * (1.0 - (3.5 / float(n + 1)));
-        i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
-        c += 1.0 / length(vec2(p.x / (sin(i.x + tt) / inten), p.y / (cos(i.y + tt) / inten)));
+// Distance to the nearest Voronoi cell wall (F2 - F1): small on the walls,
+// large inside cells. Warping the input makes the web drift organically.
+float voronoiEdge(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    float f1 = 8.0;
+    float f2 = 8.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            vec2 g = vec2(float(x), float(y));
+            vec2 o = vec2(hash21(i + g), hash21(i + g + 17.17));
+            vec2 r = g + o - f;
+            float d = dot(r, r);
+            if (d < f1) {
+                f2 = f1;
+                f1 = d;
+            } else if (d < f2) {
+                f2 = d;
+            }
+        }
     }
-    c /= 3.0;
-    c = 1.17 - pow(c, 1.4);
-    return pow(abs(c), 8.0);
+    return sqrt(f2) - sqrt(f1);
 }
 
 void main() {
@@ -106,22 +115,32 @@ void main() {
 
     vec3 col = albedo * light;
 
-    // Caustics: bright filaments dancing on the submerged sand.
+    // Caustics: soft warped filaments (two domain-warped noise ridges) rather
+    // than a periodic lattice, matching the reference's softFilaments style.
     float under = smoothstep(0.02, -0.30, vWorldPos.y);
     if (under > 0.0) {
-        vec2 cp = vWorldPos.xz * 0.12 + vec2(t * 0.02, t * -0.015);
-        float c1 = causticWeb(cp * user.uCaustics.x * 3.2, t * 0.55);
-        float c2 = causticWeb(cp * user.uCaustics.y * 3.6 + 17.3, t * 0.47);
-        float caust = max(c1, c2);
+        vec2 cp = vWorldPos.xz * 0.30 + vec2(t * 0.03, t * -0.02);
+        vec2 w1 = vec2(vnoise(cp * 0.55 + t * 0.06), vnoise(cp * 0.55 + 7.7 - t * 0.05)) - 0.5;
+        vec2 q1 = (cp + w1 * user.uCaustics.z) * user.uCaustics.x * 2.0;
+        vec2 rot = vec2(cp.x * 0.84 + cp.y * 0.54, cp.x * -0.54 + cp.y * 0.84);
+        vec2 q2 = (rot + w1 * 1.1) * user.uCaustics.y * 2.0;
+        float e1 = voronoiEdge(q1 + vec2(t * 0.10, t * 0.07));
+        float e2 = voronoiEdge(q2 + vec2(-t * 0.08, t * 0.09));
+        float w = user.uCaustics.w;
+        float fil = (1.0 - smoothstep(w * 0.4, w * 1.6, e1)) * 0.75 +
+                    (1.0 - smoothstep(w * 0.4, w * 1.6, e2)) * 0.55;
+        fil += (1.0 - smoothstep(w * 1.2, w * 3.0, e1)) * user.uCaustics2.x * 0.30;
         float depthFade = exp(-max(-vWorldPos.y, 0.0) * user.uCaustics2.z);
-        caust = clamp(caust * user.uCaustics2.w * depthFade * user.uTime.y, 0.0, 1.6);
+        float caust = clamp(fil * user.uCaustics2.w * depthFade * user.uTime.y, 0.0, 1.4);
         vec3 caustColor = mix(user.uSunColor.rgb, vec3(0.55, 1.0, 0.98), 0.35);
-        col += caustColor * caust * 0.34 * under;
+        col += caustColor * caust * 0.45 * under;
     }
 
-    // Underwater absorption tint on the sand itself.
+    // Underwater absorption tint on the sand itself: deeper = darker teal.
     float submerged = smoothstep(0.02, -1.55, vWorldPos.y);
-    col = mix(col, col * user.uWaterTint.rgb, submerged * 0.55);
+    float deepness = smoothstep(-0.6, -3.2, vWorldPos.y);
+    vec3 absorbed = col * user.uWaterTint.rgb * mix(vec3(1.0), vec3(0.45, 0.75, 0.80), deepness);
+    col = mix(col, absorbed, submerged * 0.75);
 
     // Distance fog (custom shaders own their own fog).
     float dist = length(vWorldPos - frame.camPos.xyz);

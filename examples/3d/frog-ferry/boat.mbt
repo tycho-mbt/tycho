@@ -599,6 +599,7 @@ pub fn Boat::update(
   throttle : Float,
   steer : Float,
   ripples : Ripples,
+  pond : PondData,
 ) -> Unit {
   let clamped_dt = @tmath.min_f(dt, (0.05 : Float))
   let fwd = self.forward()
@@ -630,6 +631,29 @@ pub fn Boat::update(
 
   self.px = self.px + self.vx * clamped_dt
   self.pz = self.pz + self.vz * clamped_dt
+
+  // 2b. Smooth push-out against emergent boulders.
+  let boat_radius = (1.18 : Float) * BOAT_SCALE
+  for obs in pond.obstacles {
+    let (ox, oz, oradius, _oh) = obs
+    let dx = self.px - ox
+    let dz = self.pz - oz
+    let min_dist = boat_radius + oradius * (0.92 : Float)
+    let dist_sq = dx * dx + dz * dz
+    if dist_sq < min_dist * min_dist && dist_sq > (1.0e-6 : Float) {
+      let dist = @tmath.sqrt(dist_sq)
+      let nx = dx / dist
+      let nz = dz / dist
+      let push = min_dist - dist
+      self.px = self.px + nx * push
+      self.pz = self.pz + nz * push
+      let vn = self.vx * nx + self.vz * nz
+      if vn < (0.0 : Float) {
+        self.vx = self.vx - nx * vn * (1.15 : Float)
+        self.vz = self.vz - nz * vn * (1.15 : Float)
+      }
+    }
+  }
 
   // 3. Shore push-out: stay in navigable depth (-(0.34 : Float)).
   let floor_here = sample_floor_height(self.px, self.pz)

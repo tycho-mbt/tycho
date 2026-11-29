@@ -224,6 +224,76 @@ fn pixel_stats(px : FixedArray[Byte]) -> (Int, Int, Int, Int) {
 }
 
 ///|
+/// Drives the real gameplay state machine: park the boat on a waiting frog's
+/// pad (pickup -> spring tower), then on the matching-colour home (delivery ->
+/// chain score). Returns (stack height reached, frogs ferried, score).
+fn verify_gameplay(
+  renderer : @t3d.Renderer3D,
+  scene : @t3d.Scene,
+  game : Game,
+  boat : Boat,
+  pond : PondData,
+  ripples : Ripples,
+  camera : CameraRig,
+) -> (Int, Int, Int) raise {
+  let dt = (1.0 : Float) / (60.0 : Float)
+  let mut elapsed = (10.0 : Float)
+  game.start_run(GameMode::Day)
+  game.manager.reset_for_new_run(renderer, scene, boat, ripples)
+  if game.manager.frogs.length() == 0 {
+    return (0, 0, 0)
+  }
+  let target = game.manager.frogs[0]
+  if target.pad_id < 0 || target.pad_id >= pond.pads.length() {
+    return (0, 0, 0)
+  }
+  let pad = pond.pads[target.pad_id]
+  boat.px = pad.x
+  boat.pz = pad.z
+  let mut i = 0
+  while i < 90 {
+    elapsed = elapsed + dt
+    boat.update(scene, dt, elapsed, (0.0 : Float), (0.0 : Float), ripples, pond)
+    game.update(
+      renderer,
+      scene,
+      dt,
+      elapsed,
+      boat,
+      camera.position(scene),
+      boat.stack_anchor,
+    )
+    i = i + 1
+  }
+  let picked = game.manager.stack.height()
+  let color = match game.manager.stack.top() {
+    Some(f) => f.color
+    None => -1
+  }
+  if color >= 0 && color < game.homes.sites.length() {
+    let site = game.homes.sites[color]
+    boat.px = site.x
+    boat.pz = site.z
+    let mut j = 0
+    while j < 120 {
+      elapsed = elapsed + dt
+      boat.update(scene, dt, elapsed, (0.0 : Float), (0.0 : Float), ripples, pond)
+      game.update(
+        renderer,
+        scene,
+        dt,
+        elapsed,
+        boat,
+        camera.position(scene),
+        boat.stack_anchor,
+      )
+      j = j + 1
+    }
+  }
+  (picked, game.frogs_ferried, game.score)
+}
+
+///|
 fn main {
   try {
     let opts = @exwin.Options::parse("3d/frog-ferry")
@@ -317,6 +387,8 @@ fn main {
     camera.snap_to(scene, boat.position())
 
     let pads = PadField::new(renderer, scene, pond, theme)
+    let props = Props::new(renderer, scene, pond, theme)
+    let wildlife = Wildlife::new(renderer, scene, theme)
 
     let game = Game::new(renderer, scene, pond, boat, ripples, theme)
     game.manager.reset_for_new_run(renderer, scene, boat, ripples)
@@ -373,9 +445,10 @@ fn main {
         // oars and spring tower all animate.
         let throttle = (0.85 : Float)
         let steer = @tmath.sin(elapsed * (0.8 : Float)) * (0.55 : Float)
-        boat.update(scene, dt, elapsed, throttle, steer, ripples)
+        boat.update(scene, dt, elapsed, throttle, steer, ripples, pond)
         ripples.update(dt)
         pads.update(scene, elapsed)
+        wildlife.update(scene, elapsed, game.day_progress)
         camera.update(scene, dt, boat.position(), boat.vx, boat.vz)
         game.update(
           renderer,
@@ -407,15 +480,31 @@ fn main {
       println(
         "[3d/frog-ferry] \{renderer.stats().summary()} lit=\{lit} teal=\{teal} warm=\{warm} green=\{green} stack=\{game.manager.stack.height()} ferried=\{game.frogs_ferried} score=\{game.score} errs=\{errs}",
       )
-      if errs == 0 && teal > 8000 && warm > 300 && green > 200 &&
-        game.manager.stack.height() > 0 {
-        println("[3d/frog-ferry] OK — pond, water shader, boat, frog tower simulated")
+      rt.destroy()
+
+      // --- End-to-end gameplay proof: row onto a pad to pick a frog up, then
+      // carry it to the matching home and score a delivery chain. ---
+      let (picked, ferried, score) = verify_gameplay(
+        renderer,
+        scene,
+        game,
+        boat,
+        pond,
+        ripples,
+        camera,
+      )
+      println(
+        "[3d/frog-ferry] gameplay picked=\{picked} ferried=\{ferried} score=\{score}",
+      )
+      let errs2 = dev.validation_errors()
+      if errs == 0 && errs2 == 0 && teal > 8000 && warm > 300 && green > 200 &&
+        picked >= 1 && ferried >= 1 && score > 0 {
+        println("[3d/frog-ferry] OK — pond, water, boat, tower + pickup/delivery loop")
       } else {
         println(
-          "[3d/frog-ferry] FAIL — errs=\{errs} teal=\{teal} warm=\{warm} green=\{green} stack=\{game.manager.stack.height()}",
+          "[3d/frog-ferry] FAIL — errs=\{errs}/\{errs2} teal=\{teal} warm=\{warm} green=\{green} picked=\{picked} ferried=\{ferried} score=\{score}",
         )
       }
-      rt.destroy()
     } else {
       let sc = @exwin_rhi.open(dev, opts)
       game.start_run(GameMode::Day)
@@ -435,9 +524,10 @@ fn main {
         camera.resize(scene, fi(w), fi(h))
 
         let (throttle, steer) = input.sample()
-        boat.update(scene, dt, elapsed, throttle, steer, ripples)
+        boat.update(scene, dt, elapsed, throttle, steer, ripples, pond)
         ripples.update(dt)
         pads.update(scene, elapsed)
+        wildlife.update(scene, elapsed, game.day_progress)
         let wheel = input.take_wheel()
         if wheel != (0.0 : Float) {
           camera.zoom(wheel * (0.012 : Float))

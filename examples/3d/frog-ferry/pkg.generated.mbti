@@ -130,7 +130,7 @@ pub fn Boat::reset_pose(Self) -> Unit
 pub fn Boat::set_dusk_lantern(Self, @tycho_3d.Renderer3D, Theme, Float) -> Unit raise
 pub fn Boat::spawn(@tycho_3d.Renderer3D, @tycho_3d.Scene, Theme) -> Self raise
 pub fn Boat::speed(Self) -> Float
-pub fn Boat::update(Self, @tycho_3d.Scene, Float, Float, Float, Float, Ripples) -> Unit
+pub fn Boat::update(Self, @tycho_3d.Scene, Float, Float, Float, Float, Ripples, PondData) -> Unit
 
 pub struct BoatTheme {
   outer_wood : @tycho_math.Vec3
@@ -194,6 +194,8 @@ pub struct DayLight {
   hemi_intensity : Float
   sun_offset : @tycho_math.Vec3
 }
+
+type Fish
 
 pub struct FloorTheme {
   roughness : Float
@@ -461,6 +463,11 @@ pub struct PondData {
 }
 pub fn PondData::generate() -> Self
 
+pub struct Props {
+  rock_nodes : Array[@tycho_3d.NodeId]
+}
+pub fn Props::new(@tycho_3d.Renderer3D, @tycho_3d.Scene, PondData, Theme) -> Self raise
+
 pub struct Ripples {
   res : Int32
   mut curr : FixedArray[Float]
@@ -563,6 +570,15 @@ pub struct WaterTheme {
   upper_sheen_strength : Float
   upper_sheen_max_mix : Float
 }
+
+pub struct Wildlife {
+  fish : Array[Fish]
+  firefly_group : @tycho_3d.NodeId
+  fireflies : Array[@tycho_3d.NodeId]
+  firefly_seed : Array[Float]
+}
+pub fn Wildlife::new(@tycho_3d.Renderer3D, @tycho_3d.Scene, Theme) -> Self raise
+pub fn Wildlife::update(Self, @tycho_3d.Scene, Float, Float) -> Unit
 
 // Type aliases
 
