@@ -36,6 +36,8 @@ pub fn axis_line_data(size? : Float) -> @tycho_geometry.LineData
 
 pub fn circle_line_data(radius? : Float, segments? : Int32) -> @tycho_geometry.LineData
 
+pub fn custom_flat_shader_spv() -> (FixedArray[UInt32], FixedArray[UInt32])
+
 pub fn decode_hdr(Bytes) -> HdrImage?
 
 pub fn default_environment_cubemap(@tycho.Device) -> @tycho.Texture raise

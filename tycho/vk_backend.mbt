@@ -3157,14 +3157,11 @@ fn alloc_pipeline_descriptors(
       @vk.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
     )
     bindings.set_descriptorCount_at(bi, (1 : UInt32))
-    bindings.set_stageFlags_at(
-      bi,
-      if (stages & @vk.VK_SHADER_STAGE_COMPUTE_BIT) != (0 : UInt32) {
-        stages
-      } else {
-        @vk.VK_SHADER_STAGE_FRAGMENT_BIT
-      },
-    )
+    // Sampled textures may be read from any stage that the pipeline was built
+    // for: a custom vertex shader can sample height/ripple maps just as the
+    // fragment stage can, so the layout must advertise every active stage
+    // instead of assuming fragment-only.
+    bindings.set_stageFlags_at(bi, stages)
     bi = bi + 1
   }
   for i = 0; i < storage_slots; i = i + 1 {

@@ -1,0 +1,569 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "laplaceliu/tycho_vulkan_examples/3d/frog-ferry"
+
+import {
+  "laplaceliu/tycho",
+  "laplaceliu/tycho_3d",
+  "laplaceliu/tycho_geometry",
+  "laplaceliu/tycho_math",
+  "laplaceliu/tycho_window",
+}
+
+// Values
+pub const BOAT_HALF_LEN : Float = 1.76
+
+pub const BOAT_HALF_LEN_WORLD : Float = 2.6752
+
+pub const BOAT_SCALE : Float = 1.52
+
+pub const DELIVERY_RADIUS : Float = 3.55
+
+pub const FROG_STACK_STEP : Float = 0.78
+
+pub const HALF_WORLD : Float = 60.0
+
+pub const PICKUP_RADIUS : Float = 2.25
+
+pub const POND_MAP_SIZE : Int32 = 512
+
+pub const RIPPLE_HALF_SIZE : Float = 52.0
+
+pub const RIPPLE_RES : Int32 = 256
+
+pub const RIPPLE_WORLD_SIZE : Float = 104.0
+
+pub const STACK_STEP : Float = 0.78
+
+pub const WATER_LEVEL : Float = 0.0
+
+pub const WORLD_SIZE : Float = 120.0
+
+pub fn boat_half_beam(Float) -> Float
+
+pub fn boat_sheer_y(Float) -> Float
+
+pub fn build_floor_albedo(Theme, Int32) -> Bytes
+
+pub fn build_floor_mesh(Int32) -> @tycho_geometry.MeshData
+
+pub fn build_hull_shell(Float, Bool) -> @tycho_geometry.MeshData
+
+pub fn build_oar() -> @tycho_geometry.MeshData
+
+pub fn build_pad_mesh() -> @tycho_geometry.MeshData
+
+pub fn build_pond_map_bytes(PondData) -> Bytes
+
+pub fn build_rim() -> @tycho_geometry.MeshData
+
+pub fn create_rng(Int32) -> () -> Float
+
+pub fn fbm2d(Float, Float, Int32) -> Float
+
+pub fn fi(Int32) -> Float
+
+pub fn fmax(Float, Float) -> Float
+
+pub fn fmin(Float, Float) -> Float
+
+pub fn frog_hat_color(Theme, Int32) -> @tycho_math.Vec3
+
+pub fn frog_hat_colors() -> Array[@tycho_math.Vec3]
+
+pub fn hash2(Float, Float) -> Float
+
+pub fn hex3(Int32) -> @tycho_math.Vec3
+
+pub fn lagoon_theme() -> Theme
+
+pub fn lerp_v3(@tycho_math.Vec3, @tycho_math.Vec3, Float) -> @tycho_math.Vec3
+
+pub fn lin_rgba(@tycho_math.Vec3, a? : Float) -> @tycho_math.Vec4
+
+pub fn mat_rgba(@tycho_math.Vec3, a? : Float) -> @tycho_math.Vec4
+
+pub fn noise2d(Float, Float) -> Float
+
+pub fn pond_shore_radius(Float) -> Float
+
+pub fn sample_floor_height(Float, Float) -> Float
+
+pub fn sample_floor_normal(Float, Float) -> @tycho_math.Vec3
+
+pub fn scale3(@tycho_math.Vec3, Float) -> @tycho_math.Vec3
+
+pub fn srgb_v3(@tycho_math.Vec3) -> @tycho_math.Vec3
+
+pub fn v3(Float, Float, Float) -> @tycho_math.Vec3
+
+// Errors
+
+// Types and methods
+pub struct Boat {
+  node : @tycho_3d.NodeId
+  tilt : @tycho_3d.NodeId
+  rower : @tycho_3d.NodeId
+  oar_l : @tycho_3d.NodeId
+  oar_r : @tycho_3d.NodeId
+  stack_anchor : @tycho_3d.NodeId
+  lantern : @tycho_3d.NodeId
+  lantern_material : @tycho_3d.MaterialHandle
+  mut px : Float
+  mut py : Float
+  mut pz : Float
+  mut vx : Float
+  mut vz : Float
+  mut heading : Float
+  mut angular_velocity : Float
+  mut roll : Float
+  mut pitch : Float
+  mut row_phase_l : Float
+  mut row_phase_r : Float
+  mut prev_sin_l : Float
+  mut prev_sin_r : Float
+  mut wake_timer : Float
+  mut idle_ripple_timer : Float
+}
+pub fn Boat::forward(Self) -> @tycho_math.Vec2
+pub fn Boat::position(Self) -> @tycho_math.Vec3
+pub fn Boat::reset_pose(Self) -> Unit
+pub fn Boat::set_dusk_lantern(Self, @tycho_3d.Renderer3D, Theme, Float) -> Unit raise
+pub fn Boat::spawn(@tycho_3d.Renderer3D, @tycho_3d.Scene, Theme) -> Self raise
+pub fn Boat::speed(Self) -> Float
+pub fn Boat::update(Self, @tycho_3d.Scene, Float, Float, Float, Float, Ripples) -> Unit
+
+pub struct BoatTheme {
+  outer_wood : @tycho_math.Vec3
+  inner_wood : @tycho_math.Vec3
+  rim : @tycho_math.Vec3
+  brass : @tycho_math.Vec3
+  oar_shaft : @tycho_math.Vec3
+  oar_stripe : @tycho_math.Vec3
+  lantern_globe : @tycho_math.Vec3
+  lantern_emissive : @tycho_math.Vec3
+  lantern_light : @tycho_math.Vec3
+  lantern_max_emissive : Float
+  lantern_max_light : Float
+  rower_tunic : @tycho_math.Vec3
+  rower_vest : @tycho_math.Vec3
+  rower_skin : @tycho_math.Vec3
+  hat_band : @tycho_math.Vec3
+}
+
+pub struct CameraRig {
+  cam : @tycho_3d.CameraId
+  mut tx : Float
+  mut tz : Float
+  mut look_x : Float
+  mut look_z : Float
+  mut cur_dist : Float
+  mut target_dist : Float
+}
+pub fn CameraRig::new(@tycho_3d.Scene, Float) -> Self
+pub fn CameraRig::node(Self) -> @tycho_3d.NodeId
+pub fn CameraRig::position(Self, @tycho_3d.Scene) -> @tycho_math.Vec3
+pub fn CameraRig::resize(Self, @tycho_3d.Scene, Float, Float) -> Unit
+pub fn CameraRig::snap_to(Self, @tycho_3d.Scene, @tycho_math.Vec3) -> Unit
+pub fn CameraRig::update(Self, @tycho_3d.Scene, Float, @tycho_math.Vec3, Float, Float) -> Unit
+pub fn CameraRig::zoom(Self, Float) -> Unit
+
+pub struct CausticsTheme {
+  scale1 : Float
+  scale2 : Float
+  warp_strength : Float
+  micro_warp_amp : Float
+  filament_width : Float
+  soft_glow_strength : Float
+  patch_min : Float
+  deep_fade_rate : Float
+  max_clamp : Float
+  floor_strength : Float
+  floor_shallow_tint : @tycho_math.Vec3
+  floor_deep_tint : @tycho_math.Vec3
+  day_intensity : Float
+  dusk_intensity : Float
+}
+
+pub struct DayLight {
+  bg : @tycho_math.Vec3
+  fog : @tycho_math.Vec3
+  sun_color : @tycho_math.Vec3
+  sun_intensity : Float
+  hemi_sky : @tycho_math.Vec3
+  hemi_ground : @tycho_math.Vec3
+  hemi_intensity : Float
+  sun_offset : @tycho_math.Vec3
+}
+
+pub struct FloorTheme {
+  roughness : Float
+  sand_light : @tycho_math.Vec3
+  sand_base : @tycho_math.Vec3
+  sand_wet : @tycho_math.Vec3
+  sand_mid : @tycho_math.Vec3
+  sand_deep : @tycho_math.Vec3
+  wet_band_strength : Float
+  mid_depth_range : (Float, Float)
+  mid_blend : Float
+  deep_depth_range : (Float, Float)
+  deep_blend : Float
+  grass_lush : @tycho_math.Vec3
+  grass_sunny : @tycho_math.Vec3
+  grass_deep : @tycho_math.Vec3
+  rock_slope : @tycho_math.Vec3
+  rock_slope_blend : Float
+}
+
+pub struct FoamTheme {
+  color : @tycho_math.Vec3
+  alpha_max : Float
+  rock_foam_strength : Float
+  hull_band_outer : Float
+  hull_band_strength : Float
+  bow_strength : Float
+  boat_foam_max : Float
+  pad_contact_color : @tycho_math.Vec3
+  pad_contact_strength : Float
+}
+
+pub struct Frog {
+  node : @tycho_3d.NodeId
+  visual : @tycho_3d.NodeId
+  color : Int32
+  mut state : FrogState
+  mut pad_id : Int32
+  mut hop_start : @tycho_math.Vec3
+  mut hop_target : @tycho_math.Vec3
+  mut hop_timer : Float
+  mut hop_duration : Float
+  mut hop_arc : Float
+  mut fall_vy : Float
+  mut fall_spin : Float
+  mut swim_timer : Float
+  mut spawn_timer : Float
+  mut idle_phase : Float
+}
+pub fn Frog::new(@tycho_3d.Renderer3D, @tycho_3d.Scene, FrogAssets, Int32, @tycho_3d.NodeId) -> Self raise
+pub fn Frog::update_visual(Self, @tycho_3d.Scene, Float, Float) -> Unit
+
+pub struct FrogAssets {
+  green : @tycho_3d.MeshHandle
+  belly : @tycho_3d.MeshHandle
+  cheek : @tycho_3d.MeshHandle
+  white : @tycho_3d.MeshHandle
+  pupil : @tycho_3d.MeshHandle
+  glint : @tycho_3d.MeshHandle
+  limb : @tycho_3d.MeshHandle
+  ribbon : @tycho_3d.MeshHandle
+  hats : Array[@tycho_3d.MeshHandle]
+  mat_green : @tycho_3d.MaterialHandle
+  mat_belly : @tycho_3d.MaterialHandle
+  mat_cheek : @tycho_3d.MaterialHandle
+  mat_white : @tycho_3d.MaterialHandle
+  mat_pupil : @tycho_3d.MaterialHandle
+  mat_glint : @tycho_3d.MaterialHandle
+  mat_limb : @tycho_3d.MaterialHandle
+  mat_ribbon : @tycho_3d.MaterialHandle
+  mat_hats : Array[@tycho_3d.MaterialHandle]
+}
+pub fn FrogAssets::new(@tycho_3d.Renderer3D, Theme) -> Self raise
+
+pub struct FrogManager {
+  group : @tycho_3d.NodeId
+  assets : FrogAssets
+  frogs : Array[Frog]
+  stack : FrogStack
+  pond : PondData
+  homes : Homes
+  mut events : GameEvents
+  free_pads : Array[LilyPad]
+  mut spawn_timer : Float
+  mut delivery_timer : Float
+  mut chain_count : Int32
+  mut chain_color : Int32
+  mut home_index : Int32
+  mut color_seed : Int32
+  mut next_id : Int32
+}
+pub fn FrogManager::new(@tycho_3d.Renderer3D, @tycho_3d.Scene, PondData, Homes, Theme) -> Self raise
+pub fn FrogManager::reset_for_new_run(Self, @tycho_3d.Renderer3D, @tycho_3d.Scene, Boat, Ripples) -> Unit raise
+pub fn FrogManager::update(Self, @tycho_3d.Renderer3D, @tycho_3d.Scene, Float, Float, Bool, Boat, Ripples, @tycho_math.Vec3, @tycho_3d.NodeId) -> Unit raise
+
+pub struct FrogStack {
+  nodes : Array[StackNode]
+  mut grace : Float
+  mut wobble : Float
+  mut prev_vx : Float
+  mut prev_vz : Float
+  mut over_threshold : Float
+}
+pub fn FrogStack::clear(Self, @tycho_3d.Scene, @tycho_3d.NodeId) -> Unit
+pub fn FrogStack::color_stack(Self) -> Array[Int32]
+pub fn FrogStack::height(Self) -> Int32
+pub fn FrogStack::new() -> Self
+pub fn FrogStack::next_landing_local(Self) -> @tycho_math.Vec3
+pub fn FrogStack::pop_top(Self, @tycho_3d.Scene, @tycho_3d.NodeId) -> Frog?
+pub fn FrogStack::push(Self, @tycho_3d.Scene, Frog, @tycho_3d.NodeId) -> Unit
+pub fn FrogStack::top(Self) -> Frog?
+pub fn FrogStack::update(Self, @tycho_3d.Scene, Float, Float, Boat, @tycho_math.Vec3, @tycho_3d.NodeId) -> StackDrop?
+
+#derive(Eq)
+pub(all) enum FrogState {
+  Spawning
+  Waiting
+  HoppingToStack
+  Stacked
+  Falling
+  Swimming
+  HoppingToPad
+  Delivering
+  Delivered
+}
+
+pub struct Game {
+  mut state : GameState
+  mut mode : GameMode
+  mut day_progress : Float
+  mut day_elapsed : Float
+  mut score : Int32
+  mut frogs_ferried : Int32
+  mut tallest_stack : Int32
+  mut best_chain : Int32
+  mut best_score : Int32
+  homes : Homes
+  manager : FrogManager
+  sun : @tycho_3d.NodeId
+  hemi : @tycho_3d.NodeId
+  ripples : Ripples
+  theme : Theme
+  mut toast : String
+  mut toast_timer : Float
+  mut toast_r : Float
+  mut toast_g : Float
+  mut toast_b : Float
+}
+pub fn Game::apply_day_cycle(Self, @tycho_3d.Scene, Boat) -> Unit
+pub fn Game::bg_color(Self) -> @tycho_math.Vec3
+pub fn Game::caustics_intensity(Self) -> Float
+pub fn Game::dusk_factor(Self) -> Float
+pub fn Game::finish_day(Self) -> Unit
+pub fn Game::fog_color(Self) -> @tycho_math.Vec3
+pub fn Game::glint_intensity(Self) -> Float
+pub fn Game::golden_factor(Self) -> Float
+pub fn Game::hemi_ground(Self) -> @tycho_math.Vec3
+pub fn Game::hemi_intensity(Self) -> Float
+pub fn Game::hemi_sky(Self) -> @tycho_math.Vec3
+pub fn Game::new(@tycho_3d.Renderer3D, @tycho_3d.Scene, PondData, Boat, Ripples, Theme) -> Self raise
+pub fn Game::return_to_title(Self) -> Unit
+pub fn Game::sky_reflect(Self) -> @tycho_math.Vec3
+pub fn Game::start_run(Self, GameMode) -> Unit
+pub fn Game::sun_color(Self) -> @tycho_math.Vec3
+pub fn Game::sun_dir(Self) -> @tycho_math.Vec3
+pub fn Game::sun_intensity(Self) -> Float
+pub fn Game::update(Self, @tycho_3d.Renderer3D, @tycho_3d.Scene, Float, Float, Boat, @tycho_math.Vec3, @tycho_3d.NodeId) -> Unit raise
+
+pub struct GameEvents {
+  mut pickups : Int32
+  mut tallest : Int32
+  mut falls : Int32
+  mut deliveries : Int32
+  mut last_chain : Int32
+  mut last_points : Int32
+  mut last_color : Int32
+}
+pub fn GameEvents::new() -> Self
+
+#derive(Eq)
+pub(all) enum GameMode {
+  Day
+  Zen
+}
+
+#derive(Eq)
+pub(all) enum GameState {
+  Title
+  Playing
+  Ended
+}
+
+pub struct HomeSite {
+  color : Int32
+  x : Float
+  z : Float
+  ring : @tycho_3d.NodeId
+  flag : @tycho_3d.NodeId
+  mut pulse : Float
+  phase : Float
+}
+
+pub struct Homes {
+  group : @tycho_3d.NodeId
+  sites : Array[HomeSite]
+}
+pub fn Homes::new(@tycho_3d.Renderer3D, @tycho_3d.Scene, PondData, Theme) -> Self raise
+pub fn Homes::update(Self, @tycho_3d.Scene, Float, Float, Int32) -> Unit
+
+pub struct Input {
+  mut enabled : Bool
+  mut up : Bool
+  mut down : Bool
+  mut left : Bool
+  mut right : Bool
+  mut croak : Bool
+  mut pointer_active : Bool
+  mut origin_x : Float
+  mut origin_y : Float
+  mut curr_x : Float
+  mut curr_y : Float
+  mut wheel : Float
+}
+pub fn Input::clear(Self) -> Unit
+pub fn Input::handle(Self, @tycho_window.Event) -> Unit
+pub fn Input::new() -> Self
+pub fn Input::sample(Self) -> (Float, Float)
+pub fn Input::take_croak(Self) -> Bool
+pub fn Input::take_wheel(Self) -> Float
+
+pub struct LilyPad {
+  id : Int32
+  x : Float
+  z : Float
+  radius : Float
+  rotation : Float
+  has_flower : Bool
+  flower_pink : Bool
+  is_home : Bool
+  home_color : Int32
+  phase : Float
+}
+
+pub struct PadField {
+  nodes : Array[@tycho_3d.NodeId]
+  pads : Array[LilyPad]
+  base_y : Array[Float]
+}
+pub fn PadField::new(@tycho_3d.Renderer3D, @tycho_3d.Scene, PondData, Theme) -> Self raise
+pub fn PadField::update(Self, @tycho_3d.Scene, Float) -> Unit
+
+pub struct PhaseLighting {
+  bg : @tycho_math.Vec3
+  fog : @tycho_math.Vec3
+  sun_color : @tycho_math.Vec3
+  sun_intensity : Float
+  hemi_sky : @tycho_math.Vec3
+  hemi_ground : @tycho_math.Vec3
+  hemi_intensity : Float
+}
+
+pub struct PondData {
+  pads : Array[LilyPad]
+  obstacles : Array[(Float, Float, Float, Float)]
+}
+pub fn PondData::generate() -> Self
+
+pub struct Ripples {
+  res : Int32
+  mut curr : FixedArray[Float]
+  mut prev : FixedArray[Float]
+  damp : FixedArray[Float]
+  bytes : FixedArray[Byte]
+  texture : @tycho.Texture
+  queue : Array[(Float, Float, Float, Float)]
+  mut accumulator : Float
+  mut sim_time : Float
+  mut steps_total : Int32
+}
+pub fn Ripples::destroy(Self) -> Unit
+pub fn Ripples::disturb(Self, Float, Float, Float, Float) -> Unit
+pub fn Ripples::new(@tycho.Device) -> Self raise
+pub fn Ripples::reset(Self) -> Unit
+pub fn Ripples::update(Self, Float) -> Unit
+
+pub struct Shoal {
+  x : Float
+  z : Float
+  radius : Float
+  peak : Float
+}
+
+pub(all) struct StackDrop {
+  frog : Frog
+  launch : @tycho_math.Vec3
+}
+
+type StackNode
+
+pub struct Theme {
+  water : WaterTheme
+  caustics : CausticsTheme
+  floor : FloorTheme
+  boat : BoatTheme
+  foam : FoamTheme
+  wake : WakeTheme
+  morning : PhaseLighting
+  golden : PhaseLighting
+  twilight : PhaseLighting
+  blue_hour : PhaseLighting
+  sun_start : @tycho_math.Vec3
+  sun_end : @tycho_math.Vec3
+  fog_near : Float
+  fog_far : Float
+  exposure : Float
+  water_boat_tint : @tycho_math.Vec3
+  water_boat_strength : Float
+  water_pad_tint : @tycho_math.Vec3
+  water_pad_strength : Float
+  lily_stops : Array[@tycho_math.Vec3]
+  lily_flower_pink : @tycho_math.Vec3
+  lily_flower_white : @tycho_math.Vec3
+  lily_flower_center : @tycho_math.Vec3
+  home_pole : @tycho_math.Vec3
+  home_flower_center : @tycho_math.Vec3
+  home_emblem_bg : @tycho_math.Vec3
+  frog_body : @tycho_math.Vec3
+  frog_limb : @tycho_math.Vec3
+  frog_belly : @tycho_math.Vec3
+  frog_cheek : @tycho_math.Vec3
+  frog_ribbon : @tycho_math.Vec3
+  firefly_outer : @tycho_math.Vec3
+  firefly_core : @tycho_math.Vec3
+  firefly_count : Int32
+}
+
+pub struct WakeTheme {
+  ripple_color : @tycho_math.Vec3
+  ripple_alpha_scale : Float
+  ring_strength : Float
+  v_wake_strength : Float
+}
+
+pub struct WaterTheme {
+  shallow_day : @tycho_math.Vec3
+  mid_day : @tycho_math.Vec3
+  deep_day : @tycho_math.Vec3
+  shallow_dusk : @tycho_math.Vec3
+  mid_dusk : @tycho_math.Vec3
+  deep_dusk : @tycho_math.Vec3
+  mid_depth_range : (Float, Float)
+  deep_depth_range : (Float, Float)
+  shallow_alpha : Float
+  deep_alpha : Float
+  alpha_decay : Float
+  shallow_clear_range : (Float, Float)
+  shallow_clear_min : Float
+  wave_glow_strength : Float
+  fresnel_day : Float
+  fresnel_dusk_add : Float
+  sky_reflect_day : @tycho_math.Vec3
+  sky_reflect_golden : @tycho_math.Vec3
+  sky_reflect_twilight : @tycho_math.Vec3
+  sky_reflect_blue_hour : @tycho_math.Vec3
+  upper_sheen_golden : @tycho_math.Vec3
+  upper_sheen_dusk : @tycho_math.Vec3
+  upper_sheen_strength : Float
+  upper_sheen_max_mix : Float
+}
+
+// Type aliases
+
+// Traits

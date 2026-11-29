@@ -1,0 +1,482 @@
+// 3d/frog-ferry — a native port of the Frog Ferry pond game on tycho_3d.
+//
+// Headless by default: simulates the pond, runs the gameplay state machine and
+// verifies the frame (water, floor, boat, frog tower) before writing the
+// screenshot. `--window` opens the interactive game (WASD / arrows to row,
+// Space to croak, wheel to zoom).
+
+///|
+/// A generous local bound so the custom-shader world meshes are never culled.
+fn scene_aabb() -> @tmath.Aabb3 {
+  @tmath.Aabb3::new(
+    @tmath.Vec3::new(-HALF_WORLD, (-8.0 : Float), -HALF_WORLD),
+    @tmath.Vec3::new(HALF_WORLD, (8.0 : Float), HALF_WORLD),
+  )
+}
+
+///|
+fn water_uniforms(
+  theme : Theme,
+  game : Game,
+  boat : Boat,
+  sun_dir : @tmath.Vec3,
+  time : Float,
+) -> FixedArray[Float] {
+  let out = FixedArray::make(19 * 4, (0.0 : Float))
+  let dusk = game.dusk_factor()
+  let golden = game.golden_factor()
+  let boat_speed = boat.speed()
+  let fwd = boat.forward()
+
+  out[0] = time
+  out[1] = dusk
+  out[2] = golden
+  out[3] = boat_speed
+
+  out[4] = boat.px
+  out[5] = boat.pz
+  out[6] = fwd.x
+  out[7] = fwd.y
+
+  out[8] = sun_dir.x
+  out[9] = sun_dir.y
+  out[10] = sun_dir.z
+  out[11] = game.caustics_intensity()
+
+  let w = theme.water
+  let shallow = srgb_v3(w.shallow_day)
+  let mid = srgb_v3(w.mid_day)
+  let deep = srgb_v3(w.deep_day)
+  let shallow_k = srgb_v3(w.shallow_dusk)
+  let mid_k = srgb_v3(w.mid_dusk)
+  let deep_k = srgb_v3(w.deep_dusk)
+  for i = 0; i < 3; i = i + 1 {
+    out[12 + i] = [shallow.x, shallow.y, shallow.z][i]
+    out[16 + i] = [mid.x, mid.y, mid.z][i]
+    out[20 + i] = [deep.x, deep.y, deep.z][i]
+    out[24 + i] = [shallow_k.x, shallow_k.y, shallow_k.z][i]
+    out[28 + i] = [mid_k.x, mid_k.y, mid_k.z][i]
+    out[32 + i] = [deep_k.x, deep_k.y, deep_k.z][i]
+  }
+  out[15] = (1.0 : Float)
+  out[19] = (1.0 : Float)
+  out[23] = (1.0 : Float)
+  out[27] = (1.0 : Float)
+  out[31] = (1.0 : Float)
+  out[35] = (1.0 : Float)
+
+  let sky = game.sky_reflect()
+  out[36] = sky.x
+  out[37] = sky.y
+  out[38] = sky.z
+  out[39] = game.glint_intensity()
+
+  let foam = theme.foam.color
+  out[40] = foam.x
+  out[41] = foam.y
+  out[42] = foam.z
+  out[43] = theme.foam.alpha_max
+
+  let wake = theme.wake.ripple_color
+  out[44] = wake.x
+  out[45] = wake.y
+  out[46] = wake.z
+  out[47] = theme.wake.ring_strength
+
+  let pad_tint = theme.water_pad_tint
+  out[48] = pad_tint.x
+  out[49] = pad_tint.y
+  out[50] = pad_tint.z
+  out[51] = theme.water_pad_strength
+
+  let boat_tint = theme.water_boat_tint
+  out[52] = boat_tint.x
+  out[53] = boat_tint.y
+  out[54] = boat_tint.z
+  out[55] = theme.water_boat_strength
+
+  out[56] = theme.foam.pad_contact_color.x
+  out[57] = theme.foam.pad_contact_color.y
+  out[58] = theme.foam.pad_contact_color.z
+  out[59] = theme.foam.pad_contact_strength
+
+  out[60] = w.mid_depth_range.0
+  out[61] = w.mid_depth_range.1
+  out[62] = w.deep_depth_range.0
+  out[63] = w.deep_depth_range.1
+
+  out[64] = w.shallow_alpha
+  out[65] = w.deep_alpha
+  out[66] = w.alpha_decay
+  out[67] = w.shallow_clear_min
+
+  out[68] = w.wave_glow_strength
+  out[69] = w.fresnel_day
+  out[70] = w.fresnel_dusk_add
+  out[71] = w.upper_sheen_strength
+
+  out[72] = w.upper_sheen_golden.x
+  out[73] = w.upper_sheen_golden.y
+  out[74] = w.upper_sheen_golden.z
+  out[75] = w.upper_sheen_max_mix
+  out
+}
+
+///|
+fn floor_uniforms(
+  theme : Theme,
+  game : Game,
+  boat : Boat,
+  sun_dir : @tmath.Vec3,
+  time : Float,
+) -> FixedArray[Float] {
+  let out = FixedArray::make(11 * 4, (0.0 : Float))
+  let p = game.day_progress
+  out[0] = time
+  out[1] = game.caustics_intensity()
+  out[2] = p
+  out[3] = (0.0 : Float)
+
+  out[4] = sun_dir.x
+  out[5] = sun_dir.y
+  out[6] = sun_dir.z
+  out[7] = (0.0 : Float)
+
+  let sun = srgb_v3(game.sun_color())
+  out[8] = sun.x
+  out[9] = sun.y
+  out[10] = sun.z
+  out[11] = game.sun_intensity()
+
+  let hemi_sky = srgb_v3(game.hemi_sky())
+  out[12] = hemi_sky.x
+  out[13] = hemi_sky.y
+  out[14] = hemi_sky.z
+  out[15] = game.hemi_intensity()
+
+  let hemi_ground = srgb_v3(game.hemi_ground())
+  out[16] = hemi_ground.x
+  out[17] = hemi_ground.y
+  out[18] = hemi_ground.z
+  out[19] = (0.0 : Float)
+
+  let fwd = boat.forward()
+  out[20] = boat.px
+  out[21] = boat.pz
+  out[22] = fwd.x
+  out[23] = fwd.y
+
+  out[24] = theme.caustics.scale1
+  out[25] = theme.caustics.scale2
+  out[26] = theme.caustics.warp_strength
+  out[27] = theme.caustics.filament_width
+
+  out[28] = theme.caustics.soft_glow_strength
+  out[29] = theme.caustics.patch_min
+  out[30] = theme.caustics.deep_fade_rate
+  out[31] = theme.caustics.floor_strength
+
+  out[32] = (0.55 : Float)
+  out[33] = (0.86 : Float)
+  out[34] = (0.88 : Float)
+  out[35] = (0.0 : Float)
+
+  out[36] = theme.fog_near
+  out[37] = theme.fog_far
+  out[38] = (1.0 : Float)
+  out[39] = (0.0 : Float)
+
+  let fog = srgb_v3(game.fog_color())
+  out[40] = fog.x
+  out[41] = fog.y
+  out[42] = fog.z
+  out[43] = (0.0 : Float)
+  out
+}
+
+///|
+fn pixel_stats(px : FixedArray[Byte]) -> (Int, Int, Int, Int) {
+  let mut lit = 0
+  let mut teal = 0
+  let mut warm = 0
+  let mut green = 0
+  let n = px.length()
+  let mut i = 0
+  while i + 3 < n {
+    let r = px[i].to_int()
+    let g = px[i + 1].to_int()
+    let b = px[i + 2].to_int()
+    if r + g + b > 30 {
+      lit = lit + 1
+    }
+    if g > 90 && b > 80 && g > r + 25 {
+      teal = teal + 1
+    }
+    if r > 90 && r > g + 20 && g > b {
+      warm = warm + 1
+    }
+    if g > 90 && g > r + 15 && g > b + 15 {
+      green = green + 1
+    }
+    i = i + 4
+  }
+  (lit, teal, warm, green)
+}
+
+///|
+fn main {
+  try {
+    let opts = @exwin.Options::parse("3d/frog-ferry")
+    let show_window = opts.window
+    let dev = @tycho.Device::new_desc(
+      @tycho.DeviceDesc::new("3d/frog-ferry", validation=true, headless=!show_window),
+    )
+    let renderer = @t3d.Renderer3D::new(dev)
+    let scene = @t3d.Scene::new()
+    let theme = lagoon_theme()
+    let pond = PondData::generate()
+
+    // --- World data: pond map + floor albedo ---
+    let pond_map = dev.create_texture_format(
+      POND_MAP_SIZE,
+      POND_MAP_SIZE,
+      @tycho.TextureFormat::RGBA16F,
+      build_pond_map_bytes(pond),
+    )
+    let albedo = dev.create_texture_format(
+      512,
+      512,
+      @tycho.TextureFormat::RGBA8Srgb,
+      build_floor_albedo(theme, 512),
+    )
+    let ripples = Ripples::new(dev)
+
+    // --- Custom shaders: floor (lit + caustics) and water (transparent) ---
+    let floor_shader = renderer.create_custom_shader(
+      spv_floor_vert,
+      spv_floor_frag,
+      44,
+      texture_slots=2,
+    )
+    renderer.set_custom_texture(floor_shader, 0, Some(albedo))
+    renderer.set_custom_texture(floor_shader, 1, Some(pond_map))
+
+    let water_shader = renderer.create_custom_shader(
+      spv_water_vert,
+      spv_water_frag,
+      76,
+      texture_slots=2,
+      blend=true,
+      depth_write=false,
+      cull_mode=@tycho.CullMode::None,
+    )
+    renderer.set_custom_texture(water_shader, 0, Some(pond_map))
+    renderer.set_custom_texture(water_shader, 1, Some(ripples.texture))
+
+    // --- Floor ---
+    let floor_mesh = renderer.upload_mesh(build_floor_mesh(152))
+    let floor_mat = renderer.create_material(@t3d.MaterialDesc::custom(floor_shader))
+    let floor_node = renderer.create_mesh_node(
+      scene,
+      floor_mesh,
+      floor_mat,
+      transform=@tmath.Transform::identity(),
+      name="PondFloor",
+    )
+    scene.set_local_bounds(floor_node, Some(scene_aabb()))
+
+    // --- Water surface ---
+    let water_mesh_data = @tgeo.plane(
+      width=WORLD_SIZE,
+      height=WORLD_SIZE,
+      width_segments=140,
+      height_segments=140,
+    ).transformed(
+      @tmath.Affine3::from_quat(
+        @tmath.Quat::from_axis_angle(
+          @tmath.Vec3::new((1.0 : Float), (0.0 : Float), (0.0 : Float)),
+          -(1.5707963267948966 : Float),
+        ),
+      ),
+    )
+    let water_mesh = renderer.upload_mesh(water_mesh_data)
+    let water_mat = renderer.create_material(@t3d.MaterialDesc::custom(water_shader))
+    let water_node = renderer.create_mesh_node(
+      scene,
+      water_mesh,
+      water_mat,
+      transform=@tmath.Transform::identity(),
+      name="PondWater",
+    )
+    scene.set_local_bounds(water_node, Some(scene_aabb()))
+
+    // --- Boat, camera, gameplay ---
+    let boat = Boat::spawn(renderer, scene, theme)
+    let aspect = fi(opts.width) / fi(opts.height)
+    let camera = CameraRig::new(scene, aspect)
+    camera.snap_to(scene, boat.position())
+
+    let pads = PadField::new(renderer, scene, pond, theme)
+
+    let game = Game::new(renderer, scene, pond, boat, ripples, theme)
+    game.manager.reset_for_new_run(renderer, scene, boat, ripples)
+
+    renderer.set_procedural_environment(
+      @tmath.Vec3::new((0.3 : Float), (1.0 : Float), -(0.6 : Float)).normalize(),
+      size=64,
+      samples=32,
+    )
+    renderer.set_background(lin_rgba(srgb_v3(theme.morning.bg)))
+    renderer.set_fog(@t3d.fog_linear(srgb_v3(theme.morning.fog), near=theme.fog_near, far=theme.fog_far))
+
+    let input = Input::new()
+    let clock = @t3d.Clock::new()
+
+    // Upload the custom uniform blocks for the current frame.
+    let frame_upload = fn(elapsed : Float) -> Unit raise {
+      let sun_dir = game.sun_dir()
+      renderer.set_custom_uniforms(floor_shader, floor_uniforms(theme, game, boat, sun_dir, elapsed))
+      renderer.set_custom_uniforms(water_shader, water_uniforms(theme, game, boat, sun_dir, elapsed))
+      renderer.set_background(lin_rgba(srgb_v3(game.bg_color())))
+      renderer.set_fog(
+        @t3d.fog_linear(srgb_v3(game.fog_color()), near=theme.fog_near, far=theme.fog_far),
+      )
+    }
+
+    if !show_window {
+      // Deterministic verification run: row forward while turning, stack a
+      // few frogs, then render a representative frame.
+      let _ = game.start_run(GameMode::Day)
+      game.day_progress = (0.18 : Float)
+      game.day_elapsed = (0.18 : Float) * (180.0 : Float)
+      try {
+        boat.set_dusk_lantern(renderer, theme, game.day_progress)
+      } catch {
+        _ => ()
+      }
+      camera.snap_to(scene, boat.position())
+      ripples.disturb(boat.px, boat.pz, -(0.18 : Float), (0.48 : Float))
+
+      // Seed a photogenic frog tower so the verification frame always shows it.
+      let hat_colors = [0, 1, 2, 3, 0]
+      for c in hat_colors {
+        let frog = Frog::new(renderer, scene, game.manager.assets, c, game.manager.group)
+        game.manager.stack.push(scene, frog, boat.stack_anchor)
+      }
+
+      let dt = (1.0 : Float) / (60.0 : Float)
+      let mut frame = 0
+      while frame < 120 {
+        frame = frame + 1
+        let elapsed = fi(frame) * dt
+        // Scripted rowing: throttle up with a gentle S-curve so the wake,
+        // oars and spring tower all animate.
+        let throttle = (0.85 : Float)
+        let steer = @tmath.sin(elapsed * (0.8 : Float)) * (0.55 : Float)
+        boat.update(scene, dt, elapsed, throttle, steer, ripples)
+        ripples.update(dt)
+        pads.update(scene, elapsed)
+        camera.update(scene, dt, boat.position(), boat.vx, boat.vz)
+        game.update(
+          renderer,
+          scene,
+          dt,
+          elapsed,
+          boat,
+          camera.position(scene),
+          boat.stack_anchor,
+        )
+        frame_upload(elapsed)
+        try {
+          boat.set_dusk_lantern(renderer, theme, game.day_progress)
+        } catch {
+          _ => ()
+        }
+      }
+
+      let rt = dev.create_render_target(
+        opts.width,
+        opts.height,
+        @tycho.TextureFormat::RGBA8Srgb,
+      )
+      renderer.render_offscreen(rt, scene, camera.cam)
+      let px = rt.readback()
+      opts.capture(opts.width.to_int(), opts.height.to_int(), px)
+      let (lit, teal, warm, green) = pixel_stats(px)
+      let errs = dev.validation_errors()
+      println(
+        "[3d/frog-ferry] \{renderer.stats().summary()} lit=\{lit} teal=\{teal} warm=\{warm} green=\{green} stack=\{game.manager.stack.height()} ferried=\{game.frogs_ferried} score=\{game.score} errs=\{errs}",
+      )
+      if errs == 0 && teal > 8000 && warm > 300 && green > 200 &&
+        game.manager.stack.height() > 0 {
+        println("[3d/frog-ferry] OK — pond, water shader, boat, frog tower simulated")
+      } else {
+        println(
+          "[3d/frog-ferry] FAIL — errs=\{errs} teal=\{teal} warm=\{warm} green=\{green} stack=\{game.manager.stack.height()}",
+        )
+      }
+      rt.destroy()
+    } else {
+      let sc = @exwin_rhi.open(dev, opts)
+      game.start_run(GameMode::Day)
+      input.enabled = true
+      camera.snap_to(scene, boat.position())
+      while true {
+        let (events, stop) = @exwin_rhi.poll(sc)
+        if stop {
+          break
+        }
+        for ev in events {
+          input.handle(ev)
+        }
+        let dt = clock.tick(Float::from_double(@tycho.Swapchain::time()))
+        let elapsed = clock.elapsed()
+        let (w, h) = sc.framebuffer_size()
+        camera.resize(scene, fi(w), fi(h))
+
+        let (throttle, steer) = input.sample()
+        boat.update(scene, dt, elapsed, throttle, steer, ripples)
+        ripples.update(dt)
+        pads.update(scene, elapsed)
+        let wheel = input.take_wheel()
+        if wheel != (0.0 : Float) {
+          camera.zoom(wheel * (0.012 : Float))
+        }
+        camera.update(scene, dt, boat.position(), boat.vx, boat.vz)
+        game.update(
+          renderer,
+          scene,
+          dt,
+          elapsed,
+          boat,
+          camera.position(scene),
+          boat.stack_anchor,
+        )
+        frame_upload(elapsed)
+        try {
+          boat.set_dusk_lantern(renderer, theme, game.day_progress)
+        } catch {
+          _ => ()
+        }
+        renderer.render_swapchain(sc, scene, camera.cam)
+      }
+      sc.destroy()
+    }
+
+    let errs = dev.validation_errors()
+    renderer.destroy()
+    ripples.destroy()
+    pond_map.destroy()
+    albedo.destroy()
+    let leaks = dev.allocator_used_bytes()
+    dev.destroy()
+    if errs != 0 {
+      println("[3d/frog-ferry] validation errors: \{errs}")
+    }
+    if leaks != (0 : UInt64) {
+      println("[3d/frog-ferry] LEAK — \{leaks} bytes after destroy")
+    }
+  } catch {
+    err => println("[3d/frog-ferry] FAIL — \{err}")
+  }
+}
