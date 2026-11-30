@@ -13,9 +13,9 @@ meta-repo), not the ADR-004 organization-constrained variant.
 | **D3 — exact / approximate split** | `knot.mbt`, `bspline.mbt`, `curve.mbt`, `operations.mbt` are the **exact** layer: polynomial/rational identities with **no tolerance parameter**. `removal.mbt` (knot removal) is the first **approximate** operation: tolerance-driven, tested by residuals. Future `fit`/`intersect`/`closest` join this layer. |
 | **D4 — batch hot path** | `BSpline::evaluate_many` / `NurbsCurve3::evaluate_many` walk sorted parameters with a monotonically advancing knot span, amortizing span search for tessellation and arc-length sweeps. |
 
-## Current status — M0 foundation
+## Current status — M0 complete
 
-Implemented and tested (27 tests, green on `native` / `wasm` / `js`):
+Implemented and tested (41 tests, green on `native` / `wasm` / `js`):
 
 - `KnotVector` — validated non-decreasing knot vector; `find_span` (A2.1),
   `basis_funs` (A2.2), `ders_basis_funs` (A2.3), `multiplicity`.
@@ -26,17 +26,24 @@ Implemented and tested (27 tests, green on `native` / `wasm` / `js`):
 - **Exact knot/degree operations** (`operations.mbt`): `insert_knot` (A5.1),
   `split`, `decompose_bezier`, `degree_elevate` (Eq 5.36 + knot removal).
 - **Approximate knot removal** (`removal.mbt`): `remove_knot` (A5.8), tolerance-driven.
+- **Arc length** (`arclength.mbt`): `arc_length` (self-contained Gauss–Legendre
+  quadrature, span-by-span) and `arc_length_parameter` (monotone bisection inversion).
+- **Global interpolation** (`interpolation.mbt`): `interpolate` (A9.1) with
+  uniform / chord-length / centripetal parameterization.
+- **Degree reduction** (`reduction.mbt`): `degree_reduce` (Eqs 5.41/5.42), approximate.
+- **Internal linalg** (`linalg.mbt`, private): dense `DMat` + LU solve with partial
+  pivoting — not a public general-purpose library.
 
 Verified invariants: basis partition of unity & non-negativity, span correctness,
 the **exact rational quarter circle**, batch == single-point equivalence,
 weight-scale invariance, tangent direction, out-of-domain rejection;
 insert/split/decompose/degree-elevate **preserve the curve pointwise**;
-insert→remove round-trips; Bézier segment structure.
+insert→remove and elevate→reduce round-trips; Bézier segment structure;
+arc length closed forms (quarter circle = π/2, line = endpoint distance) and
+additivity; interpolation passes through every input point.
 
 ### Not yet implemented (later milestones)
 
-- M0 remainder: degree reduction, arc length (Gauss–Legendre), global
-  interpolation, private `linalg/` (LU).
 - M1: least-squares fitting (QR/SVD), surface constructors, `NurbsSurface3`,
   tessellation + the optional mesh adapter.
 - M2: BFGS minimizer, closest-point projection, curve/surface intersection, BVH.
@@ -52,6 +59,10 @@ nurbs/
 ├── curve.mbt      # EXACT: NurbsCurve3 rational projection
 ├── operations.mbt # EXACT: insert_knot / split / decompose_bezier / degree_elevate
 ├── removal.mbt    # APPROX: remove_knot (A5.8, tolerance-driven)
+├── arclength.mbt  # EXACT: arc_length (Gauss–Legendre) / arc_length_parameter
+├── interpolation.mbt # EXACT: global interpolation (A9.1, 3 parameterizations)
+├── reduction.mbt  # APPROX: degree_reduce (Eqs 5.41/5.42)
+├── linalg.mbt     # INTERNAL (private): DMat + LU solve, not public API
 ├── *_wbtest.mbt   # invariant + closed-form tests
 └── moon.mod       # deps: tycho_math only
 ```

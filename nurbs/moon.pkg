@@ -1,3 +1,4 @@
 import {
   "laplaceliu/tycho_math/f64" @f64,
+  "moonbitlang/core/math" @math,
 }

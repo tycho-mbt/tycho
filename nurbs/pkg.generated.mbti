@@ -22,6 +22,7 @@ pub(all) struct BSpline[V] {
 }
 pub fn[V : VecSpace] BSpline::decompose_bezier(Self[V]) -> Array[Self[V]]
 pub fn[V : VecSpace] BSpline::degree_elevate(Self[V]) -> Self[V]?
+pub fn[V : VecSpace] BSpline::degree_reduce(Self[V], tol? : Double) -> Self[V]?
 pub fn[V : VecSpace] BSpline::evaluate(Self[V], Double) -> V?
 pub fn[V : VecSpace] BSpline::evaluate_derivatives(Self[V], Double, Int32) -> Array[V]?
 pub fn[V : VecSpace] BSpline::evaluate_many(Self[V], FixedArray[Double]) -> FixedArray[V]?
@@ -45,20 +46,30 @@ pub fn KnotVector::new(FixedArray[Double]) -> Self?
 pub(all) struct NurbsCurve3 {
   bspline : BSpline[@f64.DVec4]
 }
+pub fn NurbsCurve3::arc_length(Self, u0? : Double, u1? : Double) -> Double?
+pub fn NurbsCurve3::arc_length_parameter(Self, Double, tol? : Double) -> Double?
 pub fn NurbsCurve3::control_points(Self) -> FixedArray[@f64.DVec3]
 pub fn NurbsCurve3::decompose_bezier(Self) -> Array[Self]
 pub fn NurbsCurve3::degree(Self) -> Int32
 pub fn NurbsCurve3::degree_elevate(Self) -> Self?
+pub fn NurbsCurve3::degree_reduce(Self, tol? : Double) -> Self?
 pub fn NurbsCurve3::derivatives(Self, Double, Int32) -> Array[@f64.DVec3]?
 pub fn NurbsCurve3::evaluate_many(Self, FixedArray[Double]) -> FixedArray[@f64.DVec3]?
 pub fn NurbsCurve3::from_points(Int32, KnotVector, FixedArray[@f64.DVec3]) -> Self?
 pub fn NurbsCurve3::from_points_weights(Int32, KnotVector, FixedArray[@f64.DVec3], FixedArray[Double]) -> Self?
 pub fn NurbsCurve3::insert_knot(Self, Double, r? : Int32) -> Self?
+pub fn NurbsCurve3::interpolate(FixedArray[@f64.DVec3], Int32, param? : ParamMethod) -> Self?
 pub fn NurbsCurve3::num_ctrlpts(Self) -> Int32
 pub fn NurbsCurve3::point_at(Self, Double) -> @f64.DVec3?
 pub fn NurbsCurve3::remove_knot(Self, Double, tol? : Double, r? : Int32) -> Self?
 pub fn NurbsCurve3::split(Self, Double) -> (Self, Self)?
 pub fn NurbsCurve3::weights(Self) -> FixedArray[Double]
+
+pub enum ParamMethod {
+  Uniform
+  ChordLength
+  Centripetal
+}
 
 // Type aliases
 
