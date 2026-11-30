@@ -6,18 +6,25 @@ cd "$(dirname "$0")"
 
 # Every file codegen/main.mbt writes. Keep this in sync when it grows a new
 # output; the untracked-file check below catches the case where we forget.
-generated="vulkan/enums.mbt vulkan/types.mbt vulkan/dispatch.mbt \
-vulkan/dispatch_stub.c vulkan/structs.mbt vulkan/structs_stub.c \
-dx12/dispatch_generated.c dx12/dispatch_generated.mbt"
+#
+# vulkan/ and dx12/ are standalone repositories mounted as submodules, so the
+# staleness check has to run inside each of them rather than in this repo.
+vulkan_generated="enums.mbt types.mbt dispatch.mbt \
+dispatch_stub.c structs.mbt structs_stub.c"
+dx12_generated="dispatch_generated.c dispatch_generated.mbt"
 
 dirty=0
-if ! git diff --quiet -- $generated; then
+if ! git -C vulkan diff --quiet -- $vulkan_generated; then
+  dirty=1
+fi
+if ! git -C dx12 diff --quiet -- $dx12_generated; then
   dirty=1
 fi
 # A brand-new generated file would be untracked rather than modified, so the
 # diff above stays quiet and drift would slip through unnoticed.
-new_files=$(git ls-files --others --exclude-standard -- 'vulkan/*.mbt' 'vulkan/*.c' \
-  'dx12/dispatch_generated.c' 'dx12/dispatch_generated.mbt' || true)
+new_files=$( { git -C vulkan ls-files --others --exclude-standard -- '*.mbt' '*.c'
+                git -C dx12 ls-files --others --exclude-standard -- 'dispatch_generated.c' 'dispatch_generated.mbt'
+              } 2>/dev/null || true )
 
 # DX12: the COM ABI manifest is committed, so this runs without the Windows SDK.
 if command -v python3 >/dev/null 2>&1; then
@@ -40,7 +47,8 @@ if [ "$dirty" -eq 0 ]; then
   echo "generated code in sync (zero diff)"
 else
   echo "ERROR: generated code differs from committed — run ./generate.sh and commit" >&2
-  git diff --stat -- $generated >&2
+  git -C vulkan diff --stat -- $vulkan_generated >&2
+  git -C dx12 diff --stat -- $dx12_generated >&2
   if [ -n "$new_files" ]; then
     echo "unexpected untracked generated files:" >&2
     echo "$new_files" | sed 's/^/  /' >&2
