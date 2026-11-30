@@ -84,23 +84,28 @@ pub fn backend_command_buffer_bind_texture(
 ///|
 pub fn backend_command_buffer_bind_vertex(
   cmd : UInt64,
-  _slot : Int32,
-  _buf : UInt64,
-  _offset : Int32,
+  slot : Int32,
+  buf : UInt64,
+  offset : Int32,
 ) -> Unit {
-  let _ = cmd
-  set_error("bind_vertex: this slice takes geometry from @builtin(vertex_index) only")
+  report_rc(
+    "bind_vertex",
+    js_bind_vertex(cmd.to_int(), binding_of_slot(slot), buf.to_int(), offset.to_int()),
+  )
 }
 
 ///|
 pub fn backend_command_buffer_bind_index(
   cmd : UInt64,
-  _buf : UInt64,
-  _kind : @types.IndexType,
-  _offset : Int32,
+  buf : UInt64,
+  kind : @types.IndexType,
+  offset : Int32,
 ) -> Unit {
-  let _ = cmd
-  set_error("bind_index: this slice has no indexed draw yet")
+  let format = match kind {
+    Uint16 => "uint16"
+    Uint32 => "uint32"
+  }
+  report_rc("bind_index", js_bind_index(cmd.to_int(), buf.to_int(), format, offset.to_int()))
 }
 
 ///|

@@ -168,11 +168,13 @@ fn texture_probe(device : @rhi.Device) -> Unit {
 extern "js" fn js_wgsl_words(src : String) -> FixedArray[UInt32] =
   "(src) => { const b = new TextEncoder().encode(src); const out = new Uint32Array(Math.ceil(b.length / 4)); for (let i = 0; i < b.length; i++) out[i >> 2] |= b[i] << ((i & 3) * 8); return out; }"
 
+// Positions arrive as a vertex attribute and the indices come from an index
+// buffer, so a green centre also proves the vertex layout, the buffer bindings and
+// the indexed draw all line up.
 const TRIANGLE_VERT : String =
   #|@vertex
-  #|fn vs_main(@builtin(vertex_index) vi : u32) -> @builtin(position) vec4<f32> {
-  #|  var p = array<vec2<f32>, 3>(vec2<f32>(0.0, 0.5), vec2<f32>(-0.5, -0.5), vec2<f32>(0.5, -0.5));
-  #|  return vec4<f32>(p[vi], 0.0, 1.0);
+  #|fn vs_main(@location(0) pos : vec2<f32>) -> @builtin(position) vec4<f32> {
+  #|  return vec4<f32>(pos, 0.0, 1.0);
   #|}
 
 // The fragment colour comes from a uniform so the pixel that lands in the
@@ -196,6 +198,12 @@ async fn pipeline_probe(device : @rhi.Device, sc : @rhi.Swapchain) -> Unit {
     vert_entry="vs_main",
     frag_entry="fs_main",
     uniform_slots=1,
+    vertex_layouts=[
+      @types.VertexBufferLayout::new(
+        8,
+        [@types.VertexAttribute::new(0, @types.VertexFormat::Float2, 0)],
+      ),
+    ],
     color_format=sc.color_format(),
   )
   let pipe = try {
@@ -230,7 +238,37 @@ async fn pipeline_probe(device : @rhi.Device, sc : @rhi.Swapchain) -> Unit {
   } catch {
     e => report("FAIL: uniform upload (\{e})")
   }
-  frame_probe(sc, pipe, ubo)
+  let vbuf = try {
+    device.create_buffer_usage(24, @types.BufferUsage::vertex(), @types.MemoryLocation::CpuToGpu)
+  } catch {
+    e => {
+      report("FAIL: vertex buffer (\{e})")
+      return
+    }
+  }
+  let positions : FixedArray[Float] = FixedArray::make(6, 0.0)
+  positions[0] = 0.0
+  positions[1] = 0.5
+  positions[2] = -0.5
+  positions[3] = -0.5
+  positions[4] = 0.5
+  positions[5] = -0.5
+  let ibuf = try {
+    device.create_buffer_usage(6, @types.BufferUsage::index(), @types.MemoryLocation::CpuToGpu)
+  } catch {
+    e => {
+      report("FAIL: index buffer (\{e})")
+      return
+    }
+  }
+  try {
+    vbuf.upload_floats(positions, 0, -1)
+    // uint16 indices 0, 1, 2
+    ibuf.upload_bytes(b"\x00\x00\x01\x00\x02\x00", 0, -1)
+  } catch {
+    e => report("FAIL: geometry upload (\{e})")
+  }
+  frame_probe(sc, pipe, ubo, vbuf, ibuf)
   // Hold the frame on screen: the runner screenshots the canvas between this line
   // and the teardown below, and a destroyed swapchain removes the element.
   report("frame: canvas drawn, holding for capture")
@@ -261,7 +299,13 @@ async fn pipeline_probe(device : @rhi.Device, sc : @rhi.Swapchain) -> Unit {
 // One full swapchain frame: clear, bind, draw three vertices, end pass, submit.
 // WebGPU validates on submit, so an empty error scope is the proof that the pass,
 // the pipeline attachment format and the vertex count all line up.
-fn frame_probe(sc : @rhi.Swapchain, pipe : @rhi.Pipeline, ubo : @rhi.Buffer) -> Unit {
+fn frame_probe(
+  sc : @rhi.Swapchain,
+  pipe : @rhi.Pipeline,
+  ubo : @rhi.Buffer,
+  vbuf : @rhi.Buffer,
+  ibuf : @rhi.Buffer,
+) -> Unit {
   let cmd = try {
     sc.begin_frame()
   } catch {
@@ -277,7 +321,9 @@ fn frame_probe(sc : @rhi.Swapchain, pipe : @rhi.Pipeline, ubo : @rhi.Buffer) -> 
   )
   cmd.bind_pipeline(pipe)
   cmd.bind_uniform(pipe, 0, ubo, 0, 16)
-  cmd.draw(3, 1)
+  cmd.bind_vertex(0, vbuf, 0)
+  cmd.bind_index(ibuf, @types.IndexType::Uint16, 0)
+  cmd.draw_indexed(3, 1)
   cmd.end_swapchain_pass()
   try {
     sc.end_frame(cmd)
