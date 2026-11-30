@@ -22,6 +22,10 @@
 
 *`laplaceliu/tycho_3d` layer via `examples/3d/iridescence-lamp` (three.js `webgl_loader_gltf_iridescence` port).*
 
+![Tycho NURBS CAD Gallery — extrude, revolve, sweep, loft and a bored beveled gear rendered through tycho_3d](examples/nurbs/surfaces/screenshot.png)
+
+*`laplaceliu/tycho_nurbs` CAD gallery via `examples/nurbs/surfaces`: four tensor-product surfaces plus a gear from a 2D NURBS profile, tessellated onto the R3D pipeline.*
+
 [![Frog Ferry — autopiloted 30 s gameplay session](examples/general/frog-ferry/screenshot.png)](examples/general/frog-ferry/frog-ferry.mp4)
 
 *`Frog Ferry` — a complete pond game in pure MoonBit (3D world + 2D HUD composition) via `examples/general/frog-ferry`. Click the frame to watch the 30 s gameplay clip, recorded from the example's own headless render path ([example README](examples/general/frog-ferry/README.md)).*
@@ -38,6 +42,15 @@
   `MeshData`, parametric primitives (box/sphere/cylinder/cone/torus/tube/capsule/plane,
   `catmull_rom_chain`, …), merging/transform/normal utilities and geometry-only glTF/OBJ IO.
   Compiles on `native`, `wasm` and `js`.
+- **`laplaceliu/tycho_nurbs` (0.1)** — zero-dependency pure-MoonBit B-spline/NURBS kernel: a
+  math-only generic `BSpline[V]` core (NURBS as a homogeneous 4D projection, so one algorithm set
+  serves curves/surfaces and 2D/3D), knot algebra (insert/remove, split, degree elevate/reduce,
+  Bézier decomposition), exact arc length, interpolation/least-squares fitting,
+  `extrude`/`revolve`/`sweep`/`loft`, closest-point projection, curve/curve-surface/surface-surface
+  intersection, and a 2D offset/boolean/fillet + CDT toolkit. The optional
+  **`laplaceliu/tycho_nurbs_mesh` (0.1)** adapter converts Double tessellations into
+  `tycho_geometry::MeshData` for rendering, keeping the core math-only. Compiles on `native`,
+  `wasm` and `js`.
 - **`laplaceliu/tycho_image` (0.9)** — pure-MoonBit `stb_image` v2.34 decoder (PNG, JPEG, BMP,
   TGA, GIF, PSD, HDR, PNM) plus `Image` helpers; the C `stb_image.h` shim is gone.
 - **DX12 is complete** — the generated full-surface COM layer covers 125 interfaces / 2753 methods
@@ -59,18 +72,20 @@
 | `laplaceliu/tycho` | `tycho/` | Unified pure-MoonBit RHI over Vulkan 1.3 dynamic rendering, sync2, 2 frames-in-flight, free-list sub-allocator, auto-reflected pipelines (`from_spirv`), MRT, mipmaps, storage images, bindless, mesh shaders, inline Ray Query (BLAS/TLAS), stencil state, GPU timestamps, and custom `ShaderMaterial` pipelines with aligned UBO slots; typed math seams via `tycho_math` (`push_constants_mat4`, `RayInstanceDesc::from_affine3`); `BackendKind::Dx12` selects the DX12 backend (present/clear/draw/readback, uniform slots via root CBVs, vertex/index buffers, multi-slot texture+sampler descriptor tables, UAV compute, depth targets, multi-render-target output with sRGB formats, indirect draws (including GPU-side counts), timestamps, push constants (root constants), storage buffers and mesh shader pipelines); everything else raises `BackendUnsupported` instead of silently doing nothing | *(none)* |
 | `laplaceliu/tycho_math` | `math/` | Zero-dependency pure-MoonBit fixed-dimension graphics & geometry math: `Vec2/3/4`, `IVec`/`UVec`, `Quat`, column-major `Mat2/3/4`, `Affine2/3`, `Transform`, clip-space-aware projections, `Ray`/`Aabb`/`Frustum`, std140/std430 packing, batch kernels | *(none)* |
 | `laplaceliu/tycho_geometry` | `geometry/` | Zero-dependency CPU content layer: canonical `MeshData` (positions/normals/uvs/indices + optional tangents, colors, skin, morph targets), parametric primitive generators, merge/transform/line/tube utilities, and geometry-only glTF/OBJ parsing; no GPU dependency, runs on `native` / `wasm` / `js` | *(none)* |
+| `laplaceliu/tycho_nurbs` | `nurbs/` | Zero-dependency pure-MoonBit B-spline/NURBS kernel: a **math-only** generic `BSpline[V]` core (NURBS = homogeneous 4D projection, so one algorithm set serves curves/surfaces and 2D/3D), exact knot algebra (insert/remove, split, degree elevate/reduce, Bézier decomposition), arc length, interpolation/least-squares fitting, `extrude`/`revolve`/`sweep`/`loft`, closest-point projection, curve/curve-surface/surface-surface intersection, and a 2D offset/boolean/fillet + CDT toolkit; runs on `native` / `wasm` / `js` | *(none)* |
+| `laplaceliu/tycho_nurbs_mesh` | `nurbs_mesh/` | Optional ports-&-adapters **mesh adapter**: down-casts Double-precision `tycho_nurbs` tessellations into `tycho_geometry::MeshData` (the only place that knows geometry), so the NURBS core stays math-only; render consumers (`tycho_3d`) take this, pure CAD/analysis takes only the core | *(none)* |
 | `laplaceliu/tycho_image` | `image/` | Typed image IO: pure-MoonBit `stb_image` v2.34 decoder (PNG/JPEG/BMP/TGA/GIF/PSD/HDR/PNM + zlib), `Image`/`ImageFormat` helpers, and golden-data parity with the upstream C implementation | *(none)* |
 | `laplaceliu/tycho_2d` | `2d/` | Skia/Impeller-inspired pure-MoonBit 2D engine: `Canvas`/`DisplayList`, AOT embedded SPIR-V pipelines, Tier-1 SDF/gradient/atlas batcher, pure-MoonBit TrueType + built-in font & `Paragraph` layout, Tier-2 Stencil-then-Cover paths & strokes, `save_layer`, and Gaussian `BackdropFilter` blur | *(none)* |
 | `laplaceliu/tycho_3d` | `3d/` | three.js-inspired 3D layer over the RHI: arena scene graph with generation-checked `NodeId`, dirty-flag transforms, frustum culling and reparenting; `AnimationClip` / `AnimationMixer`; `Renderer3D` forward PBR (metallic-roughness, clearcoat, sheen, thin-film iridescence, screen-space transmission), shadow atlas with PCF, point cube shadows, split-sum IBL + PMREM, TAA, SSAO, MSAA, bloom + ACES; glTF/GLB instances with physical extensions; skinning, morph targets, distance LOD, automatic instancing, GPU-driven culling, BVH picking, fog, debug/line nodes, `OrbitCamera`/`FlyCamera`, and 2D HUD composition | *(none)* |
 | `laplaceliu/tycho_ui` | `ui/` | Flutter-inspired declarative UI framework: Widget/Element/RenderObject/Layer trees, fine-grained `Signal[T]`, single-pass `BoxConstraints` (`Row`/`Column`/`Stack`/`Wrap`), `GestureArena`, `TextField`, `ThemeData`, virtualized `ListView`, `AppRunner` & headless `WidgetTester` | *(none)* |
 | `laplaceliu/tycho_codegen` *(private)* | `codegen/` | Khronos `vk.xml` → MoonBit + C shim generator | *(none)* |
-| `laplaceliu/tycho_vulkan_examples` *(private)* | `examples/` | 118 pure-MoonBit examples grouped by the module they teach: `examples/vulkan/` (32 low-level `tycho_vulkan` API suites), `examples/rhi/` (21 unified `@tycho` RHI demos), `examples/dx12/` (23 DX12 binding + backend demos), `examples/3d/` (29 `tycho_3d` scenes), `examples/2d/` (7), `examples/window/` (2), `examples/geometry/`, `examples/ui/`, and `examples/general/` (2 cross-module compositions: `frog-ferry`, `3d-hud`); the shared window/CLI policy lives in `examples/exwin`, `examples/exwin_rhi`, `examples/exwin_native` and `examples/exwin_2d` | *(none)* |
+| `laplaceliu/tycho_vulkan_examples` *(private)* | `examples/` | 120 pure-MoonBit examples grouped by the module they teach: `examples/vulkan/` (32 low-level `tycho_vulkan` API suites), `examples/rhi/` (21 unified `@tycho` RHI demos), `examples/dx12/` (23 DX12 binding + backend demos), `examples/3d/` (29 `tycho_3d` scenes), `examples/2d/` (7), `examples/window/` (2), `examples/geometry/`, `examples/nurbs/` (2: headless CAD validation + a rendered NURBS gallery), `examples/ui/`, and `examples/general/` (2 cross-module compositions: `frog-ferry`, `3d-hud`); the shared window/CLI policy lives in `examples/exwin`, `examples/exwin_rhi`, `examples/exwin_native` and `examples/exwin_2d` | *(none)* |
 
 Documentation:
 - [Architecture Overview](docs/architecture.md)
 - [RHI Programming Guide](docs/rhi-guide.md)
 - [`laplaceliu/tycho_3d` guide and three.js mapping](3d/README.md)
-- [`laplaceliu/tycho_geometry`](geometry/README.md) · [`laplaceliu/tycho_image`](image/README.md)
+- [`laplaceliu/tycho_geometry`](geometry/README.md) · [`laplaceliu/tycho_image`](image/README.md) · [`laplaceliu/tycho_nurbs`](nurbs/README.md) · [`laplaceliu/tycho_nurbs_mesh`](nurbs_mesh/README.md)
 - [Example conventions (CLI, headless-first, 800x600 screenshots)](examples/README.md)
 
 Roadmap:
@@ -87,7 +102,7 @@ Roadmap:
 2. **Self-contained vendored headers**: Vulkan 1.4.363 C headers (including `vk_video/`) live inside `vulkan/include/vulkan/` and are included via relative `#include "include/vulkan/vulkan.h"` — requiring **zero `-I` flags** and **zero Vulkan SDK** for downstream consumers. `1.4.363` is only the Khronos header/spec revision shipped with the package: it never forces a matching loader, because every command is fetched through `vkGetInstanceProcAddr` / `vkGetDeviceProcAddr` and the RHI requests API version **1.3**.
 3. **Zero link flags across Linux, Windows & macOS**: `laplaceliu/tycho_vulkan` and `laplaceliu/tycho_window` load Vulkan (`libvulkan.so.1` / `vulkan-1.dll` / `libvulkan.1.dylib` / `libMoltenVK.dylib`) and windowing libraries (`libwayland-client.so.0`, `libX11.so.6`, `user32.dll`, `AppKit` + `QuartzCore`) dynamically at runtime, so downstream executables need **no `cc-link-flags`** (`-lvulkan`, `-lX11`, `vulkan-1.lib`, or `-framework`). `vk.xml` stays in `codegen/registry/` so the published `laplaceliu/tycho_vulkan` tarball stays compact (~1.3 MB).
 4. **Compile-time ABI audit**: generated stubs embed thousands of static-assert checks (`_Static_assert` / C89 fallback for MSVC) enforcing `sizeof(C type) <= MoonBit type width` across all generated struct fields and scalar command parameters.
-5. **Layered 2D/3D instead of one monolith**: `tycho_math` and `tycho_geometry` are leaf packages, `tycho` (RHI) depends only on the math façade, and `tycho_2d` / `tycho_3d` compose the RHI with the content layers — enforced by `tools/check-math-layering.sh` and `tools/check-3d-layering.sh`.
+5. **Layered 2D/3D instead of one monolith**: `tycho_math` and `tycho_geometry` are leaf packages, `tycho` (RHI) depends only on the math façade, and `tycho_2d` / `tycho_3d` compose the RHI with the content layers — enforced by `tools/check-math-layering.sh` and `tools/check-3d-layering.sh`, which also pins the `tycho_nurbs` core to be math-only (its mesh adapter is a separate module).
 
 ## Runtime Requirements (downstream users)
 
@@ -247,6 +262,8 @@ moon add laplaceliu/tycho_shader
 moon add laplaceliu/tycho_window
 moon add laplaceliu/tycho_math
 moon add laplaceliu/tycho_geometry
+moon add laplaceliu/tycho_nurbs
+moon add laplaceliu/tycho_nurbs_mesh
 moon add laplaceliu/tycho_image
 moon add laplaceliu/tycho
 moon add laplaceliu/tycho_2d
@@ -264,6 +281,8 @@ Or publish from source in dependency order (after `moon login` as `laplaceliu`):
 (cd window && moon publish)
 (cd math && moon publish)
 (cd geometry && moon publish)   # 3d depends on it
+(cd nurbs && moon publish)      # math-only core; nurbs_mesh depends on it
+(cd nurbs_mesh && moon publish) # adapter: nurbs + geometry + math
 (cd image && moon publish)      # 2d / 3d depend on it
 (cd tycho && moon publish)      # RHI: needs math
 (cd 2d && moon publish)
