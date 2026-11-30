@@ -1,0 +1,42 @@
+[submodule "vulkan"]
+	path = vulkan
+	url = git@github.com:tycho-mbt/vulkan.git
+[submodule "dx12"]
+	path = dx12
+	url = git@github.com:tycho-mbt/dx12.git
+[submodule "window"]
+	path = window
+	url = git@github.com:tycho-mbt/window.git
+[submodule "shader"]
+	path = shader
+	url = git@github.com:tycho-mbt/shader.git
+[submodule "image"]
+	path = image
+	url = git@github.com:tycho-mbt/image.git
+[submodule "math"]
+	path = math
+	url = git@github.com:tycho-mbt/math.git
+[submodule "geometry"]
+	path = geometry
+	url = git@github.com:tycho-mbt/geometry.git
+[submodule "nurbs"]
+	path = nurbs
+	url = git@github.com:tycho-mbt/nurbs.git
+[submodule "nurbs_mesh"]
+	path = nurbs_mesh
+	url = git@github.com:tycho-mbt/nurbs_mesh.git
+[submodule "3d"]
+	path = 3d
+	url = git@github.com:tycho-mbt/3d.git
+[submodule "2d"]
+	path = 2d
+	url = git@github.com:tycho-mbt/2d.git
+[submodule "ui"]
+	path = ui
+	url = git@github.com:tycho-mbt/ui.git
+[submodule "codegen"]
+	path = codegen
+	url = git@github.com:tycho-mbt/codegen.git
+[submodule "examples"]
+	path = examples
+	url = git@github.com:tycho-mbt/examples.git
