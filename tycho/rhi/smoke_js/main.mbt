@@ -171,10 +171,15 @@ const TRIANGLE_VERT : String =
   #|  return vec4<f32>(p[vi], 0.0, 1.0);
   #|}
 
+// The fragment colour comes from a uniform so the pixel that lands in the
+// framebuffer also proves bind_uniform worked: the value only appears if the bind
+// group matched the shader's declared binding.
 const TRIANGLE_FRAG : String =
+  #|struct U { color : vec4<f32> };
+  #|@group(0) @binding(0) var<uniform> u : U;
   #|@fragment
   #|fn fs_main() -> @location(0) vec4<f32> {
-  #|  return vec4<f32>(1.0, 0.0, 0.0, 1.0);
+  #|  return u.color;
   #|}
 
 // Two things are checked here: WGSL words travel through the same uint32 blob as
@@ -186,7 +191,8 @@ async fn pipeline_probe(device : @rhi.Device, sc : @rhi.Swapchain) -> Unit {
     js_wgsl_words(TRIANGLE_FRAG),
     vert_entry="vs_main",
     frag_entry="fs_main",
-    color_format=@types.TextureFormat::RGBA8,
+    uniform_slots=1,
+    color_format=sc.color_format(),
   )
   let pipe = try {
     device.create_graphics_pipeline(desc)
@@ -202,7 +208,26 @@ async fn pipeline_probe(device : @rhi.Device, sc : @rhi.Swapchain) -> Unit {
   report(
     "pipeline: wgsl accepted, validation=\{if validated == "" { "ok" } else { validated }}",
   )
-  frame_probe(sc, pipe)
+  let ubo = try {
+    device.create_buffer_usage(16, @types.BufferUsage::uniform(), @types.MemoryLocation::CpuToGpu)
+  } catch {
+    e => {
+      report("FAIL: uniform buffer (\{e})")
+      return
+    }
+  }
+  let green : FixedArray[Float] = FixedArray::make(4, 0.0)
+  green[0] = 0.0
+  green[1] = 1.0
+  green[2] = 0.0
+  green[3] = 1.0
+  try {
+    ubo.upload_floats(green, 0, -1)
+  } catch {
+    e => report("FAIL: uniform upload (\{e})")
+  }
+  frame_probe(sc, pipe, ubo)
+  pixel_probe()
   pause(120)
   let frame_err = @rhi.last_backend_error()
   report(
@@ -215,7 +240,7 @@ async fn pipeline_probe(device : @rhi.Device, sc : @rhi.Swapchain) -> Unit {
   let spv_desc = @types.PipelineDesc::new(
     spv,
     spv,
-    color_format=@types.TextureFormat::RGBA8,
+    color_format=sc.color_format(),
   )
   try {
     let bad = device.create_graphics_pipeline(spv_desc)
@@ -229,7 +254,7 @@ async fn pipeline_probe(device : @rhi.Device, sc : @rhi.Swapchain) -> Unit {
 // One full swapchain frame: clear, bind, draw three vertices, end pass, submit.
 // WebGPU validates on submit, so an empty error scope is the proof that the pass,
 // the pipeline attachment format and the vertex count all line up.
-fn frame_probe(sc : @rhi.Swapchain, pipe : @rhi.Pipeline) -> Unit {
+fn frame_probe(sc : @rhi.Swapchain, pipe : @rhi.Pipeline, ubo : @rhi.Buffer) -> Unit {
   let cmd = try {
     sc.begin_frame()
   } catch {
@@ -244,6 +269,7 @@ fn frame_probe(sc : @rhi.Swapchain, pipe : @rhi.Pipeline) -> Unit {
     @types.ClearColor::rgba(0.0, 0.0, 0.25, 1.0),
   )
   cmd.bind_pipeline(pipe)
+  cmd.bind_uniform(pipe, 0, ubo, 0, 16)
   cmd.draw(3, 1)
   cmd.end_swapchain_pass()
   try {
@@ -251,4 +277,22 @@ fn frame_probe(sc : @rhi.Swapchain, pipe : @rhi.Pipeline) -> Unit {
   } catch {
     e => report("FAIL: end_frame (\{e})")
   }
+}
+
+extern "js" fn js_canvas_pixel(index : Int, x : Int, y : Int) -> Int =
+  "(i, x, y) => { const cs = document.querySelectorAll('canvas'); const c = cs[i]; if (!c) return -1; const c2 = document.createElement('canvas'); c2.width = c.width; c2.height = c.height; const g = c2.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(x, y, 1, 1).data; return ((d[0] << 16) | (d[1] << 8) | d[2]) & 0xffffff; }"
+
+// Samples the canvas the swapchain renders into: the centre is inside the triangle
+// (so it must be the uniform's green) and a corner is outside it (clear colour).
+// This is a test-side probe on purpose -- it asks what the browser shows, not what
+// the backend believes it recorded.
+async fn pixel_probe() -> Unit {
+  pause(80)
+  let centre = js_canvas_pixel(0, 160, 120)
+  let corner = js_canvas_pixel(0, 4, 4)
+  let centre_ok = centre == 0x00ff00
+  let corner_ok = corner == 0x000040
+  report(
+    "frame: canvas centre=\{centre} (green=\{centre_ok}) corner=\{corner} (clear=\{corner_ok})",
+  )
 }

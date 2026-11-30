@@ -25,7 +25,7 @@ extern "js" fn js_cmd_bind_pipeline(cmd : Int, pipe : Int) -> Int =
   "(id, pipeId) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass || !p.pipe) return -1; c.pass.setPipeline(p.pipe); c.pipe = p; return 0; }"
 
 extern "js" fn js_cmd_draw(cmd : Int, vertices : Int, instances : Int) -> Int =
-  "(id, vertices, instances) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c || !c.pass) return -1; if (!c.pipe) return -2; c.pass.draw(vertices, instances, 0, 0); return 0; }"
+  "(id, vertices, instances) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c || !c.pass) return -1; if (!c.pipe) return -2; if (c.bindsDirty && c.binds) { const entries = Object.keys(c.binds).map((k) => c.binds[k]); try { c.pass.setBindGroup(0, c.dev.dev.createBindGroup({ layout: c.pipe.pipe.getBindGroupLayout(0), entries })); c.bindsDirty = false; } catch (e) { r.err = 'createBindGroup failed: ' + (e && e.message ? e.message : String(e)); return -3; } } c.pass.draw(vertices, instances, 0, 0); return 0; }"
 
 extern "js" fn js_cmd_end_pass(cmd : Int) -> Int =
   "(id) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (!c.pass) return 0; try { c.pass.end(); } catch (e) { r.err = 'endPass failed: ' + (e && e.message ? e.message : String(e)); return -2; } c.pass = null; return 0; }"

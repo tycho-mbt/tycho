@@ -368,33 +368,6 @@ pub fn backend_texture_upload_subregion(
 }
 
 ///|
-pub fn backend_texture_readback(id : UInt64, out : FixedArray[FixedArray[Byte]]) -> Int32 {
-  backend_texture_readback_mip(id, 0, out)
-}
-
-///|
-pub fn backend_texture_readback_mip(
-  id : UInt64,
-  level : Int32,
-  out : FixedArray[FixedArray[Byte]],
-) -> Int32 {
-  if level != 0 {
-    set_error("the js backend only mirrors mip level 0")
-    return (-1 : Int32)
-  }
-  let size = js_tex_prop(id.to_int(), 4)
-  if size < 0 {
-    set_error("texture readback: unknown texture id")
-    return (-1 : Int32)
-  }
-  let bytes = js_tex_shadow(id.to_int(), size)
-  if out.length() > 0 {
-    out[0] = FixedArray::makei(bytes.length(), fn(i) { bytes[i] })
-  }
-  (0 : Int32)
-}
-
-///|
 pub fn backend_texture_destroy(id : UInt64) -> Unit {
   js_tex_destroy(id.to_int())
 }

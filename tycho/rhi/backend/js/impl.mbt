@@ -24,10 +24,6 @@ pub fn backend_command_buffer_barrier(_0 : UInt64) -> Unit {
   ()
 }
 
-pub fn backend_command_buffer_begin_render_pass(_0 : UInt64, _1 : Array[@types.RenderTargetDesc], _2 : @types.DepthTargetDesc) -> Int32 {
-  0
-}
-
 pub fn backend_command_buffer_bind_accel_struct(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64) -> Unit {
   ()
 }
@@ -36,27 +32,11 @@ pub fn backend_command_buffer_bind_bindless_heap(_0 : UInt64, _1 : UInt64, _2 : 
   ()
 }
 
-pub fn backend_command_buffer_bind_index(_0 : UInt64, _1 : UInt64, _2 : @types.IndexType, _3 : Int32) -> Unit {
-  ()
-}
-
 pub fn backend_command_buffer_bind_storage(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64, _4 : Int32, _5 : Int32) -> Unit {
   ()
 }
 
 pub fn backend_command_buffer_bind_storage_image(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_bind_texture(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64, _4 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_bind_uniform(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64, _4 : Int32, _5 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_bind_vertex(_0 : UInt64, _1 : Int32, _2 : UInt64, _3 : Int32) -> Unit {
   ()
 }
 
@@ -113,10 +93,6 @@ pub fn backend_command_buffer_draw_mesh_tasks(_0 : UInt64, _1 : Int32, _2 : Int3
 }
 
 pub fn backend_command_buffer_draw_mesh_tasks_indirect(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : Int32, _4 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_end_render_pass(_0 : UInt64) -> Unit {
   ()
 }
 
