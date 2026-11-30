@@ -2257,7 +2257,12 @@ pub fn CommandBuffer::push_constants_floats(
         VkCommands(_) => ()
         WgpuCommands(cmd) => wgpu_unsupported(cmd, "push constants")
       }
-    WgpuPipeline(_) => self.fail_later("push constants is not implemented on the WebGPU backend")
+    WgpuPipeline(pipe) =>
+      match self.backend {
+        WgpuCommands(cmd) => wgpu_push_constants(cmd, pipe, b"", Some(data))
+        VkCommands(_) | Dx12Commands(_) =>
+          self.fail_later("push constants received a WebGPU pipeline on another backend")
+      }
   }
 }
 
@@ -2303,7 +2308,12 @@ pub fn CommandBuffer::push_constants_bytes(
         VkCommands(_) => ()
         WgpuCommands(cmd) => wgpu_unsupported(cmd, "push constants")
       }
-    WgpuPipeline(_) => self.fail_later("push constants is not implemented on the WebGPU backend")
+    WgpuPipeline(pipe) =>
+      match self.backend {
+        WgpuCommands(cmd) => wgpu_push_constants(cmd, pipe, data, None)
+        VkCommands(_) | Dx12Commands(_) =>
+          self.fail_later("push constants received a WebGPU pipeline on another backend")
+      }
   }
 }
 

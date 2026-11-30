@@ -25,6 +25,11 @@ priv struct WgpuDeviceState {
 ///|
 priv struct WgpuPipelineState {
   pipe : @wgpu.Pipeline
+  /// Binding of the block that stands in for push constants, and its size in
+  /// bytes. WebGPU has no push constants, so the block is a uniform buffer at the
+  /// highest binding of group 0 that any declared slot does not already use.
+  push_binding : Int
+  push_bytes : Int
   /// Vertex stride per input slot, so `bind_vertex` can reject a slot the
   /// pipeline does not declare (WebGPU would fail the draw later instead).
   strides : FixedArray[Int]
@@ -57,6 +62,7 @@ priv struct WgpuTextureState {
 /// submitted (or abandoned), which makes double submission an error instead of a
 /// use-after-free.
 priv struct WgpuCommandState {
+  device : @wgpu.Device
   mut list : @wgpu.CommandList?
   mut bound : WgpuPipelineState?
   mut in_pass : Bool
@@ -66,6 +72,9 @@ priv struct WgpuCommandState {
   /// Textures recorded by `bind_texture` as (texture binding, texture, sampler
   /// binding, sampler).
   pending_textures : Array[(Int, @wgpu.Texture, Int, @wgpu.Sampler)]
+  /// Uniform buffers allocated for this recording's push constants. They are
+  /// released once the recording has been submitted.
+  transient_buffers : Array[@wgpu.Buffer]
   mut bind_group : @wgpu.BindGroup?
   /// The acquired back buffer, set only for frames driven by a swapchain. It is
   /// borrowed from the surface and released with the frame.
@@ -334,9 +343,9 @@ fn wgpu_pipeline_create(
       "the WebGPU backend binds no storage buffers, storage images or acceleration structures yet",
     )
   }
-  if desc.push_constant_size > 0 {
-    raise RhiError::BackendUnsupported(
-      "push constants are not implemented on the WebGPU backend yet (they need the ring UBO)",
+  if desc.push_constant_size < 0 || desc.push_constant_size > 256 {
+    raise RhiError::InvalidArgument(
+      "push constant blocks are at most 256 bytes on the WebGPU backend",
     )
   }
   let ds = desc.depth_or_default()
@@ -400,15 +409,23 @@ fn wgpu_pipeline_create(
   for i = 0; i < layouts.length(); i = i + 1 {
     strides[i] = layouts[i].stride
   }
+  let uniform_bindings = resolve_slot_bindings(
+    desc.uniform_slots,
+    desc.uniform_bindings,
+    0,
+  )
+  let texture_bindings = resolve_slot_bindings(
+    desc.texture_slots,
+    desc.texture_bindings,
+    desc.uniform_slots,
+  )
   {
     pipe,
+    push_binding: wgpu_push_binding(uniform_bindings, texture_bindings, desc.texture_slots),
+    push_bytes: desc.push_constant_size,
     strides,
-    uniform_bindings: resolve_slot_bindings(desc.uniform_slots, desc.uniform_bindings, 0),
-    texture_bindings: resolve_slot_bindings(
-      desc.texture_slots,
-      desc.texture_bindings,
-      desc.uniform_slots,
-    ),
+    uniform_bindings,
+    texture_bindings,
     texture_slots: desc.texture_slots,
   }
 }
@@ -489,11 +506,13 @@ fn wgpu_commands_create(state : WgpuDeviceState) -> WgpuCommandState raise RhiEr
     e => raise wgpu_fail("creating a WebGPU command list", e)
   }
   {
+    device: state.device,
     list: Some(list),
     bound: None,
     in_pass: false,
     pending_uniforms: [],
     pending_textures: [],
+    transient_buffers: [],
     bind_group: None,
     target: None,
     error: None,
@@ -529,6 +548,7 @@ fn wgpu_commands_finish(
   wgpu_release_bind_group(cmd)
   match cmd.error {
     Some(message) => {
+      wgpu_release_transients(cmd)
       list.destroy()
       raise RhiError::BackendUnsupported(message)
     }
@@ -598,6 +618,14 @@ fn wgpu_begin_pass_on(
     e => raise wgpu_fail("beginning the WebGPU render pass", e)
   }
   cmd.in_pass = true
+}
+
+///|
+fn wgpu_release_transients(cmd : WgpuCommandState) -> Unit {
+  for buffer in cmd.transient_buffers {
+    buffer.destroy()
+  }
+  cmd.transient_buffers.clear()
 }
 
 ///|
@@ -829,6 +857,98 @@ fn wgpu_bind_index(
       }
     None => wgpu_unsupported(cmd, "binding an index buffer after submission")
   }
+}
+
+///|
+/// Where the push constant block lives: one past the highest binding any declared
+/// uniform, texture or sampler slot occupies. The rule has to be identical on the
+/// shader side, so a WGSL module that uses push constants declares that binding
+/// as a `<uniform>`.
+fn wgpu_push_binding(
+  uniform_bindings : FixedArray[Int],
+  texture_bindings : FixedArray[Int],
+  texture_slots : Int,
+) -> Int {
+  let mut highest = -1
+  for binding in uniform_bindings {
+    if binding > highest {
+      highest = binding
+    }
+  }
+  for binding in texture_bindings {
+    if binding > highest {
+      highest = binding
+    }
+    // Textures and samplers are separate bindings; the sampler of slot k sits at
+    // the start of the sampler table plus k.
+    let sampler = binding + texture_slots
+    if sampler > highest {
+      highest = sampler
+    }
+  }
+  highest + 1
+}
+
+///|
+/// Uploads a push constant block and records it as a uniform binding.
+///
+/// A fresh small uniform buffer per call keeps the pipeline's automatic bind
+/// group layout usable: a dynamic-offset ring would need an explicit
+/// WGPUBindGroupLayout. The buffer is released with the submission, which is what
+/// keeps the per-recording cost bounded to the push constants actually used.
+fn wgpu_push_constants(
+  cmd : WgpuCommandState,
+  pipe : WgpuPipelineState,
+  data : Bytes,
+  floats : FixedArray[Float]?,
+) -> Unit {
+  if pipe.push_bytes <= 0 {
+    wgpu_unsupported(cmd, "push constants on a pipeline that declares none")
+    return
+  }
+  let size = match floats {
+    Some(values) => values.length() * 4
+    None => data.length()
+  }
+  if size != pipe.push_bytes {
+    wgpu_unsupported(
+      cmd,
+      "a \{size}-byte push constant block for a \{pipe.push_bytes}-byte pipeline block",
+    )
+    return
+  }
+  let buffer = try {
+    cmd.device.create_buffer(size, usage=@wgpu.BufferUsage::uniform())
+  } catch {
+    e => {
+      wgpu_unsupported(cmd, "allocating the push constant buffer (\{e})")
+      return
+    }
+  }
+  let written = try {
+    match floats {
+      Some(values) => {
+        buffer.write_floats(values)
+        true
+      }
+      None => {
+        buffer.write(data)
+        true
+      }
+    }
+  } catch {
+    e => {
+      wgpu_unsupported(cmd, "uploading the push constant block (\{e})")
+      false
+    }
+  }
+  if !written {
+    buffer.destroy()
+    return
+  }
+  cmd.transient_buffers.push(buffer)
+  cmd.pending_uniforms.push((pipe.push_binding, buffer, 0, size))
+  wgpu_release_bind_group(cmd)
 }
 
 ///|
@@ -1087,11 +1207,13 @@ fn wgpu_begin_frame_commands(sc : WgpuSwapchainState) -> WgpuCommandState raise 
     }
   }
   {
+    device: sc.device.device,
     list: Some(list),
     bound: None,
     in_pass: false,
     pending_uniforms: [],
     pending_textures: [],
+    transient_buffers: [],
     bind_group: None,
     target: Some(target),
     error: None,
@@ -1143,6 +1265,7 @@ fn wgpu_end_frame(sc : WgpuSwapchainState, cmd : WgpuCommandState) -> Unit raise
   wgpu_release_bind_group(cmd)
   match cmd.error {
     Some(message) => {
+      wgpu_release_transients(cmd)
       list.destroy()
       raise RhiError::BackendUnsupported(message)
     }
