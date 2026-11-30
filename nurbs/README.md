@@ -13,9 +13,9 @@ meta-repo), not the ADR-004 organization-constrained variant.
 | **D3 — exact / approximate split** | `knot.mbt`, `bspline.mbt`, `curve.mbt`, `operations.mbt` are the **exact** layer: polynomial/rational identities with **no tolerance parameter**. `removal.mbt` (knot removal) is the first **approximate** operation: tolerance-driven, tested by residuals. Future `fit`/`intersect`/`closest` join this layer. |
 | **D4 — batch hot path** | `BSpline::evaluate_many` / `NurbsCurve3::evaluate_many` walk sorted parameters with a monotonically advancing knot span, amortizing span search for tessellation and arc-length sweeps. |
 
-## Current status — M0 + M1 + M2 complete
+## Current status — M0 + M1 + M2 + M3 complete
 
-Implemented and tested (76 tests, green on `native` / `wasm` / `js`):
+Implemented and tested (90 tests, green on `native` / `wasm` / `js`):
 
 - `KnotVector` — validated non-decreasing knot vector; `find_span` (A2.1),
   `basis_funs` (A2.2), `ders_basis_funs` (A2.3), `multiplicity`.
@@ -51,6 +51,14 @@ Implemented and tested (76 tests, green on `native` / `wasm` / `js`):
   `intersect_surfaces` via multi-start BFGS distance minimization + dedup.
 - **Curve BVH** (`bvh.mbt`): `build_bvh` (recursive split, control-point boxes) and
   `CurveBvh::closest_point` with box-distance pruning.
+- **M3 — `NurbsCurve2`** (`curve2.mbt`): 2D curves as homogeneous `DVec3(x*w,y*w,w)`,
+  reusing the generic kernel; `fitting2.mbt` (2D QR fit), `offset.mbt` (sample +
+  left-normal displacement + re-fit), `trim.mbt` (`TrimmedCurve2` intervals/flatten).
+- **M3 — fillet** (`fillet.mbt`): `fillet_corner` tangent arc (exact rational NURBS).
+- **M3 — boolean** (`boolean.mbt`): `point_in_polygon`, `clip_convex`
+  (Sutherland–Hodgman), `boolean_polygons` (Greiner–Hormann union/intersection/difference).
+- **M3 — CDT** (`cdt.mbt`): `cdt` constrained Delaunay triangulation (Bowyer–Watson
+  + constraint-edge flip recovery).
 
 Verified invariants: basis partition of unity & non-negativity, span correctness,
 the **exact rational quarter circle**, batch == single-point equivalence,
@@ -66,13 +74,16 @@ line, circle approximation residual, plane grid reproduction); adaptive
 tessellation (flat stays coarse, curved refines, tighter tol → more vertices);
 BFGS on quadratics; projection onto circle/cylinder; intersection (crossing lines,
 line piercing plane, two planes); BVH closest point matches direct projection and
-root bounds contain the curve.
+root bounds contain the curve; 2D quarter-circle evaluation, circular offset,
+trimmed-domain restriction; right-angle fillet tangent arc; polygon boolean
+union/intersection/difference areas; CDT area coverage, constraint recovery and
+interior points.
 
-### Not yet implemented (later milestones)
+### Not yet implemented (refinements)
 
-- M3 (on-demand): `NurbsCurve2`, 2D offset/boolean/fillet, trimmed entities + CDT.
-- Refinements: surface-surface intersection curve tracing (marching), surface BVH,
-  rational fitting/interpolation.
+All planned milestones (M0–M3) are complete. Possible future refinements:
+surface-surface intersection curve tracing (marching), surface BVH, rational
+fitting/interpolation, trimmed-surface tessellation wiring CDT to the mesh adapter.
 
 ## Performance & D2 validation
 
@@ -108,6 +119,13 @@ nurbs/
 ├── closest.mbt    # APPROX: curve / surface closest-point projection
 ├── intersect.mbt  # APPROX: curve / curve-surface / surface-surface intersection
 ├── bvh.mbt        # APPROX: curve BVH (split + control-point boxes) + pruning query
+├── curve2.mbt     # EXACT: NurbsCurve2 (homogeneous DVec3), reuses generic kernel
+├── fitting2.mbt   # APPROX: 2D least-squares fit (QR)
+├── offset.mbt     # APPROX: 2D curve offset (sample + normal + re-fit)
+├── trim.mbt       # EXACT: TrimmedCurve2 (intervals / contains / flatten)
+├── fillet.mbt     # EXACT: fillet_corner tangent arc (rational NURBS)
+├── boolean.mbt    # CG: point-in-polygon / convex clip / Greiner–Hormann boolean
+├── cdt.mbt        # CG: constrained Delaunay triangulation (Bowyer–Watson + flips)
 ├── *_wbtest.mbt   # invariant + closed-form tests
 └── moon.mod       # deps: tycho_math only
 ```

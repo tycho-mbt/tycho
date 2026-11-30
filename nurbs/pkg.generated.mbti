@@ -6,11 +6,21 @@ import {
 }
 
 // Values
+pub fn boolean_polygons(Array[@f64.DVec2], Array[@f64.DVec2], BoolOp) -> Array[Array[@f64.DVec2]]
+
+pub fn cdt(Array[@f64.DVec2], Array[(Int32, Int32)]) -> Array[(Int32, Int32, Int32)]
+
+pub fn clip_convex(Array[@f64.DVec2], Array[@f64.DVec2]) -> Array[@f64.DVec2]
+
+pub fn fillet_corner(@f64.DVec2, @f64.DVec2, @f64.DVec2, Double) -> NurbsCurve2?
+
 pub fn intersect_curve_surface(NurbsCurve3, NurbsSurface3, tol? : Double) -> Array[(Double, Double, Double)]
 
 pub fn intersect_curves(NurbsCurve3, NurbsCurve3, tol? : Double) -> Array[(Double, Double)]
 
 pub fn intersect_surfaces(NurbsSurface3, NurbsSurface3, tol? : Double) -> Array[(Double, Double, Double, Double)]
+
+pub fn point_in_polygon(@f64.DVec2, Array[@f64.DVec2]) -> Bool
 
 pub fn[V : VecSpace] vcombine(FixedArray[V], FixedArray[Double]) -> V
 
@@ -37,6 +47,12 @@ pub fn[V] BSpline::new(Int32, KnotVector, FixedArray[V]) -> Self[V]?
 pub fn[V] BSpline::num_ctrlpts(Self[V]) -> Int32
 pub fn[V : VecSpace] BSpline::remove_knot(Self[V], Double, tol? : Double, r? : Int32) -> Self[V]?
 pub fn[V : VecSpace] BSpline::split(Self[V], Double) -> (Self[V], Self[V])?
+
+pub enum BoolOp {
+  Intersection
+  Union
+  Difference
+}
 
 type BvhNode
 
