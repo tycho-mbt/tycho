@@ -1,0 +1,12 @@
+import {
+  "laplaceliu/tycho/rhi" @rhi,
+  "laplaceliu/tycho/rhi/types" @types,
+}
+
+pkgtype(kind: "executable")
+supported_targets = "js"
+
+options(overrides: [
+  "laplaceliu/tycho/rhi/backend/js",
+  "laplaceliu/tycho/plat/backend/js",
+])
