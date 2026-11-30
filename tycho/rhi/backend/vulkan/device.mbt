@@ -480,9 +480,30 @@ pub fn backend_device_new(app_name : String, validation : Bool) -> UInt64 {
 
 ///|
 pub fn backend_device_new_desc(desc : @types.DeviceDesc) -> UInt64 {
-  match create_device(desc) {
-    Some(state) => store_device(state)
-    None => (0 : UInt64)
+  // Only the Vulkan backend is ported so far. Creating a Vulkan device for a
+  // request that asked for DX12 or WebGPU would "work" while silently ignoring
+  // the caller's choice, which is worse than failing: the examples that pick a
+  // backend must see an explicit error instead.
+  match desc.backend {
+    @types.BackendKind::Vulkan =>
+      match create_device(desc) {
+        Some(state) => store_device(state)
+        None => (0 : UInt64)
+      }
+    other => {
+      set_error(
+        "vulkan backend cannot serve a \{backend_name(other)} device: only the Vulkan virtual backend is ported",
+      )
+      (0 : UInt64)
+    }
+  }
+}
+
+fn backend_name(kind : @types.BackendKind) -> String {
+  match kind {
+    @types.BackendKind::Vulkan => "vulkan"
+    @types.BackendKind::Dx12 => "dx12"
+    @types.BackendKind::WebGpu => "webgpu"
   }
 }
 

@@ -629,6 +629,23 @@ fn offscreen_probe() -> Unit {
   println("offscreen backend last error: \"\{@rhi.last_backend_error()}\"")
 }
 
+fn backend_guard_probe() -> Unit {
+  // The virtual backend only implements Vulkan. Asking for another backend must
+  // fail loudly instead of handing back a Vulkan device that ignores the choice.
+  let desc = @types.DeviceDesc::new(
+    "tycho-rhi-guard",
+    headless=true,
+    backend=@types.BackendKind::WebGpu,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(desc)
+    dev.destroy()
+    println("backend guard: FAIL (webgpu request produced a device)")
+  } catch {
+    _ => println("backend guard: OK (\{@rhi.last_backend_error()})")
+  }
+}
+
 fn main {
   device_probe()
   swapchain_probe()
@@ -639,4 +656,6 @@ fn main {
   triangle_probe()
   uniform_probe()
   offscreen_probe()
+  // Last: the guard intentionally fails, and `last_backend_error` is sticky.
+  backend_guard_probe()
 }
