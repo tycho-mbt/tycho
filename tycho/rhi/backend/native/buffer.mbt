@@ -13,19 +13,44 @@ priv struct VkBufferState {
   size : Int
 }
 
-let g_buffers : Ref[Array[VkBufferState?]] = Ref([])
+// Buffers are owned by the device that created them, so the table carries the
+// kind exactly like the device and swapchain tables do.
+priv enum NativeBuffer {
+  Vk(VkBufferState)
+  Wgpu(WgpuBufferState)
+}
+
+let g_buffers : Ref[Array[NativeBuffer?]] = Ref([])
 
 fn store_buffer(state : VkBufferState) -> UInt64 {
-  g_buffers.val.push(Some(state))
+  g_buffers.val.push(Some(NativeBuffer::Vk(state)))
   g_buffers.val.length().to_uint64()
 }
 
-fn peek_buffer(id : UInt64) -> VkBufferState? {
+fn store_wgpu_buffer(state : WgpuBufferState) -> UInt64 {
+  g_buffers.val.push(Some(NativeBuffer::Wgpu(state)))
+  g_buffers.val.length().to_uint64()
+}
+
+fn peek_native_buffer(id : UInt64) -> NativeBuffer? {
   let index = id.to_int() - 1
   if index < 0 || index >= g_buffers.val.length() {
     None
   } else {
     g_buffers.val[index]
+  }
+}
+
+fn peek_vk_buffer(id : UInt64) -> VkBufferState? {
+  match peek_native_buffer(id) {
+    Some(Vk(state)) => Some(state)
+    Some(Wgpu(_)) => {
+      set_error(
+        "buffer \{id} belongs to a webgpu device: this entry point is Vulkan-only so far",
+      )
+      None
+    }
+    None => None
   }
 }
 
@@ -199,7 +224,7 @@ fn copy_buffer(
 }
 
 fn upload_ptr(id : UInt64, src_ptr : UInt64, byte_len : Int, offset : Int) -> Int32 {
-  match peek_buffer(id) {
+  match peek_vk_buffer(id) {
     None => {
       set_error("buffer upload: unknown buffer id")
       (-1 : Int32)
@@ -228,7 +253,7 @@ fn upload_ptr(id : UInt64, src_ptr : UInt64, byte_len : Int, offset : Int) -> In
         if staging == (0 : UInt64) {
           return (-1 : Int32)
         }
-        match peek_buffer(staging) {
+        match peek_vk_buffer(staging) {
           Some(s) => {
             @vk.memcpy_ptr(s.alloc.mapped, src_ptr, byte_len)
             let ok = copy_buffer(
@@ -262,14 +287,20 @@ fn uint16_bytes(data : FixedArray[UInt16], count : Int) -> Bytes {
 }
 
 fn destroy_buffer(id : UInt64) -> Unit {
-  match peek_buffer(id) {
-    None => set_error("buffer destroy: unknown buffer id")
-    Some(b) => {
-      (b.d.dfn.vkDestroyBuffer)(b.d.dev, b.buffer, @vk.VkAllocationCallbacks::null())
-      b.d.alloc.free(b.alloc)
+  match peek_native_buffer(id) {
+    Some(Vk(b)) => destroy_vk_buffer(b, id)
+    Some(Wgpu(b)) => {
+      destroy_wgpu_buffer(b)
       g_buffers.val[id.to_int() - 1] = None
     }
+    None => set_error("buffer destroy: unknown buffer id")
   }
+}
+
+fn destroy_vk_buffer(b : VkBufferState, id : UInt64) -> Unit {
+  (b.d.dfn.vkDestroyBuffer)(b.d.dev, b.buffer, @vk.VkAllocationCallbacks::null())
+  b.d.alloc.free(b.alloc)
+  g_buffers.val[id.to_int() - 1] = None
 }
 
 fn read_buffer(b : VkBufferState) -> Bytes? {
@@ -290,7 +321,7 @@ fn read_buffer(b : VkBufferState) -> Bytes? {
   if staging == (0 : UInt64) {
     return None
   }
-  match peek_buffer(staging) {
+  match peek_vk_buffer(staging) {
     None => {
       destroy_buffer(staging)
       None
@@ -343,8 +374,9 @@ pub fn backend_device_create_buffer_usage(
   usage : @types.BufferUsage,
   location : @types.MemoryLocation,
 ) -> UInt64 {
-  match peek_vulkan(dev) {
-    Some(d) => create_buffer_impl(d, size, usage, location)
+  match peek_native(dev) {
+    Some(Vulkan(d)) => create_buffer_impl(d, size, usage, location)
+    Some(Wgpu(state)) => create_wgpu_buffer(state, size, usage)
     None => {
       set_error("backend_device_create_buffer: unknown device id")
       (0 : UInt64)
@@ -353,8 +385,9 @@ pub fn backend_device_create_buffer_usage(
 }
 
 pub fn backend_buffer_size(id : UInt64) -> Int32 {
-  match peek_buffer(id) {
-    Some(b) => b.size
+  match peek_native_buffer(id) {
+    Some(Vk(b)) => b.size
+    Some(Wgpu(b)) => b.size
     None => (0 : Int32)
   }
 }
@@ -365,7 +398,10 @@ pub fn backend_buffer_upload_bytes(
   offset : Int32,
   count : Int32,
 ) -> Int32 {
-  upload_bytes_impl(id, data, offset, count)
+  match peek_native_buffer(id) {
+    Some(Wgpu(b)) => upload_wgpu_bytes(b, data, offset, count)
+    _ => upload_bytes_impl(id, data, offset, count)
+  }
 }
 
 pub fn backend_buffer_upload_floats(
@@ -375,7 +411,10 @@ pub fn backend_buffer_upload_floats(
   count : Int32,
 ) -> Int32 {
   let n = if count < 0 { data.length() } else { count }
-  upload_ptr(id, @vk.float_ptr(data), n * 4, offset)
+  match peek_native_buffer(id) {
+    Some(Wgpu(b)) => upload_wgpu_floats(b, data, offset, n)
+    _ => upload_ptr(id, @vk.float_ptr(data), n * 4, offset)
+  }
 }
 
 pub fn backend_buffer_upload_uint32(
@@ -385,7 +424,10 @@ pub fn backend_buffer_upload_uint32(
   count : Int32,
 ) -> Int32 {
   let n = if count < 0 { data.length() } else { count }
-  upload_ptr(id, @vk.uint32_ptr(data), n * 4, offset)
+  match peek_native_buffer(id) {
+    Some(Wgpu(b)) => upload_wgpu_bytes(b, wgpu_pack_uint32(data, n), offset, n * 4)
+    _ => upload_ptr(id, @vk.uint32_ptr(data), n * 4, offset)
+  }
 }
 
 pub fn backend_buffer_upload_uint16(
@@ -395,17 +437,36 @@ pub fn backend_buffer_upload_uint16(
   count : Int32,
 ) -> Int32 {
   let n = if count < 0 { data.length() } else { count }
-  let packed = uint16_bytes(data, n)
-  upload_bytes_impl(id, packed, offset, n * 2)
+  match peek_native_buffer(id) {
+    Some(Wgpu(b)) => upload_wgpu_bytes(b, wgpu_pack_uint16(data, n), offset, n * 2)
+    _ => {
+      let packed = uint16_bytes(data, n)
+      upload_bytes_impl(id, packed, offset, n * 2)
+    }
+  }
 }
 
 pub fn backend_buffer_upload_mat4(id : UInt64, value : @tycho_math.Mat4, offset : Int32) -> Int32 {
-  let cols = value.to_cols_array()
-  upload_ptr(id, @vk.float_ptr(cols), 64, offset)
+  match peek_native_buffer(id) {
+    Some(Wgpu(b)) => upload_wgpu_bytes(b, wgpu_pack_mat4(value), offset, 64)
+    _ => {
+      let cols = value.to_cols_array()
+      upload_ptr(id, @vk.float_ptr(cols), 64, offset)
+    }
+  }
 }
 
 pub fn backend_buffer_download(id : UInt64, out : FixedArray[Bytes]) -> Int32 {
-  match peek_buffer(id) {
+  match peek_native_buffer(id) {
+    Some(Wgpu(_)) => {
+      // The bound wgpu ABI has no buffer readback; the legacy backend answered
+      // the same way rather than handing back an empty buffer.
+      set_error("buffer readback is not implemented on the WebGPU backend yet")
+      return (-1 : Int32)
+    }
+    _ => ()
+  }
+  match peek_vk_buffer(id) {
     Some(b) =>
       match read_buffer(b) {
         Some(bytes) => {

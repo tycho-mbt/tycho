@@ -17,7 +17,7 @@ fn write_buffer_descriptor(
   offset : Int,
   size : Int,
 ) -> Unit {
-  match peek_buffer(buffer_id) {
+  match peek_vk_buffer(buffer_id) {
     Some(b) => {
       let info = @vk.VkDescriptorBufferInfo::new()
       info.set_buffer(b.buffer)

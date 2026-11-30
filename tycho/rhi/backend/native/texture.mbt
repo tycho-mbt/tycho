@@ -311,7 +311,7 @@ fn upload_region(
   if staging == (0 : UInt64) {
     return false
   }
-  match peek_buffer(staging) {
+  match peek_vk_buffer(staging) {
     None => false
     Some(sb) => {
       @vk.memcpy_ptr(sb.alloc.mapped, @vk.bytes_ptr(pixels), expected)
@@ -752,7 +752,7 @@ fn readback_mip(t : VkTextureState, level : Int) -> Bytes? {
   if staging == (0 : UInt64) {
     return None
   }
-  match peek_buffer(staging) {
+  match peek_vk_buffer(staging) {
     None => None
     Some(sb) => {
       let cmd = match one_time_begin(d) {

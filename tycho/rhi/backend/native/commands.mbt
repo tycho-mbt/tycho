@@ -108,7 +108,7 @@ pub fn backend_command_buffer_bind_vertex(
   buffer_id : UInt64,
   offset : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_buffer(buffer_id)) {
+  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
     (Some(c), Some(b)) => {
       let buffers = FixedArray::make(1, b.buffer)
       let offsets = FixedArray::make(1, offset.to_uint64())
@@ -130,7 +130,7 @@ pub fn backend_command_buffer_bind_index(
   index_type : @types.IndexType,
   offset : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_buffer(buffer_id)) {
+  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
     (Some(c), Some(b)) => {
       let vk_type = match index_type {
         @types.IndexType::Uint16 => @vk.VK_INDEX_TYPE_UINT16
@@ -330,7 +330,7 @@ pub fn backend_command_buffer_draw_indirect(
   offset : Int32,
   stride : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_buffer(buffer_id)) {
+  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
     (Some(c), Some(b)) =>
       (c.s.d.dfn.vkCmdDrawIndirect)(
         c.cmd,
@@ -350,7 +350,7 @@ pub fn backend_command_buffer_draw_indexed_indirect(
   offset : Int32,
   stride : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_buffer(buffer_id)) {
+  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
     (Some(c), Some(b)) =>
       (c.s.d.dfn.vkCmdDrawIndexedIndirect)(
         c.cmd,
@@ -372,7 +372,7 @@ pub fn backend_command_buffer_draw_indirect_count(
   count_offset : Int32,
   stride : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_buffer(buffer_id), peek_buffer(count_buffer_id)) {
+  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id), peek_vk_buffer(count_buffer_id)) {
     (Some(c), Some(b), Some(cb)) =>
       (c.s.d.dfn.vkCmdDrawIndirectCount)(
         c.cmd,
@@ -396,7 +396,7 @@ pub fn backend_command_buffer_draw_indexed_indirect_count(
   count_offset : Int32,
   stride : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_buffer(buffer_id), peek_buffer(count_buffer_id)) {
+  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id), peek_vk_buffer(count_buffer_id)) {
     (Some(c), Some(b), Some(cb)) =>
       (c.s.d.dfn.vkCmdDrawIndexedIndirectCount)(
         c.cmd,
@@ -429,7 +429,7 @@ pub fn backend_command_buffer_dispatch_indirect(
   buffer_id : UInt64,
   offset : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_buffer(buffer_id)) {
+  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
     (Some(c), Some(b)) =>
       (c.s.d.dfn.vkCmdDispatchIndirect)(c.cmd, b.buffer, offset.to_uint64())
     _ => set_error("dispatch_indirect: unknown command or buffer id")
@@ -442,7 +442,7 @@ pub fn backend_command_buffer_copy_buffer(
   dst_id : UInt64,
   size : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_buffer(src_id), peek_buffer(dst_id)) {
+  match (peek_cmd(cmd_id), peek_vk_buffer(src_id), peek_vk_buffer(dst_id)) {
     (Some(c), Some(src), Some(dst)) => {
       let region = @vk.VkBufferCopy::new()
       region.set_size(size.to_uint64())

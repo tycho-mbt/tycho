@@ -680,6 +680,53 @@ fn wgpu_swapchain_probe() -> Unit {
   }
 }
 
+fn wgpu_buffer_probe() -> Unit {
+  // wgpu owns buffer memory and the bound ABI has no readback, so this asserts
+  // creation, the size contract and that every typed upload is accepted -- not
+  // byte equality, which the Vulkan probe covers.
+  let dev_desc = @types.DeviceDesc::new(
+    "tycho-rhi-wgpu-buf",
+    headless=true,
+    backend=@types.BackendKind::WebGpu,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(dev_desc)
+    let buf = dev.create_buffer(64, @types.BufferKind::Vertex)
+    let mut failures = 0
+    if buf.size() != 64 {
+      failures = failures + 1
+    }
+    let uploads : Array[() -> Unit raise @rhi.RhiError] = [
+      fn() { buf.upload_floats([(1.5 : Float), (2.5 : Float)], 0, 2) },
+      fn() { buf.upload_uint32([(0x11223344 : UInt32)], 8, 1) },
+      fn() { buf.upload_uint16([(0x0102 : UInt16)], 16, 1) },
+      fn() { buf.upload_mat4(@tycho_math.Mat4::identity(), 0) },
+    ]
+    for upload in uploads {
+      try {
+        upload()
+      } catch {
+        _ => failures = failures + 1
+      }
+    }
+    // Readback must be refused explicitly rather than return an empty payload.
+    let refused = try {
+      let _ = buf.download()
+      0
+    } catch {
+      _ => 1
+    }
+    println(
+      "webgpu buffer: size=\{buf.size()} upload_failures=\{failures} readback_refused=\{refused}",
+    )
+    buf.destroy()
+    dev.destroy()
+    println("webgpu buffer destroyed")
+  } catch {
+    _ => println("SKIP: no WebGPU buffer (\{@rhi.last_backend_error()})")
+  }
+}
+
 fn backend_guard_probe() -> Unit {
   // DX12 is the backend that is still unported. Asking for it must fail loudly
   // instead of handing back a device that ignores the caller's choice.
@@ -709,6 +756,7 @@ fn main {
   offscreen_probe()
   wgpu_probe()
   wgpu_swapchain_probe()
+  wgpu_buffer_probe()
   // Last: the guard intentionally fails, and `last_backend_error` is sticky.
   backend_guard_probe()
 }
