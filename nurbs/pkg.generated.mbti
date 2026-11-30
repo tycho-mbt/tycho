@@ -49,6 +49,8 @@ pub(all) struct NurbsCurve3 {
 }
 pub fn NurbsCurve3::arc_length(Self, u0? : Double, u1? : Double) -> Double?
 pub fn NurbsCurve3::arc_length_parameter(Self, Double, tol? : Double) -> Double?
+pub fn NurbsCurve3::closest_parameter(Self, @f64.DVec3, tol? : Double) -> Double?
+pub fn NurbsCurve3::closest_point(Self, @f64.DVec3) -> @f64.DVec3?
 pub fn NurbsCurve3::control_points(Self) -> FixedArray[@f64.DVec3]
 pub fn NurbsCurve3::decompose_bezier(Self) -> Array[Self]
 pub fn NurbsCurve3::degree(Self) -> Int32
@@ -75,6 +77,8 @@ pub(all) struct NurbsSurface3 {
   knots_v : KnotVector
   ctrlpts : FixedArray[@f64.DVec4]
 }
+pub fn NurbsSurface3::closest_parameter(Self, @f64.DVec3, tol? : Double) -> (Double, Double)?
+pub fn NurbsSurface3::closest_point(Self, @f64.DVec3) -> @f64.DVec3?
 pub fn NurbsSurface3::extrude(NurbsCurve3, @f64.DVec3) -> Self?
 pub fn NurbsSurface3::fit(FixedArray[@f64.DVec3], Int32, Int32, Int32, Int32, num_cpts_u? : Int32, num_cpts_v? : Int32) -> Self?
 pub fn NurbsSurface3::from_points(Int32, Int32, KnotVector, KnotVector, FixedArray[@f64.DVec3]) -> Self?
