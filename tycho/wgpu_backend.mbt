@@ -55,6 +55,7 @@ priv struct WgpuTextureState {
   height : Int
   format : TextureFormat
   is_depth : Bool
+  samples : Int
 }
 
 ///|
@@ -359,10 +360,9 @@ fn wgpu_pipeline_create(
   if ds.depth_only && ds.format is None {
     raise RhiError::InvalidArgument("a depth-only pipeline needs a depth format")
   }
-  match desc.raster.samples {
-    SampleCount::X4 =>
-      raise RhiError::BackendUnsupported("MSAA pipelines are not implemented on the WebGPU backend yet")
-    SampleCount::X1 => ()
+  let samples = match desc.raster.samples {
+    SampleCount::X1 => 1
+    SampleCount::X4 => 4
   }
   if desc.color_targets.length() > 1 {
     raise RhiError::BackendUnsupported("the WebGPU backend writes one colour target so far")
@@ -401,6 +401,7 @@ fn wgpu_pipeline_create(
       format=wgpu_texture_format(wgpu_pipeline_format(desc)),
       topology=wgpu_topology(desc.raster.topology),
       vertex_layouts=layouts,
+      samples~,
       depth_format=match ds.format {
         Some(format) => Some(wgpu_texture_format(format))
         None => None
@@ -464,10 +465,9 @@ fn wgpu_texture_create(
         "the WebGPU backend only creates 2D textures so far",
       )
   }
-  match desc.samples {
-    SampleCount::X4 =>
-      raise RhiError::BackendUnsupported("MSAA textures are not implemented on the WebGPU backend yet")
-    SampleCount::X1 => ()
+  let samples = match desc.samples {
+    SampleCount::X1 => 1
+    SampleCount::X4 => 4
   }
   if desc.mip_levels > 1 {
     raise RhiError::BackendUnsupported("mip chains are not implemented on the WebGPU backend yet")
@@ -491,6 +491,7 @@ fn wgpu_texture_create(
         desc.height,
         format=wgpu_texture_format(desc.format),
         usage=wgpu_texture_usage(desc.usage),
+        samples~,
       )
     }
   } catch {
@@ -503,6 +504,7 @@ fn wgpu_texture_create(
     height: desc.height,
     format: desc.format,
     is_depth,
+    samples,
   }
 }
 
@@ -510,6 +512,11 @@ fn wgpu_texture_create(
 fn wgpu_texture_readback(state : WgpuTextureState) -> FixedArray[Byte] raise RhiError {
   if state.is_depth {
     raise RhiError::BackendUnsupported("depth readback is not implemented on the WebGPU backend")
+  }
+  if state.samples > 1 {
+    raise RhiError::BackendUnsupported(
+      "a multisampled attachment cannot be read back; give the render pass a resolve_texture",
+    )
   }
   let bytes = try {
     state.tex.readback(state.device)
@@ -599,6 +606,15 @@ fn wgpu_begin_render_pass(
     VkTexture(_) | Dx12Texture(_) =>
       raise RhiError::InvalidArgument("a non-WebGPU texture in a WebGPU render pass")
   }
+  let resolve = match color.resolve_texture {
+    Some(texture) =>
+      match texture.backend {
+        WgpuTexture(state) => Some(state.tex)
+        VkTexture(_) | Dx12Texture(_) =>
+          raise RhiError::InvalidArgument("a non-WebGPU resolve target in a WebGPU render pass")
+      }
+    None => None
+  }
   let depth_attachment = match depth {
     Some(desc) =>
       match desc.texture.backend {
@@ -608,7 +624,14 @@ fn wgpu_begin_render_pass(
       }
     None => None
   }
-  wgpu_begin_pass_on(cmd, target.tex, color.load_op, color.clear_color, depth_attachment)
+  wgpu_begin_pass_on(
+    cmd,
+    target.tex,
+    color.load_op,
+    color.clear_color,
+    depth_attachment,
+    resolve,
+  )
 }
 
 ///|
@@ -620,6 +643,7 @@ fn wgpu_begin_pass_on(
   load_op : LoadOp,
   clear : ClearColor,
   depth : (@wgpu.Texture, LoadOp, Float)?,
+  resolve : @wgpu.Texture?,
 ) -> Unit raise RhiError {
   let list = match cmd.list {
     Some(list) => list
@@ -650,6 +674,7 @@ fn wgpu_begin_pass_on(
           depth=Some(texture),
           depth_load_op=webgpu_depth_load_op,
           depth_clear=clear_depth.to_double(),
+          resolve~,
         )
       }
       None =>
@@ -660,6 +685,7 @@ fn wgpu_begin_pass_on(
           g=clear.g.to_double(),
           b=clear.b.to_double(),
           a=clear.a.to_double(),
+          resolve~,
         )
     }
   } catch {
@@ -1321,7 +1347,7 @@ fn wgpu_begin_swapchain_pass(
     Some(texture) => Some((texture, LoadOp::Clear, (1.0 : Float)))
     None => None
   }
-  wgpu_begin_pass_on(cmd, target, load_op, clear, depth_attachment)
+  wgpu_begin_pass_on(cmd, target, load_op, clear, depth_attachment, None)
 }
 
 ///|
@@ -1377,6 +1403,7 @@ fn wgpu_end_frame(sc : WgpuSwapchainState, cmd : WgpuCommandState) -> Unit raise
           height: sc.height,
           format: sc.format,
           is_depth: false,
+          samples: 1,
         }
         sc.pixels = Some(wgpu_texture_readback(state))
       }
