@@ -86,6 +86,7 @@ pub fn backend_command_buffer_bind_pipeline(cmd_id : UInt64, pipe_id : UInt64) -
         @vk.VK_PIPELINE_BIND_POINT_GRAPHICS
       }
       (c.s.d.dfn.vkCmdBindPipeline)(c.cmd, point, pipe.pipeline)
+      c.bound = Some(pipe_id)
       match pipe.stencil_ref {
         Some(reference) =>
           (c.s.d.dfn.vkCmdSetStencilReference)(
@@ -95,6 +96,7 @@ pub fn backend_command_buffer_bind_pipeline(cmd_id : UInt64, pipe_id : UInt64) -
           )
         None => ()
       }
+      flush_bindings(c)
     }
     _ => set_error("bind_pipeline: unknown command or pipeline id")
   }

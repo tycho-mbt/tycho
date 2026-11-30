@@ -449,6 +449,102 @@ fn triangle_probe() -> Unit {
   println("triangle backend last error: \"\{@rhi.last_backend_error()}\"")
 }
 
+
+const UNIFORM_VERT : String =
+  "#version 450\nlayout(location = 0) in vec2 pos;\nlayout(set = 0, binding = 0) uniform U { mat4 mvp; };\nvoid main() { gl_Position = mvp * vec4(pos, 0.0, 1.0); }\n"
+
+fn uniform_identity() -> FixedArray[Float] {
+  [
+    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
+    1.0,
+  ]
+}
+
+fn uniform_translated(x : Float) -> FixedArray[Float] {
+  [
+    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, 0.0, 0.0, 1.0,
+  ]
+}
+
+fn texel(pixels : FixedArray[Byte], x : Int, y : Int) -> (Int, Int, Int, Int) {
+  let i = ((y * 256) + x) * 4
+  (pixels[i].to_int(), pixels[i + 1].to_int(), pixels[i + 2].to_int(), pixels[i + 3].to_int())
+}
+
+fn uniform_probe() -> Unit {
+  let dev_desc = @types.DeviceDesc::new("tycho-rhi-uniform")
+  let sc_desc = @types.SwapchainDesc::new(
+    "tycho-rhi-uniform",
+    256,
+    256,
+    clear_color=@types.ClearColor::rgba(0.0, 0.0, 0.0, 1.0),
+    enable_readback=true,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(dev_desc)
+    let sc = dev.create_swapchain_desc(sc_desc)
+    let vert = @shader.compile_shader(UNIFORM_VERT, @shader.ShaderStage::Vertex)
+    // Same solid fragment shader as the triangle probe.
+    let frag = @shader.compile_shader(
+      TRIANGLE_FRAG,
+      @shader.ShaderStage::Fragment,
+    )
+    let pipe = sc.create_pipeline_desc(
+      @types.PipelineDesc::new(
+        vert,
+        frag,
+        vertex_formats=[@types.VertexFormat::Float2],
+        uniform_slots=1,
+      ),
+    )
+    let vb = dev.create_buffer(24, @types.BufferKind::Vertex)
+    vb.upload_floats(
+      [(-0.5 : Float), (-0.5 : Float), (0.5 : Float), (-0.5 : Float), (0.0 : Float), (0.5 : Float)],
+      0,
+      6,
+    )
+    let ub = dev.create_buffer(64, @types.BufferKind::Uniform)
+    // Frame 1: identity matrix -> the triangle sits in the middle.
+    ub.upload_floats(uniform_identity(), 0, 16)
+    let cmd = sc.begin_frame()
+    cmd.bind_pipeline(pipe)
+    cmd.bind_vertex(0, vb, 0)
+    cmd.bind_uniform(pipe, 0, ub, 0, 64)
+    cmd.draw(3, 1)
+    sc.end_frame(cmd)
+    let first = sc.readback()
+    let (b1, g1, r1, a1) = texel(first, 128, 128)
+    let (lb1, _, _, _) = texel(first, 32, 128)
+    println("uniform frame 1 centre: b=\{b1} g=\{g1} r=\{r1} a=\{a1} left=\{lb1}")
+    // Frame 2: translated by +0.5 -> the triangle covers the right half only.
+    dev.wait_idle()
+    ub.upload_floats(uniform_translated(0.5), 0, 16)
+    let cmd2 = sc.begin_frame()
+    cmd2.bind_pipeline(pipe)
+    cmd2.bind_vertex(0, vb, 0)
+    cmd2.bind_uniform(pipe, 0, ub, 0, 64)
+    cmd2.draw(3, 1)
+    sc.end_frame(cmd2)
+    let second = sc.readback()
+    let (cb2, cg2, cr2, ca2) = texel(second, 208, 128)
+    let (mb2, _, _, _) = texel(second, 128, 128)
+    println("uniform frame 2 right: b=\{cb2} g=\{cg2} r=\{cr2} a=\{ca2} centre=\{mb2}")
+    if b1 == 191 && r1 == 64 && lb1 == 0 && cb2 == 191 && cr2 == 64 && mb2 == 0 {
+      println("uniform binding: OK")
+    } else {
+      println("uniform binding: MISMATCH")
+    }
+    ub.destroy()
+    vb.destroy()
+    pipe.destroy()
+    sc.destroy()
+    dev.destroy()
+  } catch {
+    _ => println("SKIP: uniform probe needs a display and a Vulkan 1.3 device")
+  }
+  println("uniform backend last error: \"\{@rhi.last_backend_error()}\"")
+}
+
 fn main {
   device_probe()
   swapchain_probe()
@@ -457,4 +553,5 @@ fn main {
   texture_probe()
   pipeline_probe()
   triangle_probe()
+  uniform_probe()
 }

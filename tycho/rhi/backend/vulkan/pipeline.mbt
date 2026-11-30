@@ -27,8 +27,26 @@ priv struct VkPipelineState {
   stage_flags : UInt32
   stencil_ref : UInt32?
   compute : Bool
-  // Descriptor binding metadata (frame sets, slot counts, resolved bindings)
-  // is re-added together with the descriptor-binding half of the commands batch.
+  // Descriptor binding state. `frame_sets` holds pools of sets per frame slot;
+  // `slot_dirty` marks that the recorded bindings changed since the last flush
+  // and a fresh set must be written.
+  frame_sets : FixedArray[Array[@vk.VkDescriptorSet]]
+  set_cursor : FixedArray[Int]
+  slot_dirty : FixedArray[Bool]
+  last_gen : FixedArray[UInt64]
+  uniform_slots : Int
+  texture_slots : Int
+  storage_slots : Int
+  storage_image_slots : Int
+  accel_slots : Int
+  uniform_bindings : FixedArray[Int]
+  texture_bindings : FixedArray[Int]
+  storage_bindings : FixedArray[Int]
+  storage_image_bindings : FixedArray[Int]
+  cur_uniforms : FixedArray[(UInt64, Int, Int)?]
+  cur_textures : FixedArray[(UInt64, UInt64)?]
+  cur_storage : FixedArray[(UInt64, Int, Int)?]
+  cur_storage_images : FixedArray[UInt64?]
 }
 
 let g_pipelines : Ref[Array[VkPipelineState?]] = Ref([])
@@ -705,7 +723,7 @@ fn create_graphics_pipeline(
     desc.storage_slots +
     desc.storage_image_slots,
   )
-  let (set_layout, pools, _frame_sets) = match create_descriptor_layout(
+  let (set_layout, pools, frame_sets) = match create_descriptor_layout(
     d,
     u_bindings,
     t_bindings,
@@ -859,6 +877,23 @@ fn create_graphics_pipeline(
     stage_flags,
     stencil_ref,
     compute: false,
+    frame_sets,
+    set_cursor: FixedArray::make(MAX_FRAMES, 0),
+    slot_dirty: FixedArray::make(MAX_FRAMES, true),
+    last_gen: FixedArray::make(MAX_FRAMES, (0 : UInt64)),
+    uniform_slots: desc.uniform_slots,
+    texture_slots: desc.texture_slots,
+    storage_slots: desc.storage_slots,
+    storage_image_slots: desc.storage_image_slots,
+    accel_slots: desc.accel_slots,
+    uniform_bindings: u_bindings,
+    texture_bindings: t_bindings,
+    storage_bindings: s_bindings,
+    storage_image_bindings: si_bindings,
+    cur_uniforms: FixedArray::make(desc.uniform_slots, None),
+    cur_textures: FixedArray::make(desc.texture_slots, None),
+    cur_storage: FixedArray::make(desc.storage_slots, None),
+    cur_storage_images: FixedArray::make(desc.storage_image_slots, None),
   })
 }
 
@@ -887,7 +922,7 @@ fn create_compute_pipeline(
   stage.set_stage(@vk.VK_SHADER_STAGE_COMPUTE_BIT)
   stage.set_module(shader_module)
   stage.set_pName(@vk.cstr("main"))
-  let (set_layout, pools, _frame_sets) = match create_descriptor_layout(
+  let (set_layout, pools, frame_sets) = match create_descriptor_layout(
     d,
     u_bindings,
     t_bindings,
@@ -969,6 +1004,23 @@ fn create_compute_pipeline(
     stage_flags: @vk.VK_SHADER_STAGE_COMPUTE_BIT,
     stencil_ref: None,
     compute: true,
+    frame_sets,
+    set_cursor: FixedArray::make(MAX_FRAMES, 0),
+    slot_dirty: FixedArray::make(MAX_FRAMES, true),
+    last_gen: FixedArray::make(MAX_FRAMES, (0 : UInt64)),
+    uniform_slots: u_bindings.length(),
+    texture_slots: 0,
+    storage_slots: s_bindings.length(),
+    storage_image_slots: si_bindings.length(),
+    accel_slots: a_bindings.length(),
+    uniform_bindings: u_bindings,
+    texture_bindings: FixedArray::make(0, 0),
+    storage_bindings: s_bindings,
+    storage_image_bindings: si_bindings,
+    cur_uniforms: FixedArray::make(u_bindings.length(), None),
+    cur_textures: FixedArray::make(0, None),
+    cur_storage: FixedArray::make(s_bindings.length(), None),
+    cur_storage_images: FixedArray::make(si_bindings.length(), None),
   })
 }
 

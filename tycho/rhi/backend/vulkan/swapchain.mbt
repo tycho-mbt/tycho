@@ -48,6 +48,7 @@ priv struct VkSwapState {
   mut last_frame_idx : Int
   mut image_index : Int
   mut needs_recreate : Bool
+  mut frame_gen : UInt64
 }
 
 // Command buffer handed to the caller by `backend_swapchain_begin_frame`.
@@ -58,6 +59,11 @@ priv struct VkCmdState {
   image_index : Int
   mut in_pass : Bool
   mut image_initialized : Bool
+  // Pipeline bound by `bind_pipeline`; descriptor sets are flushed on draw.
+  mut bound : UInt64?
+  // Monotonic per-frame generation used to decide when descriptor sets need a
+  // rewrite (one set per recorded frame).
+  gen : UInt64
 }
 
 let g_swaps : Ref[Array[VkSwapState?]] = Ref([])
@@ -713,6 +719,7 @@ fn create_swapchain_from_desc(d : VkDeviceState, desc : @types.SwapchainDesc) ->
       last_frame_idx: 0,
       image_index: 0,
       needs_recreate: false,
+      frame_gen: (0 : UInt64),
     },
   )
 }
@@ -889,6 +896,7 @@ fn acquire_and_begin(s : VkSwapState) -> UInt64 {
     set_error("vkBeginCommandBuffer failed: \{br}")
     return 0
   }
+  s.frame_gen = s.frame_gen + (1 : UInt64)
   store_cmd(
     {
       s,
@@ -897,6 +905,8 @@ fn acquire_and_begin(s : VkSwapState) -> UInt64 {
       image_index: s.image_index,
       in_pass: false,
       image_initialized: false,
+      bound: None,
+      gen: s.frame_gen,
     },
   )
 }
