@@ -144,6 +144,27 @@ fn check_bytes(label : String, bytes : Bytes, expected : FixedArray[Int]) -> Uni
   }
 }
 
+fn check_fixed(label : String, bytes : FixedArray[Byte], expected : FixedArray[Int]) -> Unit {
+  if bytes.length() != expected.length() {
+    println("\{label}: length mismatch (\{bytes.length()} vs \{expected.length()})")
+    return
+  }
+  let mut bad = -1
+  for i = 0; i < expected.length(); i = i + 1 {
+    if bytes[i].to_int() != expected[i] {
+      bad = i
+      break
+    }
+  }
+  if bad < 0 {
+    println("\{label}: OK")
+  } else {
+    println(
+      "\{label}: MISMATCH at byte \{bad} (got \{bytes[bad].to_int()}, want \{expected[bad]})",
+    )
+  }
+}
+
 fn buffer_probe() -> Unit {
   let desc = @types.DeviceDesc::new("tycho-rhi-buffers", headless=true)
   try {
@@ -218,9 +239,104 @@ fn buffer_probe() -> Unit {
   println("buffer backend last error: \"\{@rhi.last_backend_error()}\"")
 }
 
+
+fn solid_rgba(width : Int, height : Int, r : Int, g : Int, b : Int) -> Bytes {
+  Bytes::makei(width * height * 4, fn(i) {
+    match i % 4 {
+      0 => r.to_byte()
+      1 => g.to_byte()
+      2 => b.to_byte()
+      _ => (255 : Int).to_byte()
+    }
+  })
+}
+
+fn texture_probe() -> Unit {
+  let desc = @types.DeviceDesc::new("tycho-rhi-textures", headless=true)
+  try {
+    let dev = @rhi.Device::new_desc(desc)
+    // 4x4 solid texture round-trips through staging.
+    let tex = dev.create_texture(4, 4, solid_rgba(4, 4, 10, 20, 30))
+    let bytes = tex.readback()
+    check_fixed(
+      "texture roundtrip",
+      bytes,
+      [
+        10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255, 10,
+        20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255, 10, 20,
+        30, 255, 10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30,
+        255, 10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255,
+      ],
+    )
+    println(
+      "texture info: \{tex.width()}x\{tex.height()} layers=\{tex.layers()} mips=\{tex.mip_levels()}",
+    )
+    // Subregion upload patches the middle 2x2 texels.
+    tex.upload_subregion(1, 1, 2, 2, solid_rgba(2, 2, 200, 100, 50), 0, 0)
+    let patched = tex.readback()
+    let offset = (1 * 4 + 1) * 4
+    let sp = patched[offset].to_int()
+    let sg = patched[offset + 1].to_int()
+    let sb = patched[offset + 2].to_int()
+    let sa = patched[offset + 3].to_int()
+    if sp == 200 && sg == 100 && sb == 50 && sa == 255 {
+      println("texture subregion: OK")
+    } else {
+      println("texture subregion: MISMATCH (got \{sp},\{sg},\{sb},\{sa})")
+    }
+    // Mipmapped texture reports the full chain and still round-trips level 0.
+    let mips = dev.create_texture_mipmapped(
+      8,
+      8,
+      @types.TextureFormat::RGBA8,
+      solid_rgba(8, 8, 1, 2, 3),
+    )
+    println("texture mips: \{mips.mip_levels()} (expected 4)")
+    let mip0 = mips.readback_mip(0)
+    if mip0.length() >= 4 &&
+      mip0[0].to_int() == 1 &&
+      mip0[1].to_int() == 2 &&
+      mip0[2].to_int() == 3 &&
+      mip0[3].to_int() == 255 {
+      println("texture mip 0: OK")
+    } else {
+      println("texture mip 0: MISMATCH")
+    }
+    // Array texture keeps both layers.
+    let array = dev.create_texture_array(
+      4,
+      4,
+      2,
+      @types.TextureFormat::RGBA8,
+      solid_rgba(4, 8, 5, 6, 7),
+    )
+    println("texture array layers: \{array.layers()} (expected 2)")
+    // Samplers: default and a custom clamped one.
+    let sampler = dev.create_sampler()
+    let custom = dev.create_sampler_desc(
+      @types.SamplerDesc::new(
+        address=@types.AddressMode::ClampToEdge,
+        anisotropy=(4.0 : Float),
+      ),
+    )
+    println("samplers created")
+    custom.destroy()
+    sampler.destroy()
+    array.destroy()
+    mips.destroy()
+    tex.destroy()
+    println("textures destroyed, allocator used=\{dev.allocator_used_bytes()}")
+    dev.destroy()
+  } catch {
+    _ => println("SKIP: texture probe needs a Vulkan 1.3 device")
+  }
+  println("texture backend last error: \"\{@rhi.last_backend_error()}\"")
+}
+
 fn main {
   device_probe()
   swapchain_probe()
   depth_probe()
   buffer_probe()
+  texture_probe()
 }
