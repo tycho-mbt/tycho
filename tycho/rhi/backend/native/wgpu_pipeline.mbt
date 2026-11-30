@@ -179,25 +179,39 @@ fn create_wgpu_pipeline(state : WgpuDeviceState, desc : @types.PipelineDesc) -> 
     Some(shader)
   }
   let layouts = wgpu_vertex_layouts(desc)
+  // A pipeline without a depth attachment must not carry any depth state: wgpu
+  // rejects a depth-stencil state that has no format, and it only reports that
+  // when the pipeline is used, so the two shapes are built separately here.
   let pipe = try {
-    state.device.create_render_pipeline(
-      vs,
-      fs,
-      vs_entry=desc.vert_entry,
-      fs_entry=desc.frag_entry,
-      format=wgpu_format_of(wgpu_pipeline_format(desc)),
-      topology=wgpu_topology(desc.raster.topology),
-      vertex_layouts=layouts,
-      samples~,
-      depth_format=match ds.format {
-        Some(format) => Some(wgpu_format_of(format))
-        None => None
-      },
-      depth_write=ds.write,
-      depth_compare=wgpu_compare_op(ds.compare),
-      depth_bias=if ds.bias { ds.bias_constant.to_int() } else { 0 },
-      depth_bias_slope=if ds.bias { ds.bias_slope.to_double() } else { 0.0 },
-    )
+    match ds.format {
+      Some(depth_format) =>
+        state.device.create_render_pipeline(
+          vs,
+          fs,
+          vs_entry=desc.vert_entry,
+          fs_entry=desc.frag_entry,
+          format=wgpu_format_of(wgpu_pipeline_format(desc)),
+          topology=wgpu_topology(desc.raster.topology),
+          vertex_layouts=layouts,
+          samples~,
+          depth_format=Some(wgpu_format_of(depth_format)),
+          depth_write=ds.write,
+          depth_compare=wgpu_compare_op(ds.compare),
+          depth_bias=if ds.bias { ds.bias_constant.to_int() } else { 0 },
+          depth_bias_slope=if ds.bias { ds.bias_slope.to_double() } else { 0.0 },
+        )
+      None =>
+        state.device.create_render_pipeline(
+          vs,
+          fs,
+          vs_entry=desc.vert_entry,
+          fs_entry=desc.frag_entry,
+          format=wgpu_format_of(wgpu_pipeline_format(desc)),
+          topology=wgpu_topology(desc.raster.topology),
+          vertex_layouts=layouts,
+          samples~,
+        )
+    }
   } catch {
     e => {
       vs.destroy()
