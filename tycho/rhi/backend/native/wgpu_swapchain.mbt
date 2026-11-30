@@ -14,14 +14,15 @@ priv struct WgpuSwapState {
   surface : @wgpu.Surface
   window : UInt64
   window_id : UInt64
-  width : Int
-  height : Int
+  mut width : Int
+  mut height : Int
   format : @types.TextureFormat
   present_mode : @wgpu.PresentMode
   clear_color : @types.ClearColor
   has_depth : Bool
   depth_format : @types.TextureFormat
   enable_readback : Bool
+  mut pixels : FixedArray[Byte]?
 }
 
 fn wgpu_platform() -> @wgpu.Platform {
@@ -129,6 +130,7 @@ fn create_wgpu_swapchain(
       has_depth: desc.depth,
       depth_format: desc.depth_format,
       enable_readback: desc.enable_readback,
+      pixels: None,
     },
   )
 }
@@ -137,4 +139,116 @@ fn destroy_wgpu_swapchain(state : WgpuSwapState) -> Unit {
   let _ = state.device.wait_idle()
   state.surface.destroy()
   @win.destroy(state.window)
+}
+
+// ---------------------------------------------------------------- frame loop
+
+// The back buffer has to be read back before `present`: after the present the
+// acquired texture is no longer valid, which is the ordering the legacy backend
+// also had to respect.
+fn begin_wgpu_frame(sc : WgpuSwapState) -> UInt64 {
+  let list = try {
+    sc.device.create_command_list()
+  } catch {
+    e => {
+      set_error(wgpu_error_text("creating a WebGPU command list", e))
+      return (0 : UInt64)
+    }
+  }
+  let target = try {
+    sc.surface.acquire(sc.device)
+  } catch {
+    e => {
+      list.destroy()
+      set_error(wgpu_error_text("acquiring the WebGPU back buffer", e))
+      return (0 : UInt64)
+    }
+  }
+  let cmd = store_wgpu_frame_cmd(sc.device, list, target)
+  match peek_native_cmd(cmd) {
+    Some(Wgpu(c)) =>
+      wgpu_begin_pass_on(c, target, @types.LoadOp::Clear, sc.clear_color, None, None)
+    Some(Vk(_)) | None => ()
+  }
+  cmd
+}
+
+fn end_wgpu_frame(sc : WgpuSwapState, cmd_id : UInt64) -> Int32 {
+  let c = match peek_native_cmd(cmd_id) {
+    Some(Wgpu(c)) => c
+    Some(Vk(_)) | None => {
+      set_error("end_frame: unknown WebGPU command id")
+      return (-1 : Int32)
+    }
+  }
+  let target = match take_wgpu_frame_target(c) {
+    Some(target) => target
+    None => {
+      set_error("no WebGPU back buffer is acquired for this frame")
+      return (-1 : Int32)
+    }
+  }
+  let code = finish_wgpu_commands(c)
+  if code != 0 {
+    target.destroy()
+    return code
+  }
+  g_cmds.val[cmd_id.to_int() - 1] = None
+  if sc.enable_readback {
+    sc.pixels = Some(
+      readback_wgpu_texture(
+        {
+          tex: target,
+          device: sc.device,
+          width: sc.width,
+          height: sc.height,
+          format: sc.format,
+          is_depth: false,
+          samples: 1,
+        },
+      ),
+    )
+  }
+  target.destroy()
+  try {
+    sc.surface.present()
+  } catch {
+    e => {
+      set_error(wgpu_error_text("presenting the WebGPU frame", e))
+      return (-1 : Int32)
+    }
+  }
+  (0 : Int32)
+}
+
+fn readback_wgpu_swapchain(sc : WgpuSwapState) -> FixedArray[Byte] {
+  match sc.pixels {
+    Some(pixels) => pixels
+    None => FixedArray::make(0, (0 : Byte))
+  }
+}
+
+fn sync_wgpu_swapchain_size(sc : WgpuSwapState) -> Int32 {
+  let (width, height) = @win.framebuffer_size(sc.window)
+  if width <= 0 || height <= 0 || (width == sc.width && height == sc.height) {
+    return (0 : Int32)
+  }
+  try {
+    sc.surface.configure(
+      sc.device,
+      width,
+      height,
+      wgpu_format_of(sc.format),
+      present_mode=sc.present_mode,
+      copy_src=sc.enable_readback,
+    )
+  } catch {
+    e => {
+      set_error(wgpu_error_text("reconfiguring the WebGPU surface", e))
+      return (-1 : Int32)
+    }
+  }
+  sc.width = width
+  sc.height = height
+  (0 : Int32)
 }

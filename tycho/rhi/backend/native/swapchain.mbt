@@ -1205,6 +1205,10 @@ pub fn backend_device_create_swapchain_desc(
 }
 
 pub fn backend_swapchain_begin_frame(id : UInt64) -> UInt64 {
+  match peek_native_swap(id) {
+    Some(Wgpu(sc)) => return begin_wgpu_frame(sc)
+    _ => ()
+  }
   match peek_vk_swap(id) {
     Some(s) => {
       let cmd = acquire_and_begin(s)
@@ -1227,6 +1231,10 @@ pub fn backend_swapchain_begin_frame(id : UInt64) -> UInt64 {
 }
 
 pub fn backend_swapchain_begin_frame_commands(id : UInt64) -> UInt64 {
+  match peek_native_swap(id) {
+    Some(Wgpu(sc)) => return begin_wgpu_frame(sc)
+    _ => ()
+  }
   match peek_vk_swap(id) {
     Some(s) => acquire_and_begin(s)
     None => {
@@ -1237,6 +1245,10 @@ pub fn backend_swapchain_begin_frame_commands(id : UInt64) -> UInt64 {
 }
 
 pub fn backend_swapchain_end_frame(id : UInt64, cmd_id : UInt64) -> Int32 {
+  match peek_native_swap(id) {
+    Some(Wgpu(sc)) => return end_wgpu_frame(sc, cmd_id)
+    _ => ()
+  }
   match (peek_vk_swap(id), peek_vk_cmd(cmd_id)) {
     (Some(s), Some(c)) => submit_and_present(s, c)
     _ => {
@@ -1277,6 +1289,10 @@ pub fn backend_swapchain_destroy(id : UInt64) -> Unit {
 }
 
 pub fn backend_swapchain_sync_size(id : UInt64) -> Int32 {
+  match peek_native_swap(id) {
+    Some(Wgpu(sc)) => return sync_wgpu_swapchain_size(sc)
+    _ => ()
+  }
   match peek_vk_swap(id) {
     Some(s) => swapchain_sync_size(s)
     None => {
@@ -1287,6 +1303,10 @@ pub fn backend_swapchain_sync_size(id : UInt64) -> Int32 {
 }
 
 pub fn backend_swapchain_readback(id : UInt64) -> FixedArray[Byte] {
+  match peek_native_swap(id) {
+    Some(Wgpu(sc)) => return readback_wgpu_swapchain(sc)
+    _ => ()
+  }
   match peek_vk_swap(id) {
     Some(s) => swapchain_readback(s)
     None => {

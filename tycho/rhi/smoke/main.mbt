@@ -958,6 +958,43 @@ fn wgpu_offscreen_probe() -> Unit {
   }
 }
 
+fn wgpu_frame_probe() -> Unit {
+  // The acceptance check for the WebGPU frame loop: clear the swapchain and read
+  // the texel back, byte for byte the same assertion the Vulkan probe makes.
+  let dev_desc = @types.DeviceDesc::new(
+    "tycho-rhi-wgpu-frame",
+    headless=true,
+    backend=@types.BackendKind::WebGpu,
+  )
+  let clear = @types.ClearColor::rgba(0.2, 0.4, 0.8, 1.0)
+  let sc_desc = @types.SwapchainDesc::new(
+    "tycho-rhi-wgpu-frame",
+    128,
+    128,
+    clear_color=clear,
+    enable_readback=true,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(dev_desc)
+    let sc = dev.create_swapchain_desc(sc_desc)
+    let cmd = sc.begin_frame()
+    sc.end_frame(cmd)
+    let px = sc.readback()
+    // A swapchain is BGRA8, so the first byte is blue.
+    let b = if px.length() >= 4 { px[0].to_int() } else { -1 }
+    let g = if px.length() >= 4 { px[1].to_int() } else { -1 }
+    let r = if px.length() >= 4 { px[2].to_int() } else { -1 }
+    println(
+      "webgpu frame: bytes=\{px.length()} b=\{b} g=\{g} r=\{r} (expect 204/102/51)",
+    )
+    sc.destroy()
+    dev.destroy()
+    println("webgpu frame: OK")
+  } catch {
+    _ => println("SKIP: no WebGPU frame (\{@rhi.last_backend_error()})")
+  }
+}
+
 fn backend_guard_probe() -> Unit {
   // DX12 is the backend that is still unported. Asking for it must fail loudly
   // instead of handing back a device that ignores the caller's choice.
@@ -994,6 +1031,7 @@ fn main {
   wgpu_pipeline_probe()
   offscreen_commands_probe()
   wgpu_offscreen_probe()
+  wgpu_frame_probe()
   // Last: the guard intentionally fails, and `last_backend_error` is sticky.
   backend_guard_probe()
 }

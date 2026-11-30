@@ -14,6 +14,8 @@ priv struct WgpuCmdState {
   mut list : @wgpu.CommandList?
   mut in_pass : Bool
   mut error : String?
+  // Set for swapchain frames: the acquired back buffer, handed over on submit.
+  mut target : @wgpu.Texture?
 }
 
 fn wgpu_cmd_error(c : WgpuCmdState, what : String) -> Unit {
@@ -31,7 +33,9 @@ fn create_wgpu_commands(state : WgpuDeviceState) -> UInt64 {
       return (0 : UInt64)
     }
   }
-  store_wgpu_cmd({ device: state.device, list: Some(list), in_pass: false, error: None })
+  store_wgpu_cmd(
+    { device: state.device, list: Some(list), in_pass: false, error: None, target: None },
+  )
 }
 
 fn wgpu_begin_pass_on(
@@ -142,4 +146,26 @@ fn finish_wgpu_commands(c : WgpuCmdState) -> Int32 {
     }
   }
   (0 : Int32)
+}
+
+fn store_wgpu_frame_cmd(
+  device : @wgpu.Device,
+  list : @wgpu.CommandList,
+  target : @wgpu.Texture,
+) -> UInt64 {
+  store_wgpu_cmd(
+    {
+      device,
+      list: Some(list),
+      in_pass: false,
+      error: None,
+      target: Some(target),
+    },
+  )
+}
+
+fn take_wgpu_frame_target(c : WgpuCmdState) -> @wgpu.Texture? {
+  let target = c.target
+  c.target = None
+  target
 }
