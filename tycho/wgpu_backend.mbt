@@ -1,0 +1,469 @@
+// WebGPU backend for the Tycho RHI (native, headless first).
+//
+// The public API is shared with the Vulkan and DX12 backends: `Device`,
+// `Pipeline` and `CommandBuffer` carry a backend tag and everything not
+// implemented here keeps raising `RhiError::BackendUnsupported` from the
+// accessors in rhi.mbt, or is recorded with `wgpu_unsupported` and surfaces from
+// `end_commands` / `end_frame`.
+//
+// Shader artifacts: WebGPU consumes WGSL, which rides the existing
+// `FixedArray[UInt32]` blob channel as UTF-8 text zero-padded to a 4-byte
+// boundary (see `@wgpu.wgsl_words`). `PipelineDesc` is unchanged, so the same
+// example can carry SPIR-V, DXIL or WGSL words and let the backend decide.
+//
+// This first slice covers the offscreen path: one colour target, no vertex
+// buffers (geometry comes from `@builtin(vertex_index)`), no uniforms, no depth,
+// no MSAA, no compute. Those arrive with the surface/window wiring and are
+// rejected explicitly in the meantime.
+
+///|
+priv struct WgpuDeviceState {
+  device : @wgpu.Device
+  caps : DeviceCapabilities
+}
+
+///|
+priv struct WgpuPipelineState {
+  pipe : @wgpu.Pipeline
+}
+
+///|
+priv struct WgpuTextureState {
+  device : @wgpu.Device
+  tex : @wgpu.Texture
+  width : Int
+  height : Int
+  format : TextureFormat
+  is_depth : Bool
+}
+
+///|
+/// A recording in progress. `list` is `None` once the recording has been
+/// submitted (or abandoned), which makes double submission an error instead of a
+/// use-after-free.
+priv struct WgpuCommandState {
+  mut list : @wgpu.CommandList?
+  mut bound : WgpuPipelineState?
+  mut in_pass : Bool
+  /// First unsupported operation recorded while building this list; it surfaces
+  /// from `end_commands`, the raising boundary.
+  mut error : String?
+}
+
+///|
+/// Whether the WebGPU backend can be created on this host (`libwgpu_native` /
+/// Dawn loadable). Callers use this to SKIP instead of failing.
+pub fn webgpu_available() -> Bool {
+  @wgpu.available()
+}
+
+///|
+fn wgpu_fail(what : String, error : @wgpu.WgpuError) -> RhiError {
+  let text = "\{what} failed: \{error}"
+  match error {
+    @wgpu.WgpuError::InitFailed(_) => RhiError::InitFailed(text)
+    @wgpu.WgpuError::DeviceFailed(_) => RhiError::DeviceFailed(text)
+    @wgpu.WgpuError::InvalidArgument(_) => RhiError::InvalidArgument(text)
+    @wgpu.WgpuError::ShaderFailed(_) | @wgpu.WgpuError::PipelineFailed(_) =>
+      RhiError::PipelineFailed(text)
+    @wgpu.WgpuError::TextureFailed(_) => RhiError::AllocationFailed(text)
+    @wgpu.WgpuError::CommandFailed(_) | @wgpu.WgpuError::ReadbackFailed(_) =>
+      RhiError::CommandFailed(text)
+  }
+}
+
+///|
+fn wgpu_device_create(desc : DeviceDesc) -> WgpuDeviceState raise RhiError {
+  if !@wgpu.available() {
+    raise RhiError::InitFailed(
+      "the WebGPU backend needs libwgpu_native or libwebgpu_dawn: \{@wgpu.last_error()}",
+    )
+  }
+  let device = try {
+    @wgpu.Device::create(desc.app_name, validation=desc.validation)
+  } catch {
+    e => raise wgpu_fail("creating the WebGPU device", e)
+  }
+  let caps : DeviceCapabilities = {
+    device_name: device.adapter_name(),
+    // WebGPU does not expose the discrete/integrated split through the C ABI
+    // surface we bind yet; report a discrete device so the perf heuristics in
+    // `tycho/3d` do not fall back to the low-end path.
+    is_discrete: true,
+    api_version: (0 : UInt32),
+    driver_version: (0 : UInt32),
+    max_image_dimension_2d: device.max_texture_dimension_2d(),
+    max_framebuffer_samples: 1,
+    max_sampler_anisotropy: (16.0 : Float),
+    min_uniform_buffer_offset_alignment: device.min_uniform_buffer_offset_alignment(),
+    supports_anisotropy: true,
+    // WebGPU has indirect draws and timestamps; this backend does not wire them
+    // up yet, so the capabilities report `false` rather than lie.
+    supports_indirect_draw: false,
+    supports_bindless: false,
+    supports_mesh_shader: false,
+    supports_ray_query: false,
+  }
+  { device, caps }
+}
+
+///|
+fn wgpu_capabilities(state : WgpuDeviceState) -> DeviceCapabilities {
+  state.caps
+}
+
+///|
+fn wgpu_device_destroy(state : WgpuDeviceState) -> Unit {
+  let _ = state.device.wait_idle()
+  state.device.destroy()
+}
+
+///|
+fn wgpu_texture_format(format : TextureFormat) -> @wgpu.TextureFormat {
+  match format {
+    TextureFormat::RGBA8 => @wgpu.TextureFormat::RGBA8
+    TextureFormat::BGRA8 => @wgpu.TextureFormat::BGRA8
+    TextureFormat::RGBA8Srgb => @wgpu.TextureFormat::RGBA8Srgb
+    TextureFormat::BGRA8Srgb => @wgpu.TextureFormat::BGRA8Srgb
+    TextureFormat::RGBA16F => @wgpu.TextureFormat::RGBA16F
+    TextureFormat::RG16F => @wgpu.TextureFormat::RG16F
+    TextureFormat::R8 => @wgpu.TextureFormat::R8
+    TextureFormat::RGBA32F => @wgpu.TextureFormat::RGBA32F
+    TextureFormat::Depth32F => @wgpu.TextureFormat::Depth32F
+    TextureFormat::Depth24Stencil8 => @wgpu.TextureFormat::Depth24Stencil8
+  }
+}
+
+///|
+fn wgpu_topology(topology : PrimitiveTopology) -> @wgpu.Topology {
+  match topology {
+    PrimitiveTopology::TriangleList => @wgpu.Topology::TriangleList
+    PrimitiveTopology::TriangleStrip => @wgpu.Topology::TriangleStrip
+    PrimitiveTopology::LineList => @wgpu.Topology::LineList
+    PrimitiveTopology::LineStrip => @wgpu.Topology::LineStrip
+    PrimitiveTopology::PointList => @wgpu.Topology::PointList
+  }
+}
+
+///|
+/// Translates the RHI's texture usage flags into the binding's flag set. The two
+/// use different bit values on purpose: the RHI's set is backend neutral, the
+/// binding's mirrors the WebGPU bitfield.
+fn wgpu_texture_usage(usage : TextureUsage) -> @wgpu.TextureUsage {
+  let mut out = @wgpu.TextureUsage::none()
+  if usage.contains(TextureUsage::render_attachment()) {
+    out = out.combine(@wgpu.TextureUsage::render_attachment())
+  }
+  if usage.contains(TextureUsage::copy_src()) {
+    out = out.combine(@wgpu.TextureUsage::copy_src())
+  }
+  if usage.contains(TextureUsage::copy_dst()) {
+    out = out.combine(@wgpu.TextureUsage::copy_dst())
+  }
+  if usage.contains(TextureUsage::sampled()) {
+    out = out.combine(@wgpu.TextureUsage::sampled())
+  }
+  if usage.contains(TextureUsage::storage()) {
+    out = out.combine(@wgpu.TextureUsage::storage())
+  }
+  out
+}
+
+///|
+/// The single colour target format a pipeline writes; WebGPU MRT is not wired up
+/// yet, so anything past the first target is rejected by the caller.
+fn wgpu_pipeline_format(desc : PipelineDesc) -> TextureFormat {
+  match desc.color_target(0).format {
+    Some(format) => format
+    None => TextureFormat::RGBA8
+  }
+}
+
+///|
+fn wgpu_pipeline_create(
+  state : WgpuDeviceState,
+  desc : PipelineDesc,
+) -> WgpuPipelineState raise RhiError {
+  if desc.texture_slots > 0 ||
+    desc.storage_slots > 0 ||
+    desc.storage_image_slots > 0 ||
+    desc.accel_slots > 0 {
+    raise RhiError::BackendUnsupported(
+      "the WebGPU backend binds no textures, storage buffers or acceleration structures yet",
+    )
+  }
+  if desc.uniform_slots > 0 || desc.push_constant_size > 0 {
+    raise RhiError::BackendUnsupported(
+      "the WebGPU backend has no uniform buffer or push constant path yet",
+    )
+  }
+  if desc.vertex_formats.length() > 0 || desc.vertex_layouts.length() > 0 {
+    raise RhiError::BackendUnsupported(
+      "the WebGPU backend draws from @builtin(vertex_index) and takes no vertex buffers yet",
+    )
+  }
+  let ds = desc.depth_or_default()
+  match ds.format {
+    Some(_) =>
+      raise RhiError::BackendUnsupported(
+        "depth/stencil pipelines are not implemented on the WebGPU backend yet",
+      )
+    None => ()
+  }
+  if ds.stencil is Some(_) {
+    raise RhiError::BackendUnsupported("stencil state is not implemented on the WebGPU backend yet")
+  }
+  match desc.raster.samples {
+    SampleCount::X4 =>
+      raise RhiError::BackendUnsupported("MSAA pipelines are not implemented on the WebGPU backend yet")
+    SampleCount::X1 => ()
+  }
+  if desc.color_targets.length() > 1 {
+    raise RhiError::BackendUnsupported("the WebGPU backend writes one colour target so far")
+  }
+  let blend = desc.color_target(0)
+  if blend.blend_mode is Some(_) || blend.blend_state is Some(_) {
+    raise RhiError::BackendUnsupported("blending is not implemented on the WebGPU backend yet")
+  }
+  let vs = try {
+    state.device.create_shader_from_words(desc.vert)
+  } catch {
+    e => raise wgpu_fail("creating the WebGPU vertex shader", e)
+  }
+  let fs = try {
+    state.device.create_shader_from_words(desc.frag)
+  } catch {
+    e => {
+      vs.destroy()
+      raise wgpu_fail("creating the WebGPU fragment shader", e)
+    }
+  }
+  let pipe = try {
+    state.device.create_render_pipeline(
+      vs,
+      fs,
+      vs_entry=desc.vert_entry,
+      fs_entry=desc.frag_entry,
+      format=wgpu_texture_format(wgpu_pipeline_format(desc)),
+      topology=wgpu_topology(desc.raster.topology),
+    )
+  } catch {
+    e => {
+      vs.destroy()
+      fs.destroy()
+      raise wgpu_fail("creating the WebGPU render pipeline", e)
+    }
+  }
+  // The pipeline holds its own reference to the modules.
+  vs.destroy()
+  fs.destroy()
+  { pipe, }
+}
+
+///|
+fn wgpu_texture_create(
+  state : WgpuDeviceState,
+  desc : TextureDesc,
+  data : Bytes,
+) -> WgpuTextureState raise RhiError {
+  match desc.dimension {
+    TextureDimension::D2 => ()
+    _ =>
+      raise RhiError::BackendUnsupported(
+        "the WebGPU backend only creates 2D textures so far",
+      )
+  }
+  match desc.samples {
+    SampleCount::X4 =>
+      raise RhiError::BackendUnsupported("MSAA textures are not implemented on the WebGPU backend yet")
+    SampleCount::X1 => ()
+  }
+  if desc.mip_levels > 1 {
+    raise RhiError::BackendUnsupported("mip chains are not implemented on the WebGPU backend yet")
+  }
+  let is_depth = is_depth_format(desc.format)
+  if is_depth && desc.format != TextureFormat::Depth32F {
+    raise RhiError::BackendUnsupported("the WebGPU depth path only allocates Depth32F so far")
+  }
+  if data.length() > 0 {
+    raise RhiError::BackendUnsupported(
+      "texture uploads are not implemented on the WebGPU backend yet",
+    )
+  }
+  let tex = try {
+    state.device.create_texture(
+      desc.width,
+      desc.height,
+      format=wgpu_texture_format(desc.format),
+      usage=wgpu_texture_usage(desc.usage),
+    )
+  } catch {
+    e => raise wgpu_fail("creating the WebGPU texture", e)
+  }
+  {
+    device: state.device,
+    tex,
+    width: desc.width,
+    height: desc.height,
+    format: desc.format,
+    is_depth,
+  }
+}
+
+///|
+fn wgpu_texture_readback(state : WgpuTextureState) -> FixedArray[Byte] raise RhiError {
+  if state.is_depth {
+    raise RhiError::BackendUnsupported("depth readback is not implemented on the WebGPU backend")
+  }
+  let bytes = try {
+    state.tex.readback(state.device)
+  } catch {
+    e => raise wgpu_fail("reading back the WebGPU texture", e)
+  }
+  FixedArray::makei(bytes.length(), fn(i) { bytes[i] })
+}
+
+///|
+fn wgpu_commands_create(state : WgpuDeviceState) -> WgpuCommandState raise RhiError {
+  let list = try {
+    state.device.create_command_list()
+  } catch {
+    e => raise wgpu_fail("creating a WebGPU command list", e)
+  }
+  {
+    list: Some(list),
+    bound: None,
+    in_pass: false,
+    error: None,
+  }
+}
+
+///|
+/// Records the first unsupported command so `end_commands` can fail loudly.
+fn wgpu_unsupported(cmd : WgpuCommandState, what : String) -> Unit {
+  if cmd.error is None {
+    cmd.error = Some("\{what} is not implemented on the WebGPU backend")
+  }
+}
+
+///|
+fn wgpu_commands_finish(
+  state : WgpuDeviceState,
+  cmd : WgpuCommandState,
+) -> Unit raise RhiError {
+  let list = match cmd.list {
+    Some(list) => list
+    None => raise RhiError::CommandFailed("this WebGPU command list was already submitted")
+  }
+  cmd.list = None
+  if cmd.in_pass {
+    cmd.in_pass = false
+    try {
+      list.end_pass()
+    } catch {
+      e => raise wgpu_fail("ending the WebGPU render pass", e)
+    }
+  }
+  match cmd.error {
+    Some(message) => {
+      list.destroy()
+      raise RhiError::BackendUnsupported(message)
+    }
+    None => ()
+  }
+  try {
+    state.device.submit(list)
+  } catch {
+    e => raise wgpu_fail("submitting the WebGPU command list", e)
+  }
+}
+
+///|
+fn wgpu_begin_render_pass(
+  cmd : WgpuCommandState,
+  colors : Array[RenderTargetDesc],
+  depth : DepthTargetDesc?,
+) -> Unit raise RhiError {
+  if colors.length() != 1 {
+    raise RhiError::BackendUnsupported(
+      "the WebGPU backend binds exactly one colour target so far",
+    )
+  }
+  match depth {
+    Some(_) =>
+      raise RhiError::BackendUnsupported("depth attachments are not wired on the WebGPU backend yet")
+    None => ()
+  }
+  let color = colors[0]
+  let target = match color.texture.backend {
+    WgpuTexture(state) => state
+    VkTexture(_) | Dx12Texture(_) =>
+      raise RhiError::InvalidArgument("a non-WebGPU texture in a WebGPU render pass")
+  }
+  let list = match cmd.list {
+    Some(list) => list
+    None => raise RhiError::CommandFailed("this WebGPU command list was already submitted")
+  }
+  let clear = color.clear_color
+  let load_op = match color.load_op {
+    LoadOp::Clear => @wgpu.LoadOp::Clear
+    LoadOp::Load => @wgpu.LoadOp::Load
+    LoadOp::DontCare =>
+      raise RhiError::BackendUnsupported("DontCare load operations have no WebGPU equivalent")
+  }
+  try {
+    list.begin_pass(
+      target.tex,
+      load_op=load_op,
+      r=clear.r.to_double(),
+      g=clear.g.to_double(),
+      b=clear.b.to_double(),
+      a=clear.a.to_double(),
+    )
+  } catch {
+    e => raise wgpu_fail("beginning the WebGPU render pass", e)
+  }
+  cmd.in_pass = true
+}
+
+///|
+fn wgpu_end_render_pass(cmd : WgpuCommandState) -> Unit {
+  if !cmd.in_pass {
+    return
+  }
+  let list = match cmd.list {
+    Some(list) => list
+    None => return
+  }
+  // Non-raising by contract, like the DX12 and Vulkan arms: the failure is
+  // recorded and surfaces from `end_commands`.
+  try {
+    list.end_pass()
+  } catch {
+    e => wgpu_unsupported(cmd, "ending this render pass (\{e})")
+  }
+  cmd.in_pass = false
+}
+
+///|
+fn wgpu_bind_pipeline(cmd : WgpuCommandState, pipe : WgpuPipelineState) -> Unit {
+  match cmd.list {
+    Some(list) => {
+      list.set_pipeline(pipe.pipe)
+      cmd.bound = Some(pipe)
+    }
+    None => wgpu_unsupported(cmd, "binding a pipeline after submission")
+  }
+}
+
+///|
+fn wgpu_draw(cmd : WgpuCommandState, vertices : Int, instances : Int) -> Unit {
+  if cmd.bound is None {
+    wgpu_unsupported(cmd, "a draw without a bound pipeline")
+    return
+  }
+  match cmd.list {
+    Some(list) => list.draw(vertices, instances=instances)
+    None => wgpu_unsupported(cmd, "a draw after submission")
+  }
+}

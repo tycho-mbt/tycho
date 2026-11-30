@@ -17,6 +17,7 @@ keywords = [ "graphics", "rhi", "vulkan", "gpu", "tycho" ]
 import {
   "laplaceliu/tycho_vulkan@0.8.0",
   "laplaceliu/tycho_dx12@0.1.0",
+  "laplaceliu/tycho_webgpu@0.1.0",
   "laplaceliu/tycho_window@0.9.0",
   "laplaceliu/tycho_shader@0.9.0",
   "laplaceliu/tycho_math@0.10.0",

@@ -586,6 +586,7 @@ fn dx12_begin_render_pass(
   let target = match color.texture.backend {
     Dx12Texture(state) => state
     VkTexture(_) => raise RhiError::InvalidArgument("Vulkan texture in a DX12 render pass")
+    WgpuTexture(_) => raise RhiError::InvalidArgument("a WebGPU texture in a DX12 render pass")
   }
   let mut ok = cmd.commands.transition(target.tex, @dx12.ResourceState::RenderTarget)
   cmd.target = Some(target.tex)
@@ -596,6 +597,7 @@ fn dx12_begin_render_pass(
     let extra = match colors[i].texture.backend {
       Dx12Texture(state) => state
       VkTexture(_) => raise RhiError::InvalidArgument("Vulkan texture in a DX12 render pass")
+      WgpuTexture(_) => raise RhiError::InvalidArgument("a WebGPU texture in a DX12 render pass")
     }
     ok = ok && cmd.commands.transition(extra.tex, @dx12.ResourceState::RenderTarget)
     extras.push(extra.tex)
@@ -627,6 +629,7 @@ fn dx12_begin_render_pass(
         Dx12Texture(state) => state
         VkTexture(_) =>
           raise RhiError::InvalidArgument("Vulkan texture in a DX12 depth attachment")
+        WgpuTexture(_) => raise RhiError::InvalidArgument("a WebGPU texture in a DX12 render pass")
       }
       ok = ok && cmd.commands.transition(depth_state.tex, @dx12.ResourceState::DepthWrite)
       ok = ok && cmd.commands.set_depth(depth_state.tex)

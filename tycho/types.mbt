@@ -32,6 +32,7 @@ pub impl Show for RhiError with output(self, logger) {
 pub(all) enum BackendKind {
   Vulkan
   Dx12
+  WebGpu
 }
 
 ///|
@@ -1571,6 +1572,18 @@ pub fn compile_slang(path : String, entry : String) -> FixedArray[UInt32] {
 ///|
 pub fn load_spirv(path : String) -> FixedArray[UInt32] {
   @shader.load_spirv(path)
+}
+
+///|
+/// Packs WGSL source into the shader blob channel `PipelineDesc` already uses.
+///
+/// WebGPU is the one backend that consumes text, so a WGSL artifact rides the
+/// same `FixedArray[UInt32]` field the Vulkan path fills with SPIR-V and the
+/// DX12 path with DXIL: UTF-8 bytes in little-endian words, zero padded to a
+/// 4-byte boundary, which the WebGPU shim trims at the first NUL. That keeps
+/// `PipelineDesc` backend neutral instead of adding a fourth shader type.
+pub fn wgsl_words(source : String) -> FixedArray[UInt32] {
+  @wgpu.wgsl_words(source)
 }
 
 ///|

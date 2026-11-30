@@ -23,6 +23,8 @@ pub fn load_spirv_checked(String) -> FixedArray[UInt32] raise @tycho_shader.Shad
 
 pub fn reflect_spirv(FixedArray[UInt32]) -> @tycho_shader.SpirvReflection
 
+pub fn webgpu_available() -> Bool
+
 // Errors
 pub suberror RhiError {
   InitFailed(String)
@@ -53,6 +55,7 @@ pub(all) enum AddressMode {
 pub(all) enum BackendKind {
   Vulkan
   Dx12
+  WebGpu
 }
 
 pub(all) struct BindGroup {

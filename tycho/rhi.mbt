@@ -11,6 +11,7 @@
 priv enum DeviceBackend {
   VkDevice(VkDeviceState)
   Dx12Device(Dx12DeviceState)
+  WgpuDevice(WgpuDeviceState)
 }
 
 ///|
@@ -24,6 +25,7 @@ priv enum PipelineBackend {
   VkPipeline(VkPipelineState)
   Dx12Pipeline(Dx12PipelineState)
   Dx12Compute(Dx12ComputeState)
+  WgpuPipeline(WgpuPipelineState)
 }
 
 ///|
@@ -36,6 +38,7 @@ priv enum BufferBackend {
 priv enum CommandsBackend {
   VkCommands(VkCmdState)
   Dx12Commands(Dx12CommandState)
+  WgpuCommands(WgpuCommandState)
 }
 
 ///|
@@ -61,6 +64,7 @@ fn Device::vk(self : Device) -> VkDeviceState raise RhiError {
       raise RhiError::BackendUnsupported(
         "this device operation is not implemented on the DX12 backend",
       )
+    WgpuDevice(_) => raise RhiError::BackendUnsupported("this device operation is not implemented on the WebGPU backend")
   }
 }
 
@@ -83,6 +87,7 @@ fn CommandBuffer::vk(self : CommandBuffer) -> VkCmdState raise RhiError {
       raise RhiError::BackendUnsupported(
         "this command is not implemented on the DX12 backend",
       )
+    WgpuCommands(_) => raise RhiError::BackendUnsupported("this command is not implemented on the WebGPU backend")
   }
 }
 
@@ -95,6 +100,7 @@ pub struct Buffer {
 priv enum TextureBackend {
   VkTexture(VkTextureState)
   Dx12Texture(Dx12TextureState)
+  WgpuTexture(WgpuTextureState)
 }
 
 ///|
@@ -120,6 +126,7 @@ fn Texture::vk(self : Texture) -> VkTextureState raise RhiError {
       raise RhiError::BackendUnsupported(
         "this texture operation is not implemented on the DX12 backend",
       )
+    WgpuTexture(_) => raise RhiError::BackendUnsupported("this texture operation is not implemented on the WebGPU backend")
   }
 }
 
@@ -271,6 +278,7 @@ pub fn Device::new_desc(desc : DeviceDesc) -> Device raise RhiError {
   match desc.backend {
     BackendKind::Vulkan => { backend: VkDevice(vk_device_create(desc)) }
     BackendKind::Dx12 => { backend: Dx12Device(dx12_device_create(desc)) }
+    BackendKind::WebGpu => { backend: WgpuDevice(wgpu_device_create(desc)) }
   }
 }
 
@@ -279,6 +287,7 @@ pub fn Device::capabilities(self : Device) -> DeviceCapabilities {
   match self.backend {
     VkDevice(state) => state.caps
     Dx12Device(state) => dx12_capabilities(state)
+    WgpuDevice(state) => wgpu_capabilities(state)
   }
 }
 
@@ -287,6 +296,7 @@ pub fn Device::pipeline_cache_data(self : Device) -> Bytes {
   match self.backend {
     VkDevice(state) => vk_device_pipeline_cache_data(state)
     Dx12Device(_) => b""
+    WgpuDevice(_) => b""
   }
 }
 
@@ -295,6 +305,7 @@ pub fn Device::backend(self : Device) -> BackendKind {
   match self.backend {
     VkDevice(_) => BackendKind::Vulkan
     Dx12Device(_) => BackendKind::Dx12
+    WgpuDevice(_) => BackendKind::WebGpu
   }
 }
 
@@ -303,6 +314,7 @@ pub fn Device::validation_errors(self : Device) -> Int {
   match self.backend {
     VkDevice(state) => g_rhi_validation_errors.val - state.error_baseline
     Dx12Device(state) => state.device.validation_errors()
+    WgpuDevice(state) => state.device.validation_errors()
   }
 }
 
@@ -317,6 +329,7 @@ pub fn Device::allocator_stats(self : Device) -> (Int, Int) {
           (pool.pool.alloc_count, pool.pool.used_bytes().to_int())
         None => (0, 0)
       }
+    WgpuDevice(_) => (0, 0)
   }
 }
 
@@ -329,6 +342,7 @@ pub fn Device::allocator_used_bytes(self : Device) -> UInt64 {
         Some(pool) => pool.pool.used_bytes()
         None => (0 : UInt64)
       }
+    WgpuDevice(_) => (0 : UInt64)
   }
 }
 
@@ -339,6 +353,7 @@ pub fn Device::wait_idle(self : Device) -> Unit {
     Dx12Device(state) => {
       let _ = state.device.wait_idle()
     }
+    WgpuDevice(state) => { let _ = state.device.wait_idle() }
   }
 }
 
@@ -347,6 +362,7 @@ pub fn Device::destroy(self : Device) -> Unit {
   match self.backend {
     VkDevice(state) => vk_device_destroy(state)
     Dx12Device(state) => dx12_device_destroy(state)
+    WgpuDevice(state) => wgpu_device_destroy(state)
   }
 }
 
@@ -368,6 +384,7 @@ pub fn Device::create_swapchain_desc(
   match self.backend {
     VkDevice(state) => { backend: VkSwapchain(vk_swapchain_create(state, desc)) }
     Dx12Device(state) => { backend: Dx12Swapchain(dx12_swapchain_create(state, desc)) }
+    WgpuDevice(_) => raise RhiError::BackendUnsupported("the WebGPU backend has no swapchain yet")
   }
 }
 
@@ -544,6 +561,7 @@ fn CommandBuffer::dx12_unsupported(self : CommandBuffer, what : String) -> Unit 
   match self.backend {
     Dx12Commands(cmd) => dx12_unsupported(cmd, what)
     VkCommands(_) => ()
+    WgpuCommands(_) => ()
   }
 }
 
@@ -559,6 +577,7 @@ fn CommandBuffer::on_vk(
   match self.backend {
     VkCommands(state) => apply(state)
     Dx12Commands(_) => self.fail_later("\{what} is not implemented on the DX12 backend")
+    WgpuCommands(_) => self.fail_later("\\{what} is not implemented on the WebGPU backend")
   }
 }
 
@@ -576,6 +595,7 @@ fn CommandBuffer::on_vk_buffer(
     (Dx12Commands(_), _) => self.fail_later("\{what} is not implemented on the DX12 backend")
     (VkCommands(_), Dx12Buffer(_)) =>
       self.fail_later("\{what} received a DX12 buffer on a Vulkan command buffer")
+    (WgpuCommands(_), _) => self.fail_later("\\{what} is not implemented on the WebGPU backend")
   }
 }
 
@@ -599,6 +619,7 @@ pub fn CommandBuffer::frame_slot(self : CommandBuffer) -> Int {
   match self.backend {
     VkCommands(state) => state.frame_idx
     Dx12Commands(_) => 0
+    WgpuCommands(_) => 0
   }
 }
 
@@ -616,12 +637,14 @@ pub fn CommandBuffer::blit_to_swapchain(
             VkTexture(texture) => vk_cmd_blit_to_swapchain(state, texture, sc)
             Dx12Texture(_) =>
               self.fail_later("blit_to_swapchain received a DX12 texture on a Vulkan command buffer")
+            WgpuTexture(_) => self.fail_later("a blit to the swapchain is not implemented on the WebGPU backend")
           }
         Dx12Swapchain(_) =>
           self.fail_later("blit_to_swapchain received a DX12 swapchain on a Vulkan command buffer")
       }
     // Texture upload/blit is a Vulkan-backend feature today.
     Dx12Commands(_) => self.dx12_unsupported("a blit to the swapchain")
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "a blit to the swapchain")
   }
 }
 
@@ -649,6 +672,7 @@ pub fn CommandBuffer::begin_swapchain_pass(
         Dx12Swapchain(_) => ()
       }
     Dx12Commands(state) => dx12_begin_swapchain_pass(state, load_op, clear_color)
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "a swapchain pass")
   }
 }
 
@@ -658,6 +682,7 @@ pub fn CommandBuffer::end_swapchain_pass(self : CommandBuffer) -> Unit {
     VkCommands(state) => vk_cmd_end_swapchain_pass(state)
     // The DX12 pass ending is the barrier to PRESENT, emitted by end_frame.
     Dx12Commands(_) => ()
+    WgpuCommands(_) => ()
   }
 }
 
@@ -672,12 +697,14 @@ pub fn Swapchain::end_frame(
         VkCommands(commands) => vk_swapchain_end_frame(state, commands)
         Dx12Commands(_) =>
           raise RhiError::InvalidArgument("DX12 command buffer given to a Vulkan swapchain")
+        WgpuCommands(cmd) => wgpu_unsupported(cmd, "a swapchain frame")
       }
     Dx12Swapchain(state) =>
       match cmd.backend {
         Dx12Commands(commands) => dx12_end_frame(state, commands)
         VkCommands(_) =>
           raise RhiError::InvalidArgument("Vulkan command buffer given to a DX12 swapchain")
+        WgpuCommands(cmd) => wgpu_unsupported(cmd, "a swapchain frame")
       }
   }
   // The frame is submitted either way; a recorded backend misuse is reported
@@ -790,6 +817,7 @@ pub fn Device::create_graphics_pipeline(
   match self.backend {
     Dx12Device(state) => { backend: Dx12Pipeline(dx12_pipeline_create_from_desc(state, desc)) }
     VkDevice(_) => { backend: VkPipeline(vk_graphics_pipeline_create_default(self.vk(), desc)) }
+    WgpuDevice(state) => { backend: WgpuPipeline(wgpu_pipeline_create(state, desc)) }
   }
 }
 
@@ -801,6 +829,7 @@ pub fn Device::create_mesh_pipeline(
   match self.backend {
     Dx12Device(state) => { backend: Dx12Pipeline(dx12_mesh_pipeline_create(state, desc)) }
     VkDevice(_) => { backend: VkPipeline(vk_mesh_pipeline_create_default(self.vk(), desc)) }
+    WgpuDevice(_) => raise RhiError::BackendUnsupported("mesh shaders are not available on the WebGPU backend")
   }
 }
 
@@ -852,6 +881,7 @@ pub fn Device::create_compute_pipeline(
       }
     }
     VkDevice(_) => ()
+    WgpuDevice(_) => raise RhiError::BackendUnsupported("compute pipelines are not implemented on the WebGPU backend yet")
   }
   let u_binds = resolve_slot_bindings(uniform_slots, [], 0)
   let t_binds = FixedArray::make(0, 0)
@@ -891,6 +921,7 @@ pub fn Device::create_compute_pipeline_auto(
         "DXIL carries no SPIR-V reflection; use create_compute_pipeline with explicit slot counts on DX12",
       )
     VkDevice(_) => ()
+    WgpuDevice(_) => raise RhiError::BackendUnsupported("compute pipelines are not implemented on the WebGPU backend yet")
   }
   let refl = @shader.reflect_spirv(spv)
   let u_arr : Array[Int] = []
@@ -946,6 +977,7 @@ pub fn Pipeline::destroy(self : Pipeline) -> Unit {
         Mesh(mesh) => mesh.destroy()
       }
     Dx12Compute(state) => state.pipe.destroy()
+    WgpuPipeline(state) => state.pipe.destroy()
   }
 }
 
@@ -968,6 +1000,7 @@ pub fn Device::create_buffer_with(
   match self.backend {
     VkDevice(state) => { backend: VkBuffer(vk_buffer_create(state, size, kind, location~)) }
     Dx12Device(state) => { backend: Dx12Buffer(dx12_buffer_create(state, size, kind, location)) }
+    WgpuDevice(_) => raise RhiError::BackendUnsupported("the WebGPU backend allocates no buffers yet")
   }
 }
 
@@ -986,6 +1019,7 @@ pub fn Device::create_buffer_usage(
       { backend: VkBuffer(vk_buffer_create_usage(state, size, usage, location~)) }
     Dx12Device(state) =>
       { backend: Dx12Buffer(dx12_buffer_create(state, size, usage.as_kind(), location)) }
+    WgpuDevice(_) => raise RhiError::BackendUnsupported("the WebGPU backend allocates no buffers yet")
   }
 }
 
@@ -1181,6 +1215,7 @@ pub fn Device::create_texture_desc(
         )
       }
     }
+    WgpuDevice(state) => { backend: WgpuTexture(wgpu_texture_create(state, desc, data)) }
   }
 }
 
@@ -1242,6 +1277,7 @@ pub fn Device::create_storage_texture(
     }
     VkDevice(_) =>
       { backend: VkTexture(vk_texture_create_storage(self.vk(), width, height, format)) }
+    WgpuDevice(_) => raise RhiError::BackendUnsupported("storage textures are not implemented on the WebGPU backend yet")
   }
 }
 
@@ -1394,6 +1430,7 @@ pub fn Texture::width(self : Texture) -> Int {
   match self.backend {
     Dx12Texture(state) => state.width
     VkTexture(state) => state.width
+    WgpuTexture(state) => state.width
   }
 }
 
@@ -1402,6 +1439,7 @@ pub fn Texture::format(self : Texture) -> TextureFormat {
   match self.backend {
     Dx12Texture(state) => state.format
     VkTexture(state) => state.format
+    WgpuTexture(state) => state.format
   }
 }
 
@@ -1410,6 +1448,7 @@ pub fn Texture::height(self : Texture) -> Int {
   match self.backend {
     Dx12Texture(state) => state.height
     VkTexture(state) => state.height
+    WgpuTexture(state) => state.height
   }
 }
 
@@ -1418,6 +1457,7 @@ pub fn Texture::mip_levels(self : Texture) -> Int {
   match self.backend {
     Dx12Texture(_) => 1
     VkTexture(state) => state.mip_levels
+    WgpuTexture(_) => 1
   }
 }
 
@@ -1426,6 +1466,7 @@ pub fn Texture::layers(self : Texture) -> Int {
   match self.backend {
     Dx12Texture(_) => 1
     VkTexture(state) => state.layers
+    WgpuTexture(_) => 1
   }
 }
 
@@ -1468,6 +1509,7 @@ pub fn Texture::readback(self : Texture) -> FixedArray[Byte] raise RhiError {
   match self.backend {
     VkTexture(state) => vk_texture_readback(state)
     Dx12Texture(state) => dx12_texture_readback(state)
+    WgpuTexture(state) => wgpu_texture_readback(state)
   }
 }
 
@@ -1484,6 +1526,7 @@ pub fn Texture::destroy(self : Texture) -> Unit {
   match self.backend {
     VkTexture(state) => vk_texture_destroy(state)
     Dx12Texture(state) => state.tex.destroy()
+    WgpuTexture(state) => state.tex.destroy()
   }
 }
 
@@ -1527,6 +1570,7 @@ pub fn Device::create_sampler_desc(
       }
     }
     VkDevice(_) => { backend: VkSampler(vk_sampler_create(self.vk(), desc)) }
+    WgpuDevice(_) => raise RhiError::BackendUnsupported("the WebGPU backend creates no samplers yet")
   }
 }
 
@@ -1569,6 +1613,7 @@ pub fn Device::create_timestamp_pool(
   match self.backend {
     Dx12Device(state) => { backend: Dx12TimestampPool(dx12_timestamp_pool_create(state, count)) }
     VkDevice(_) => { backend: VkTimestampPool(vk_timestamp_pool_create(self.vk(), count)) }
+    WgpuDevice(_) => raise RhiError::BackendUnsupported("timestamps are not implemented on the WebGPU backend yet")
   }
 }
 
@@ -1654,6 +1699,8 @@ pub fn Device::begin_commands(self : Device) -> CommandBuffer raise RhiError {
     Dx12Device(state) =>
       return { backend: Dx12Commands(dx12_commands_create(state)), first_error: None }
     VkDevice(_) => ()
+    WgpuDevice(state) =>
+      return { backend: WgpuCommands(wgpu_commands_create(state)), first_error: None }
   }
   let d = self.vk()
   let cmd = begin_one_time(d)
@@ -1691,10 +1738,19 @@ pub fn Device::end_commands(
 ) -> Unit raise RhiError {
   match (self.backend, cmd.backend) {
     (Dx12Device(_), Dx12Commands(state)) => return dx12_commands_finish(state)
+    (WgpuDevice(state), WgpuCommands(commands)) => return wgpu_commands_finish(state, commands)
     (Dx12Device(_), VkCommands(_)) =>
       raise RhiError::InvalidArgument("Vulkan command buffer given to a DX12 device")
+    (Dx12Device(_), WgpuCommands(_)) =>
+      raise RhiError::InvalidArgument("WebGPU command buffer given to a DX12 device")
     (VkDevice(_), Dx12Commands(_)) =>
       raise RhiError::InvalidArgument("DX12 command buffer given to a Vulkan device")
+    (VkDevice(_), WgpuCommands(_)) =>
+      raise RhiError::InvalidArgument("WebGPU command buffer given to a Vulkan device")
+    (WgpuDevice(_), VkCommands(_)) =>
+      raise RhiError::InvalidArgument("Vulkan command buffer given to a WebGPU device")
+    (WgpuDevice(_), Dx12Commands(_)) =>
+      raise RhiError::InvalidArgument("DX12 command buffer given to a WebGPU device")
     (VkDevice(_), VkCommands(_)) => ()
   }
   let d = self.vk()
@@ -1729,6 +1785,7 @@ pub fn CommandBuffer::begin_render_pass(
   match self.backend {
     VkCommands(state) => vk_cmd_begin_render_pass(state, colors, depth)
     Dx12Commands(state) => dx12_begin_render_pass(state, colors, depth)
+    WgpuCommands(state) => wgpu_begin_render_pass(state, colors, depth)
   }
 }
 
@@ -1744,6 +1801,7 @@ pub fn CommandBuffer::end_render_pass(self : CommandBuffer) -> Unit {
         err => self.fail_later("end_render_pass failed: \{err}")
       }
     Dx12Commands(state) => dx12_end_render_pass(state)
+    WgpuCommands(cmd) => wgpu_end_render_pass(cmd)
   }
 }
 
@@ -1758,6 +1816,8 @@ pub fn CommandBuffer::bind_pipeline(
         VkPipeline(pipe) => vk_cmd_bind_pipeline(state, pipe)
         Dx12Pipeline(_) | Dx12Compute(_) =>
           self.fail_later("bind_pipeline received a DX12 pipeline on a Vulkan command buffer")
+        WgpuPipeline(_) =>
+          self.fail_later("bind_pipeline received a WebGPU pipeline on a Vulkan command buffer")
       }
     Dx12Commands(state) =>
       match pipeline.backend {
@@ -1765,6 +1825,14 @@ pub fn CommandBuffer::bind_pipeline(
         Dx12Compute(pipe) => dx12_bind_compute_pipeline(state, pipe)
         VkPipeline(_) =>
           self.fail_later("bind_pipeline received a Vulkan pipeline on a DX12 command buffer")
+        WgpuPipeline(_) =>
+          self.fail_later("bind_pipeline received a WebGPU pipeline on a DX12 command buffer")
+      }
+    WgpuCommands(cmd) =>
+      match pipeline.backend {
+        WgpuPipeline(pipe) => wgpu_bind_pipeline(cmd, pipe)
+        VkPipeline(_) | Dx12Pipeline(_) | Dx12Compute(_) =>
+          self.fail_later("bind_pipeline received a non-WebGPU pipeline on a WebGPU command buffer")
       }
   }
 }
@@ -1798,6 +1866,7 @@ pub fn CommandBuffer::bind_uniform(
         }
         _ => self.fail_later("bind_uniform mixes pipelines/buffers from different backends")
       }
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "uniform bindings")
   }
 }
 
@@ -1837,6 +1906,7 @@ pub fn CommandBuffer::bind_texture(
         }
         _ => self.fail_later("bind_texture mixes pipelines/textures from different backends")
       }
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "texture bindings")
   }
 }
 
@@ -1862,6 +1932,7 @@ pub fn CommandBuffer::bind_storage(
         }
         VkCommands(_) =>
           self.fail_later("bind_storage received a DX12 storage buffer on a Vulkan command buffer")
+        WgpuCommands(cmd) => wgpu_unsupported(cmd, "storage buffer bindings")
       }
     _ => self.fail_later("bind_storage mixes pipelines/buffers from different backends")
   }
@@ -1888,6 +1959,7 @@ pub fn CommandBuffer::bind_storage_image(
         }
         _ => self.fail_later("bind_storage_image mixes pipelines/textures from different backends")
       }
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "storage image bindings")
   }
 }
 
@@ -1902,6 +1974,7 @@ pub fn CommandBuffer::transition_for_compute(
         VkTexture(texture) => vk_cmd_transition_for_compute(state, texture)
         Dx12Texture(_) =>
           self.fail_later("transition_for_compute received a DX12 texture on a Vulkan command buffer")
+        WgpuTexture(_) => self.fail_later("an explicit compute transition is not implemented on the WebGPU backend")
       }
     Dx12Commands(state) =>
       match state.target {
@@ -1910,6 +1983,7 @@ pub fn CommandBuffer::transition_for_compute(
         }
         None => ()
       }
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "an explicit compute transition")
   }
 }
 
@@ -1924,6 +1998,7 @@ pub fn CommandBuffer::transition_for_sampling(
         VkTexture(texture) => vk_cmd_transition_for_sampling(state, texture)
         Dx12Texture(_) =>
           self.fail_later("transition_for_sampling received a DX12 texture on a Vulkan command buffer")
+        WgpuTexture(_) => self.fail_later("an explicit sampling transition is not implemented on the WebGPU backend")
       }
     Dx12Commands(state) =>
       match texture.backend {
@@ -1932,7 +2007,9 @@ pub fn CommandBuffer::transition_for_sampling(
         }
         VkTexture(_) =>
           self.fail_later("transition_for_sampling received a Vulkan texture on a DX12 command buffer")
+        WgpuTexture(_) => self.fail_later("an explicit sampling transition is not implemented on the WebGPU backend")
       }
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "an explicit sampling transition")
   }
 }
 
@@ -2010,6 +2087,7 @@ pub fn CommandBuffer::bind_vertex(
         VkBuffer(_) =>
           self.fail_later("bind_vertex received a Vulkan buffer on a DX12 command buffer")
       }
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "vertex buffer bindings")
   }
 }
 
@@ -2031,6 +2109,7 @@ pub fn CommandBuffer::bind_index(
         VkBuffer(_) =>
           self.fail_later("bind_index received a Vulkan buffer on a DX12 command buffer")
       }
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "index buffer bindings")
   }
 }
 
@@ -2053,6 +2132,7 @@ pub fn CommandBuffer::push_constants_floats(
           }
         }
         VkCommands(_) => ()
+        WgpuCommands(cmd) => wgpu_unsupported(cmd, "push constants")
       }
     Dx12Compute(state_pipe) =>
       match self.backend {
@@ -2063,7 +2143,9 @@ pub fn CommandBuffer::push_constants_floats(
           }
         }
         VkCommands(_) => ()
+        WgpuCommands(cmd) => wgpu_unsupported(cmd, "push constants")
       }
+    WgpuPipeline(_) => self.fail_later("push constants is not implemented on the WebGPU backend")
   }
 }
 
@@ -2096,6 +2178,7 @@ pub fn CommandBuffer::push_constants_bytes(
           }
         }
         VkCommands(_) => ()
+        WgpuCommands(cmd) => wgpu_unsupported(cmd, "push constants")
       }
     Dx12Compute(state_pipe) =>
       match self.backend {
@@ -2106,7 +2189,9 @@ pub fn CommandBuffer::push_constants_bytes(
           }
         }
         VkCommands(_) => ()
+        WgpuCommands(cmd) => wgpu_unsupported(cmd, "push constants")
       }
+    WgpuPipeline(_) => self.fail_later("push constants is not implemented on the WebGPU backend")
   }
 }
 
@@ -2163,6 +2248,7 @@ pub fn CommandBuffer::bind_accel_struct(
           }
         }
         VkCommands(_) => ()
+        WgpuCommands(cmd) => wgpu_unsupported(cmd, "acceleration structure bindings")
       }
     // Ray queries in a raster pipeline would need the accel table in the
     // graphics root signature, which is not wired yet.
@@ -2180,6 +2266,7 @@ pub fn Device::raytracing_tier(self : Device) -> Int {
   match self.backend {
     Dx12Device(state) => @dx12.Device::raytracing_tier(state.device)
     VkDevice(state) => if state.caps.supports_ray_query { 1 } else { 0 }
+    WgpuDevice(_) => 0
   }
 }
 
@@ -2191,6 +2278,7 @@ pub fn Device::create_blas(
   match self.backend {
     Dx12Device(state) => { backend: Dx12Accel(dx12_create_blas(state, geometries)) }
     VkDevice(_) => { backend: VkAccel(vk_create_blas(self.vk(), geometries)) }
+    WgpuDevice(_) => raise RhiError::BackendUnsupported("ray tracing is not available on the WebGPU backend")
   }
 }
 
@@ -2202,6 +2290,7 @@ pub fn Device::create_tlas(
   match self.backend {
     Dx12Device(state) => { backend: Dx12Accel(dx12_create_tlas(state, instances)) }
     VkDevice(_) => { backend: VkAccel(vk_create_tlas(self.vk(), instances)) }
+    WgpuDevice(_) => raise RhiError::BackendUnsupported("ray tracing is not available on the WebGPU backend")
   }
 }
 
@@ -2234,6 +2323,12 @@ pub fn CommandBuffer::draw_instanced(
     Dx12Commands(state) => dx12_draw(state, vertices, instances)
     VkCommands(state) =>
       vk_cmd_draw_instanced(state, vertices, instances, first_vertex, first_instance)
+    WgpuCommands(cmd) =>
+      if first_vertex != 0 || first_instance != 0 {
+        wgpu_unsupported(cmd, "draws with a first-vertex or first-instance offset")
+      } else {
+        wgpu_draw(cmd, vertices, instances)
+      }
   }
 }
 
@@ -2267,6 +2362,7 @@ pub fn CommandBuffer::draw_indexed_full(
       )
     Dx12Commands(cmd) =>
       dx12_draw_indexed(cmd, index_count, instances, first_index, vertex_offset)
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "indexed draws")
   }
 }
 
@@ -2282,6 +2378,7 @@ pub fn CommandBuffer::dispatch(
     Dx12Commands(state) => {
       let _ = state.commands.dispatch(x, y, z~)
     }
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "compute dispatches")
   }
 }
 
@@ -2304,6 +2401,7 @@ pub fn CommandBuffer::draw_indirect(
         VkBuffer(_) =>
           self.fail_later("draw_indirect received a Vulkan buffer on a DX12 command buffer")
       }
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "indirect draws")
   }
 }
 
@@ -2332,6 +2430,7 @@ pub fn CommandBuffer::draw_indexed_indirect(
         VkBuffer(_) =>
           self.fail_later("draw_indexed_indirect received a Vulkan buffer on a DX12 command buffer")
       }
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "indexed indirect draws")
   }
 }
 
@@ -2364,6 +2463,7 @@ pub fn CommandBuffer::draw_indirect_count(
           )
         _ => self.fail_later("draw_indirect_count mixes buffers from different backends")
       }
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "counted indirect draws")
   }
 }
 
@@ -2404,6 +2504,7 @@ pub fn CommandBuffer::draw_indexed_indirect_count(
           )
         _ => self.fail_later("draw_indexed_indirect_count mixes buffers from different backends")
       }
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "counted indirect draws")
   }
 }
 
@@ -2423,6 +2524,7 @@ pub fn CommandBuffer::dispatch_indirect(
         VkBuffer(_) =>
           self.fail_later("dispatch_indirect received a Vulkan buffer on a DX12 command buffer")
       }
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "indirect dispatches")
   }
 }
 
@@ -2443,6 +2545,7 @@ pub fn CommandBuffer::draw_mesh_tasks(
         None => dx12_unsupported(cmd, "a mesh dispatch without a bound render target")
       }
     VkCommands(_) => ()
+    WgpuCommands(cmd) => wgpu_unsupported(cmd, "mesh shaders")
   }
 }
 
@@ -2471,6 +2574,7 @@ pub fn CommandBuffer::bind_bindless_heap(
     VkPipeline(pipe) => self.on_vk(fn(state) { vk_cmd_bind_bindless_heap(state, pipe, heap.inner, set_index) })
     Dx12Pipeline(_) => self.dx12_unsupported("bindless descriptor heaps")
     Dx12Compute(_) => self.dx12_unsupported("bindless descriptor heaps")
+    WgpuPipeline(_) => self.fail_later("bindless heaps is not implemented on the WebGPU backend")
   }
 }
 
