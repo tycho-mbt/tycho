@@ -72,7 +72,19 @@ root bounds contain the curve.
 
 - M3 (on-demand): `NurbsCurve2`, 2D offset/boolean/fillet, trimmed entities + CDT.
 - Refinements: surface-surface intersection curve tracing (marching), surface BVH,
-  rational fitting/interpolation, D2 generic-kernel performance benchmark.
+  rational fitting/interpolation.
+
+## Performance & D2 validation
+
+The generic `VecSpace[V]` kernel (design D2) was benchmarked against a hand-written
+concrete `DVec4` sweep (`bench_wbtest.mbt`, `moon bench -p nurbs --target native
+--release`). With scratch buffers reused, generic and concrete are equal (~138 µs
+for a 10k-point sweep): **MoonBit monomorphizes the generics — trait dispatch is
+zero-cost**, so the D2 architectural bet is validated.
+
+The benchmark also exposed that the batch evaluator's original per-point
+allocation in `basis_funs` (not generics) cost ~2.4x; `BSpline::evaluate_many` now
+reuses basis scratch buffers and is ~2.2x faster.
 
 ## Layout
 

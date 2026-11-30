@@ -80,20 +80,38 @@ pub fn[V : VecSpace] BSpline::evaluate_many(
     }
   }
   let out : FixedArray[V] = FixedArray::make(us.length(), V::vzero())
-  let mut span = self.degree
+  // Reuse the basis scratch buffers across the sweep (no per-point allocation).
+  let p = self.degree
+  let knots = self.knots.knots
+  let basis : FixedArray[Double] = FixedArray::make(p + 1, 0.0)
+  let left : FixedArray[Double] = FixedArray::make(p + 1, 0.0)
+  let right : FixedArray[Double] = FixedArray::make(p + 1, 0.0)
+  let mut span = p
   for i = 0; i < us.length(); i = i + 1 {
     let u = us[i]
     if u == end {
       span = n
     } else {
-      while span < n && u >= self.knots.knots[span + 1] {
+      while span < n && u >= knots[span + 1] {
         span = span + 1
       }
     }
-    let basis = self.knots.basis_funs(span, self.degree, u)
+    // Inline A2.2 basis functions into the reused buffers.
+    basis[0] = 1.0
+    for j = 1; j <= p; j = j + 1 {
+      left[j] = u - knots[span + 1 - j]
+      right[j] = knots[span + j] - u
+      let mut saved = 0.0
+      for r = 0; r < j; r = r + 1 {
+        let temp = basis[r] / (right[r + 1] + left[j - r])
+        basis[r] = saved + right[r + 1] * temp
+        saved = left[j - r] * temp
+      }
+      basis[j] = saved
+    }
     let mut acc = V::vzero()
-    for j = 0; j <= self.degree; j = j + 1 {
-      acc = acc.vadd(self.ctrlpts[span - self.degree + j].vscale(basis[j]))
+    for j = 0; j <= p; j = j + 1 {
+      acc = acc.vadd(self.ctrlpts[span - p + j].vscale(basis[j]))
     }
     out[i] = acc
   }
