@@ -24,10 +24,6 @@ pub fn backend_bindless_heap_unregister_texture(_0 : UInt64, _1 : Int32) -> Unit
   ()
 }
 
-pub fn backend_blend_state_new(_0 : @types.BlendFactor, _1 : @types.BlendFactor, _2 : @types.BlendFactor, _3 : @types.BlendFactor, _4 : @types.BlendOp, _5 : @types.BlendOp) -> UInt64 {
-  0
-}
-
 pub fn backend_buffer_destroy(_0 : UInt64) -> Unit {
   ()
 }
@@ -57,74 +53,6 @@ pub fn backend_buffer_upload_uint16(_0 : UInt64, _1 : FixedArray[UInt16], _2 : I
 }
 
 pub fn backend_buffer_upload_uint32(_0 : UInt64, _1 : FixedArray[UInt32], _2 : Int32, _3 : Int32) -> Int32 {
-  0
-}
-
-pub fn backend_buffer_usage_as_kind(_0 : UInt64) -> @types.BufferKind {
-  abort("tycho_rhi backend skeleton: backend_buffer_usage_as_kind is not implemented")
-}
-
-pub fn backend_buffer_usage_bits(_0 : UInt64) -> UInt32 {
-  0
-}
-
-pub fn backend_buffer_usage_combine(_0 : UInt64, _1 : UInt64) -> UInt64 {
-  0
-}
-
-pub fn backend_buffer_usage_contains(_0 : UInt64, _1 : UInt64) -> Bool {
-  false
-}
-
-pub fn backend_buffer_usage_copy_dst() -> UInt64 {
-  0
-}
-
-pub fn backend_buffer_usage_copy_src() -> UInt64 {
-  0
-}
-
-pub fn backend_buffer_usage_from_kind(_0 : @types.BufferKind) -> UInt64 {
-  0
-}
-
-pub fn backend_buffer_usage_index() -> UInt64 {
-  0
-}
-
-pub fn backend_buffer_usage_indirect() -> UInt64 {
-  0
-}
-
-pub fn backend_buffer_usage_none() -> UInt64 {
-  0
-}
-
-pub fn backend_buffer_usage_storage() -> UInt64 {
-  0
-}
-
-pub fn backend_buffer_usage_uniform() -> UInt64 {
-  0
-}
-
-pub fn backend_buffer_usage_vertex() -> UInt64 {
-  0
-}
-
-pub fn backend_clear_color_black() -> UInt64 {
-  0
-}
-
-pub fn backend_clear_color_rgba(_0 : Float, _1 : Float, _2 : Float, _3 : Float) -> UInt64 {
-  0
-}
-
-pub fn backend_color_target_state_effective_blend_mode(_0 : UInt64) -> @types.BlendMode {
-  abort("tycho_rhi backend skeleton: backend_color_target_state_effective_blend_mode is not implemented")
-}
-
-pub fn backend_color_target_state_new(_0 : @types.TextureFormat, _1 : Bool, _2 : @types.BlendMode, _3 : @types.BlendState) -> UInt64 {
   0
 }
 
@@ -336,14 +264,6 @@ pub fn backend_compute_pass_write_timestamp(_0 : UInt64, _1 : UInt64, _2 : Int32
   ()
 }
 
-pub fn backend_depth_stencil_state_new(_0 : Bool, _1 : Bool, _2 : @types.CompareOp, _3 : @types.TextureFormat, _4 : Bool, _5 : Bool, _6 : Float, _7 : Float, _8 : @types.StencilState) -> UInt64 {
-  0
-}
-
-pub fn backend_depth_target_desc_new(_0 : UInt64, _1 : @types.LoadOp, _2 : @types.StoreOp, _3 : Float, _4 : @types.LoadOp, _5 : @types.StoreOp, _6 : Int32) -> UInt64 {
-  0
-}
-
 pub fn backend_device_allocator_stats_a(_0 : UInt64) -> Int32 {
   0
 }
@@ -512,10 +432,6 @@ pub fn backend_device_wait_idle(_0 : UInt64) -> Unit {
   ()
 }
 
-pub fn backend_device_desc_new(_0 : String, _1 : Bool, _2 : Bool, _3 : Bytes, _4 : @types.BackendKind) -> UInt64 {
-  0
-}
-
 pub fn backend_fence_destroy(_0 : UInt64) -> Unit {
   ()
 }
@@ -528,68 +444,8 @@ pub fn backend_fence_wait(_0 : UInt64) -> Unit {
   ()
 }
 
-pub fn backend_mesh_pipeline_desc_color_target(_0 : UInt64, _1 : Int32) -> @types.ColorTargetState {
-  abort("tycho_rhi backend skeleton: backend_mesh_pipeline_desc_color_target is not implemented")
-}
-
-pub fn backend_mesh_pipeline_desc_depth_or_default(_0 : UInt64) -> @types.DepthStencilState {
-  abort("tycho_rhi backend skeleton: backend_mesh_pipeline_desc_depth_or_default is not implemented")
-}
-
-pub fn backend_mesh_pipeline_desc_new(_0 : FixedArray[UInt32], _1 : FixedArray[UInt32], _2 : FixedArray[UInt32], _3 : String, _4 : String, _5 : String, _6 : Int32, _7 : Int32, _8 : Int32, _9 : Int32, _10 : Array[Int32], _11 : Array[Int32], _12 : Array[Int32], _13 : Array[Int32], _14 : Int32, _15 : Bool, _16 : Bool, _17 : @types.CompareOp, _18 : @types.TextureFormat, _19 : @types.CullMode, _20 : @types.FrontFace, _21 : Bool, _22 : @types.BlendMode, _23 : Bool, _24 : @types.SampleCount, _25 : @types.TextureFormat, _26 : Array[@types.TextureFormat], _27 : UInt64) -> UInt64 {
-  0
-}
-
 pub fn backend_pipeline_destroy(_0 : UInt64) -> Unit {
   ()
-}
-
-pub fn backend_pipeline_desc_color_target(_0 : UInt64, _1 : Int32) -> @types.ColorTargetState {
-  abort("tycho_rhi backend skeleton: backend_pipeline_desc_color_target is not implemented")
-}
-
-pub fn backend_pipeline_desc_color_target_states(_0 : UInt64) -> Array[@types.ColorTargetState] {
-  abort("tycho_rhi backend skeleton: backend_pipeline_desc_color_target_states is not implemented")
-}
-
-pub fn backend_pipeline_desc_depth_or_default(_0 : UInt64) -> @types.DepthStencilState {
-  abort("tycho_rhi backend skeleton: backend_pipeline_desc_depth_or_default is not implemented")
-}
-
-pub fn backend_pipeline_desc_depth_stencil_state(_0 : UInt64) -> @types.DepthStencilState? {
-  abort("tycho_rhi backend skeleton: backend_pipeline_desc_depth_stencil_state is not implemented")
-}
-
-pub fn backend_pipeline_desc_from_spirv(_0 : FixedArray[UInt32], _1 : FixedArray[UInt32], _2 : @types.PrimitiveTopology, _3 : Bool, _4 : Bool, _5 : @types.CompareOp, _6 : @types.TextureFormat, _7 : Bool, _8 : Bool, _9 : Float, _10 : Float, _11 : @types.StencilState, _12 : @types.CullMode, _13 : @types.FrontFace, _14 : Bool, _15 : @types.BlendMode, _16 : @types.BlendState, _17 : Bool, _18 : @types.SampleCount, _19 : @types.TextureFormat, _20 : Array[@types.TextureFormat], _21 : Array[@types.VertexBufferLayout], _22 : UInt64) -> UInt64 {
-  0
-}
-
-pub fn backend_pipeline_desc_graphics(_0 : FixedArray[UInt32], _1 : FixedArray[UInt32], _2 : String, _3 : String, _4 : @types.RasterState, _5 : @types.DepthStencilState, _6 : Array[@types.ColorTargetState], _7 : Array[@types.VertexFormat], _8 : Array[@types.VertexBufferLayout], _9 : Int32, _10 : Int32, _11 : Int32, _12 : Int32, _13 : Int32, _14 : Array[Int32], _15 : Array[Int32], _16 : Array[Int32], _17 : Array[Int32], _18 : Array[Int32], _19 : Int32, _20 : UInt64) -> UInt64 {
-  0
-}
-
-pub fn backend_pipeline_desc_new(_0 : FixedArray[UInt32], _1 : FixedArray[UInt32], _2 : String, _3 : String, _4 : Array[@types.VertexFormat], _5 : Array[@types.VertexBufferLayout], _6 : Int32, _7 : Int32, _8 : Int32, _9 : Int32, _10 : Int32, _11 : Array[Int32], _12 : Array[Int32], _13 : Array[Int32], _14 : Array[Int32], _15 : Array[Int32], _16 : Int32, _17 : @types.PrimitiveTopology, _18 : Bool, _19 : Bool, _20 : @types.CompareOp, _21 : @types.TextureFormat, _22 : Bool, _23 : Bool, _24 : Float, _25 : Float, _26 : @types.StencilState, _27 : @types.CullMode, _28 : @types.FrontFace, _29 : Bool, _30 : @types.BlendMode, _31 : @types.BlendState, _32 : Bool, _33 : @types.SampleCount, _34 : @types.TextureFormat, _35 : Array[@types.TextureFormat], _36 : UInt64) -> UInt64 {
-  0
-}
-
-pub fn backend_pipeline_desc_raster_state(_0 : UInt64) -> @types.RasterState {
-  abort("tycho_rhi backend skeleton: backend_pipeline_desc_raster_state is not implemented")
-}
-
-pub fn backend_raster_state_new(_0 : @types.PrimitiveTopology, _1 : @types.CullMode, _2 : @types.FrontFace, _3 : @types.SampleCount) -> UInt64 {
-  0
-}
-
-pub fn backend_ray_geometry_desc_new(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : UInt64, _4 : Int32, _5 : @types.IndexType, _6 : Bool) -> UInt64 {
-  0
-}
-
-pub fn backend_ray_instance_desc_from_affine3(_0 : UInt64, _1 : @tycho_math.Affine3, _2 : Int32, _3 : Int32) -> UInt64 {
-  0
-}
-
-pub fn backend_ray_instance_desc_new(_0 : UInt64, _1 : FixedArray[Float], _2 : Int32, _3 : Int32) -> UInt64 {
-  0
 }
 
 pub fn backend_render_pass_bind_accel_struct(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64) -> Unit {
@@ -688,24 +544,8 @@ pub fn backend_render_pass_transition_for_sampling(_0 : UInt64, _1 : UInt64) -> 
   ()
 }
 
-pub fn backend_render_target_desc_new(_0 : UInt64, _1 : @types.LoadOp, _2 : @types.StoreOp, _3 : @types.ClearColor, _4 : UInt64) -> UInt64 {
-  0
-}
-
 pub fn backend_sampler_destroy(_0 : UInt64) -> Unit {
   ()
-}
-
-pub fn backend_sampler_desc_new(_0 : @types.Filter, _1 : @types.Filter, _2 : @types.Filter, _3 : @types.AddressMode, _4 : @types.BorderColor, _5 : Float, _6 : Float, _7 : Float, _8 : Float, _9 : @types.CompareOp) -> UInt64 {
-  0
-}
-
-pub fn backend_stencil_face_state_new(_0 : @types.StencilOp, _1 : @types.StencilOp, _2 : @types.StencilOp, _3 : @types.CompareOp) -> UInt64 {
-  0
-}
-
-pub fn backend_stencil_state_new(_0 : @types.StencilFaceState, _1 : @types.StencilFaceState, _2 : UInt32, _3 : UInt32, _4 : UInt32) -> UInt64 {
-  0
 }
 
 pub fn backend_swapchain_begin_frame(_0 : UInt64) -> UInt64 {
@@ -840,10 +680,6 @@ pub fn backend_swapchain_window(_0 : UInt64) -> UInt64 {
   0
 }
 
-pub fn backend_swapchain_desc_new(_0 : String, _1 : Int32, _2 : Int32, _3 : Bool, _4 : @types.TextureFormat, _5 : @types.ClearColor, _6 : Bool, _7 : @types.PresentMode) -> UInt64 {
-  0
-}
-
 pub fn backend_texture_destroy(_0 : UInt64) -> Unit {
   ()
 }
@@ -880,46 +716,6 @@ pub fn backend_texture_width(_0 : UInt64) -> Int32 {
   0
 }
 
-pub fn backend_texture_desc_new(_0 : Int32, _1 : Int32, _2 : @types.TextureFormat, _3 : @types.TextureUsage, _4 : @types.TextureDimension, _5 : Int32, _6 : @types.SampleCount) -> UInt64 {
-  0
-}
-
-pub fn backend_texture_usage_bits(_0 : UInt64) -> UInt32 {
-  0
-}
-
-pub fn backend_texture_usage_combine(_0 : UInt64, _1 : UInt64) -> UInt64 {
-  0
-}
-
-pub fn backend_texture_usage_contains(_0 : UInt64, _1 : UInt64) -> Bool {
-  false
-}
-
-pub fn backend_texture_usage_copy_dst() -> UInt64 {
-  0
-}
-
-pub fn backend_texture_usage_copy_src() -> UInt64 {
-  0
-}
-
-pub fn backend_texture_usage_none() -> UInt64 {
-  0
-}
-
-pub fn backend_texture_usage_render_attachment() -> UInt64 {
-  0
-}
-
-pub fn backend_texture_usage_sampled() -> UInt64 {
-  0
-}
-
-pub fn backend_texture_usage_storage() -> UInt64 {
-  0
-}
-
 pub fn backend_timestamp_pool_destroy(_0 : UInt64) -> Unit {
   ()
 }
@@ -929,21 +725,5 @@ pub fn backend_timestamp_pool_elapsed_ms(_0 : UInt64, _1 : Int32, _2 : Int32, _3
 }
 
 pub fn backend_timestamp_pool_resolve_ns(_0 : UInt64, _1 : FixedArray[FixedArray[Double]]) -> Int32 {
-  0
-}
-
-pub fn backend_vertex_attribute_new(_0 : Int32, _1 : @types.VertexFormat, _2 : Int32) -> UInt64 {
-  0
-}
-
-pub fn backend_vertex_buffer_layout_new(_0 : Int32, _1 : Array[@types.VertexAttribute], _2 : @types.VertexStepMode) -> UInt64 {
-  0
-}
-
-pub fn backend_vertex_format_bytes(_0 : UInt64) -> Int32 {
-  0
-}
-
-pub fn backend_vertex_format_code(_0 : UInt64) -> Int32 {
   0
 }

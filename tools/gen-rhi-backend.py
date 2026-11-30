@@ -268,9 +268,19 @@ def generate(interface: Path) -> tuple[Report, str]:
             continue
         report.total_methods += 1
         emitted, reason = convert(method)
+        if emitted is not None and method.owner not in HANDLES:
+            # Value types (BufferUsage, TextureUsage, *Desc, ClearColor, ...) are
+            # implemented in rhi/types, so a backend entry point would never be
+            # called. Emitting one only produced silent zero-returning stubs, so
+            # keep them off the virtual surface entirely.
+            report.core_only.append(
+                (method, f"`{method.owner}` is not an opaque handle")
+            )
+            emitted = None
         if emitted is None:
-            if "core-only" in reason:
-                report.core_only.append((method, reason))
+            if "core-only" in reason or method.owner not in HANDLES:
+                if not any(m is method for m, _ in report.core_only):
+                    report.core_only.append((method, reason))
             else:
                 report.skipped.append((method, reason))
         else:

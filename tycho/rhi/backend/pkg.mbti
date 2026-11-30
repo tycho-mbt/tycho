@@ -10,7 +10,6 @@ pub fn backend_accel_struct_destroy(UInt64) -> Unit
 pub fn backend_bindless_heap_destroy(UInt64) -> Unit
 pub fn backend_bindless_heap_register_texture(UInt64, UInt64, UInt64, FixedArray[Int32]) -> Int32
 pub fn backend_bindless_heap_unregister_texture(UInt64, Int32) -> Unit
-pub fn backend_blend_state_new(@types.BlendFactor, @types.BlendFactor, @types.BlendFactor, @types.BlendFactor, @types.BlendOp, @types.BlendOp) -> UInt64
 pub fn backend_buffer_destroy(UInt64) -> Unit
 pub fn backend_buffer_download(UInt64, FixedArray[Bytes]) -> Int32
 pub fn backend_buffer_size(UInt64) -> Int32
@@ -19,23 +18,6 @@ pub fn backend_buffer_upload_floats(UInt64, FixedArray[Float], Int32, Int32) -> 
 pub fn backend_buffer_upload_mat4(UInt64, @tycho_math.Mat4, Int32) -> Int32
 pub fn backend_buffer_upload_uint16(UInt64, FixedArray[UInt16], Int32, Int32) -> Int32
 pub fn backend_buffer_upload_uint32(UInt64, FixedArray[UInt32], Int32, Int32) -> Int32
-pub fn backend_buffer_usage_as_kind(UInt64) -> @types.BufferKind
-pub fn backend_buffer_usage_bits(UInt64) -> UInt32
-pub fn backend_buffer_usage_combine(UInt64, UInt64) -> UInt64
-pub fn backend_buffer_usage_contains(UInt64, UInt64) -> Bool
-pub fn backend_buffer_usage_copy_dst() -> UInt64
-pub fn backend_buffer_usage_copy_src() -> UInt64
-pub fn backend_buffer_usage_from_kind(@types.BufferKind) -> UInt64
-pub fn backend_buffer_usage_index() -> UInt64
-pub fn backend_buffer_usage_indirect() -> UInt64
-pub fn backend_buffer_usage_none() -> UInt64
-pub fn backend_buffer_usage_storage() -> UInt64
-pub fn backend_buffer_usage_uniform() -> UInt64
-pub fn backend_buffer_usage_vertex() -> UInt64
-pub fn backend_clear_color_black() -> UInt64
-pub fn backend_clear_color_rgba(Float, Float, Float, Float) -> UInt64
-pub fn backend_color_target_state_effective_blend_mode(UInt64) -> @types.BlendMode
-pub fn backend_color_target_state_new(@types.TextureFormat, Bool, @types.BlendMode, @types.BlendState) -> UInt64
 pub fn backend_command_buffer_barrier(UInt64) -> Unit
 pub fn backend_command_buffer_begin_render_pass(UInt64, Array[@types.RenderTargetDesc], @types.DepthTargetDesc) -> Int32
 pub fn backend_command_buffer_begin_swapchain_pass(UInt64, UInt64, @types.LoadOp, @types.ClearColor) -> Unit
@@ -88,8 +70,6 @@ pub fn backend_compute_pass_push_constants_bytes(UInt64, UInt64, Bytes, Int32) -
 pub fn backend_compute_pass_push_constants_floats(UInt64, UInt64, FixedArray[Float], Int32) -> Unit
 pub fn backend_compute_pass_transition_for_compute(UInt64, UInt64) -> Unit
 pub fn backend_compute_pass_write_timestamp(UInt64, UInt64, Int32, Bool) -> Unit
-pub fn backend_depth_stencil_state_new(Bool, Bool, @types.CompareOp, @types.TextureFormat, Bool, Bool, Float, Float, @types.StencilState) -> UInt64
-pub fn backend_depth_target_desc_new(UInt64, @types.LoadOp, @types.StoreOp, Float, @types.LoadOp, @types.StoreOp, Int32) -> UInt64
 pub fn backend_device_allocator_stats_a(UInt64) -> Int32
 pub fn backend_device_allocator_stats_b(UInt64) -> Int32
 pub fn backend_device_allocator_used_bytes(UInt64) -> UInt64
@@ -132,26 +112,10 @@ pub fn backend_device_raytracing_tier(UInt64) -> Int32
 pub fn backend_device_submit_commands(UInt64, UInt64, UInt64) -> Int32
 pub fn backend_device_validation_errors(UInt64) -> Int32
 pub fn backend_device_wait_idle(UInt64) -> Unit
-pub fn backend_device_desc_new(String, Bool, Bool, Bytes, @types.BackendKind) -> UInt64
 pub fn backend_fence_destroy(UInt64) -> Unit
 pub fn backend_fence_reset(UInt64) -> Unit
 pub fn backend_fence_wait(UInt64) -> Unit
-pub fn backend_mesh_pipeline_desc_color_target(UInt64, Int32) -> @types.ColorTargetState
-pub fn backend_mesh_pipeline_desc_depth_or_default(UInt64) -> @types.DepthStencilState
-pub fn backend_mesh_pipeline_desc_new(FixedArray[UInt32], FixedArray[UInt32], FixedArray[UInt32], String, String, String, Int32, Int32, Int32, Int32, Array[Int32], Array[Int32], Array[Int32], Array[Int32], Int32, Bool, Bool, @types.CompareOp, @types.TextureFormat, @types.CullMode, @types.FrontFace, Bool, @types.BlendMode, Bool, @types.SampleCount, @types.TextureFormat, Array[@types.TextureFormat], UInt64) -> UInt64
 pub fn backend_pipeline_destroy(UInt64) -> Unit
-pub fn backend_pipeline_desc_color_target(UInt64, Int32) -> @types.ColorTargetState
-pub fn backend_pipeline_desc_color_target_states(UInt64) -> Array[@types.ColorTargetState]
-pub fn backend_pipeline_desc_depth_or_default(UInt64) -> @types.DepthStencilState
-pub fn backend_pipeline_desc_depth_stencil_state(UInt64) -> @types.DepthStencilState?
-pub fn backend_pipeline_desc_from_spirv(FixedArray[UInt32], FixedArray[UInt32], @types.PrimitiveTopology, Bool, Bool, @types.CompareOp, @types.TextureFormat, Bool, Bool, Float, Float, @types.StencilState, @types.CullMode, @types.FrontFace, Bool, @types.BlendMode, @types.BlendState, Bool, @types.SampleCount, @types.TextureFormat, Array[@types.TextureFormat], Array[@types.VertexBufferLayout], UInt64) -> UInt64
-pub fn backend_pipeline_desc_graphics(FixedArray[UInt32], FixedArray[UInt32], String, String, @types.RasterState, @types.DepthStencilState, Array[@types.ColorTargetState], Array[@types.VertexFormat], Array[@types.VertexBufferLayout], Int32, Int32, Int32, Int32, Int32, Array[Int32], Array[Int32], Array[Int32], Array[Int32], Array[Int32], Int32, UInt64) -> UInt64
-pub fn backend_pipeline_desc_new(FixedArray[UInt32], FixedArray[UInt32], String, String, Array[@types.VertexFormat], Array[@types.VertexBufferLayout], Int32, Int32, Int32, Int32, Int32, Array[Int32], Array[Int32], Array[Int32], Array[Int32], Array[Int32], Int32, @types.PrimitiveTopology, Bool, Bool, @types.CompareOp, @types.TextureFormat, Bool, Bool, Float, Float, @types.StencilState, @types.CullMode, @types.FrontFace, Bool, @types.BlendMode, @types.BlendState, Bool, @types.SampleCount, @types.TextureFormat, Array[@types.TextureFormat], UInt64) -> UInt64
-pub fn backend_pipeline_desc_raster_state(UInt64) -> @types.RasterState
-pub fn backend_raster_state_new(@types.PrimitiveTopology, @types.CullMode, @types.FrontFace, @types.SampleCount) -> UInt64
-pub fn backend_ray_geometry_desc_new(UInt64, Int32, Int32, UInt64, Int32, @types.IndexType, Bool) -> UInt64
-pub fn backend_ray_instance_desc_from_affine3(UInt64, @tycho_math.Affine3, Int32, Int32) -> UInt64
-pub fn backend_ray_instance_desc_new(UInt64, FixedArray[Float], Int32, Int32) -> UInt64
 pub fn backend_render_pass_bind_accel_struct(UInt64, UInt64, Int32, UInt64) -> Unit
 pub fn backend_render_pass_bind_bindless_heap(UInt64, UInt64, UInt64, Int32) -> Unit
 pub fn backend_render_pass_bind_index(UInt64, UInt64, @types.IndexType, Int32) -> Unit
@@ -176,11 +140,7 @@ pub fn backend_render_pass_set_scissor(UInt64, Int32, Int32, Int32, Int32) -> Un
 pub fn backend_render_pass_set_stencil_reference(UInt64, Int32) -> Unit
 pub fn backend_render_pass_set_viewport(UInt64, Float, Float, Float, Float) -> Unit
 pub fn backend_render_pass_transition_for_sampling(UInt64, UInt64) -> Unit
-pub fn backend_render_target_desc_new(UInt64, @types.LoadOp, @types.StoreOp, @types.ClearColor, UInt64) -> UInt64
 pub fn backend_sampler_destroy(UInt64) -> Unit
-pub fn backend_sampler_desc_new(@types.Filter, @types.Filter, @types.Filter, @types.AddressMode, @types.BorderColor, Float, Float, Float, Float, @types.CompareOp) -> UInt64
-pub fn backend_stencil_face_state_new(@types.StencilOp, @types.StencilOp, @types.StencilOp, @types.CompareOp) -> UInt64
-pub fn backend_stencil_state_new(@types.StencilFaceState, @types.StencilFaceState, UInt32, UInt32, UInt32) -> UInt64
 pub fn backend_swapchain_begin_frame(UInt64) -> UInt64
 pub fn backend_swapchain_begin_frame_commands(UInt64) -> UInt64
 pub fn backend_swapchain_clipboard_text(UInt64) -> String
@@ -214,7 +174,6 @@ pub fn backend_swapchain_time() -> Double
 pub fn backend_swapchain_wait_events(Int32) -> Unit
 pub fn backend_swapchain_width(UInt64) -> Int32
 pub fn backend_swapchain_window(UInt64) -> UInt64
-pub fn backend_swapchain_desc_new(String, Int32, Int32, Bool, @types.TextureFormat, @types.ClearColor, Bool, @types.PresentMode) -> UInt64
 pub fn backend_texture_destroy(UInt64) -> Unit
 pub fn backend_texture_format(UInt64) -> @types.TextureFormat
 pub fn backend_texture_height(UInt64) -> Int32
@@ -224,21 +183,7 @@ pub fn backend_texture_readback(UInt64, FixedArray[FixedArray[Byte]]) -> Int32
 pub fn backend_texture_readback_mip(UInt64, Int32, FixedArray[FixedArray[Byte]]) -> Int32
 pub fn backend_texture_upload_subregion(UInt64, Int32, Int32, Int32, Int32, Bytes, Int32, Int32) -> Int32
 pub fn backend_texture_width(UInt64) -> Int32
-pub fn backend_texture_desc_new(Int32, Int32, @types.TextureFormat, @types.TextureUsage, @types.TextureDimension, Int32, @types.SampleCount) -> UInt64
-pub fn backend_texture_usage_bits(UInt64) -> UInt32
-pub fn backend_texture_usage_combine(UInt64, UInt64) -> UInt64
-pub fn backend_texture_usage_contains(UInt64, UInt64) -> Bool
-pub fn backend_texture_usage_copy_dst() -> UInt64
-pub fn backend_texture_usage_copy_src() -> UInt64
-pub fn backend_texture_usage_none() -> UInt64
-pub fn backend_texture_usage_render_attachment() -> UInt64
-pub fn backend_texture_usage_sampled() -> UInt64
-pub fn backend_texture_usage_storage() -> UInt64
 pub fn backend_timestamp_pool_destroy(UInt64) -> Unit
 pub fn backend_timestamp_pool_elapsed_ms(UInt64, Int32, Int32, FixedArray[Double]) -> Int32
 pub fn backend_timestamp_pool_resolve_ns(UInt64, FixedArray[FixedArray[Double]]) -> Int32
-pub fn backend_vertex_attribute_new(Int32, @types.VertexFormat, Int32) -> UInt64
-pub fn backend_vertex_buffer_layout_new(Int32, Array[@types.VertexAttribute], @types.VertexStepMode) -> UInt64
-pub fn backend_vertex_format_bytes(UInt64) -> Int32
-pub fn backend_vertex_format_code(UInt64) -> Int32
 pub fn backend_last_error() -> String
