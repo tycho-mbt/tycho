@@ -1,3 +1,24 @@
+// LEGACY VULKAN BACKEND — being dismantled, do not extend.
+//
+// This file is the backend behind the old `laplaceliu/tycho` API (`Device`,
+// `Swapchain`, `Buffer`, ...). The split backend under `tycho/rhi/backend/native`
+// was ported from it and does not reference it.
+//
+// It is NOT dead code yet, for two reasons:
+//   1. 90 packages still import `laplaceliu/tycho`, so this is their only Vulkan
+//      implementation.
+//   2. It is still the only place where bindless heaps, BLAS/TLAS, mesh+task
+//      draws, timestamp pools and cubemaps exist -- the split backend answers
+//      those from `impl.mbt` stubs today.
+//
+// Removal order (each step gated by the previous one, nothing skipped):
+//   port the remaining batches -> migrate pool/2d/ui/3d -> migrate the examples
+//   -> delete this file together with rhi.mbt / types.mbt / dx12_backend.mbt /
+//      wgpu_backend.mbt / allocator.mbt as one commit, because by then no
+//      moon.pkg names the old package and `moon check` will report any leftover.
+//
+// Until then it doubles as the reference implementation when porting.
+
 // Tycho RHI — Vulkan 1.3 backend implementation (pure MoonBit via @vk / @win).
 // Uses Dynamic Rendering, Synchronization2, 2 frames-in-flight, automatic
 // swapchain resize recreation, and the pure-MoonBit SubAllocator.
