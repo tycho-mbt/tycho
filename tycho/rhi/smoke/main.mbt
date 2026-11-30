@@ -122,8 +122,105 @@ fn depth_probe() -> Unit {
   println("depth backend last error: \"\{@rhi.last_backend_error()}\"")
 }
 
+
+fn check_bytes(label : String, bytes : Bytes, expected : FixedArray[Int]) -> Unit {
+  if bytes.length() != expected.length() {
+    println("\{label}: length mismatch (\{bytes.length()} vs \{expected.length()})")
+    return
+  }
+  let mut bad = -1
+  for i = 0; i < expected.length(); i = i + 1 {
+    if bytes[i].to_int() != expected[i] {
+      bad = i
+      break
+    }
+  }
+  if bad < 0 {
+    println("\{label}: OK")
+  } else {
+    println(
+      "\{label}: MISMATCH at byte \{bad} (got \{bytes[bad].to_int()}, want \{expected[bad]})",
+    )
+  }
+}
+
+fn buffer_probe() -> Unit {
+  let desc = @types.DeviceDesc::new("tycho-rhi-buffers", headless=true)
+  try {
+    let dev = @rhi.Device::new_desc(desc)
+    // Host-visible path: write straight through the mapped allocation.
+    let host = dev.create_buffer(16, @types.BufferKind::Vertex)
+    let ones = FixedArray::make(4, (1.5 : Float))
+    host.upload_floats(ones, 0, 4)
+    check_bytes(
+      "buffer host-visible floats",
+      host.download(),
+      [0, 0, 192, 63, 0, 0, 192, 63, 0, 0, 192, 63, 0, 0, 192, 63],
+    )
+    // GPU-only path: same data, uploaded and read back through staging copies.
+    let gpu = dev.create_buffer_with(
+      16,
+      @types.BufferKind::Storage,
+      @types.MemoryLocation::GpuOnly,
+    )
+    gpu.upload_floats(ones, 0, 4)
+    check_bytes(
+      "buffer gpu-only floats",
+      gpu.download(),
+      [0, 0, 192, 63, 0, 0, 192, 63, 0, 0, 192, 63, 0, 0, 192, 63],
+    )
+    // uint32 upload keeps little-endian order.
+    let idx = dev.create_buffer(16, @types.BufferKind::Index)
+    idx.upload_uint32(
+      [
+        (0x11223344 : UInt32),
+        (0x55667788 : UInt32),
+        (0xAABBCCDD : UInt32),
+        (0xEEFF0011 : UInt32),
+      ],
+      0,
+      4,
+    )
+    check_bytes(
+      "buffer uint32",
+      idx.download(),
+      [68, 51, 34, 17, 136, 119, 102, 85, 221, 204, 187, 170, 17, 0, 255, 238],
+    )
+    // mat4 uploads a full 64-byte column-major matrix.
+    let uni = dev.create_buffer(64, @types.BufferKind::Uniform)
+    uni.upload_mat4(@tycho_math.Mat4::identity(), 0)
+    check_bytes(
+      "buffer mat4 identity",
+      uni.download(),
+      [
+        0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128,
+        63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63,
+      ],
+    )
+    let u16 = dev.create_buffer(8, @types.BufferKind::Index)
+    u16.upload_uint16([(0x0102 : UInt16), (0x0304 : UInt16)], 0, 2)
+    check_bytes("buffer uint16", u16.download(), [2, 1, 4, 3, 0, 0, 0, 0])
+    let (blocks, active) = dev.allocator_stats()
+    println(
+      "allocator: blocks=\{blocks} active=\{active} used=\{dev.allocator_used_bytes()}",
+    )
+    host.destroy()
+    gpu.destroy()
+    idx.destroy()
+    uni.destroy()
+    u16.destroy()
+    println("allocator after free: used=\{dev.allocator_used_bytes()}")
+    dev.destroy()
+  } catch {
+    _ => println("SKIP: buffer probe needs a Vulkan 1.3 device")
+  }
+  println("buffer backend last error: \"\{@rhi.last_backend_error()}\"")
+}
+
 fn main {
   device_probe()
   swapchain_probe()
   depth_probe()
+  buffer_probe()
 }

@@ -1,6 +1,7 @@
 import {
   "laplaceliu/tycho/rhi" @rhi,
   "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho_math" @tycho_math,
 }
 
 pkgtype(kind: "executable")
