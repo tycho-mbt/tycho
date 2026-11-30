@@ -341,6 +341,12 @@ fn texture_probe() -> Unit {
 const PROBE_VERT : String =
   "#version 450\nvoid main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); }\n"
 
+const DRAW_VERT : String =
+  "#version 450\nvoid main() {\n  vec2 p[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));\n  gl_Position = vec4(p[gl_VertexIndex], 0.0, 1.0);\n}\n"
+
+const DRAW_FRAG : String =
+  "#version 450\nlayout(location = 0) out vec4 out_color;\nvoid main() { out_color = vec4(1.0, 0.0, 0.0, 1.0); }\n"
+
 const PROBE_FRAG : String =
   "#version 450\nlayout(location = 0) out vec4 color;\nvoid main() { color = vec4(1.0, 0.5, 0.25, 1.0); }\n"
 
@@ -995,6 +1001,30 @@ fn wgpu_frame_probe() -> Unit {
   }
 }
 
+fn wgpu_pipeline_diag_probe() -> Unit {
+  // Ask wgpu why the pipeline is rejected instead of letting the invalid object
+  // abort the process on first use.
+  let dev_desc = @types.DeviceDesc::new(
+    "tycho-rhi-wgpu-diag",
+    headless=true,
+    backend=@types.BackendKind::WebGpu,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(dev_desc)
+    let vert = @shader.compile_shader(DRAW_VERT, @shader.ShaderStage::Vertex)
+    let frag = @shader.compile_shader(DRAW_FRAG, @shader.ShaderStage::Fragment)
+    let pipe = dev.create_graphics_pipeline(
+      @types.PipelineDesc::new(vert, frag, color_format=@types.TextureFormat::RGBA8),
+    )
+    println("webgpu pipeline diag: errors=\{dev.validation_errors()}")
+    println("webgpu pipeline diag: last error=\"\{@rhi.last_backend_error()}\"")
+    pipe.destroy()
+    dev.destroy()
+  } catch {
+    _ => println("SKIP: no WebGPU pipeline diag (\{@rhi.last_backend_error()})")
+  }
+}
+
 fn backend_guard_probe() -> Unit {
   // DX12 is the backend that is still unported. Asking for it must fail loudly
   // instead of handing back a device that ignores the caller's choice.
@@ -1032,6 +1062,7 @@ fn main {
   offscreen_commands_probe()
   wgpu_offscreen_probe()
   wgpu_frame_probe()
+  wgpu_pipeline_diag_probe()
   // Last: the guard intentionally fails, and `last_backend_error` is sticky.
   backend_guard_probe()
 }

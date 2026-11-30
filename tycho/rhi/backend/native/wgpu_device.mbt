@@ -59,3 +59,19 @@ fn destroy_wgpu_device(state : WgpuDeviceState) -> Unit {
   let _ = state.device.wait_idle()
   state.device.destroy()
 }
+
+///|
+/// wgpu validates lazily and only aborts when the invalid object is used, so this
+/// is the only way to see *why* a pipeline was rejected without dying.
+fn wgpu_device_validation_errors(id : UInt64) -> Int32 {
+  match peek_native(id) {
+    Some(Wgpu(state)) => {
+      let count = state.device.validation_errors()
+      if count > 0 {
+        set_error(@wgpu.last_error())
+      }
+      count
+    }
+    _ => (0 : Int32)
+  }
+}
