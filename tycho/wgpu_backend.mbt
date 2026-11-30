@@ -45,9 +45,27 @@ priv struct WgpuCommandState {
   mut list : @wgpu.CommandList?
   mut bound : WgpuPipelineState?
   mut in_pass : Bool
+  /// The acquired back buffer, set only for frames driven by a swapchain. It is
+  /// borrowed from the surface and released with the frame.
+  mut target : @wgpu.Texture?
   /// First unsupported operation recorded while building this list; it surfaces
   /// from `end_commands`, the raising boundary.
   mut error : String?
+}
+
+///|
+/// A windowed swapchain: the surface plus the back buffer currently acquired.
+priv struct WgpuSwapchainState {
+  device : WgpuDeviceState
+  surface : @wgpu.Surface
+  window : UInt64
+  mut width : Int
+  mut height : Int
+  format : TextureFormat
+  clear : ClearColor
+  present_mode : @wgpu.PresentMode
+  enable_readback : Bool
+  mut pixels : FixedArray[Byte]?
 }
 
 ///|
@@ -131,6 +149,22 @@ fn wgpu_texture_format(format : TextureFormat) -> @wgpu.TextureFormat {
     TextureFormat::RGBA32F => @wgpu.TextureFormat::RGBA32F
     TextureFormat::Depth32F => @wgpu.TextureFormat::Depth32F
     TextureFormat::Depth24Stencil8 => @wgpu.TextureFormat::Depth24Stencil8
+  }
+}
+
+///|
+fn wgpu_texture_format_rhi(format : @wgpu.TextureFormat) -> TextureFormat {
+  match format {
+    @wgpu.TextureFormat::RGBA8 => TextureFormat::RGBA8
+    @wgpu.TextureFormat::BGRA8 => TextureFormat::BGRA8
+    @wgpu.TextureFormat::RGBA8Srgb => TextureFormat::RGBA8Srgb
+    @wgpu.TextureFormat::BGRA8Srgb => TextureFormat::BGRA8Srgb
+    @wgpu.TextureFormat::RGBA16F => TextureFormat::RGBA16F
+    @wgpu.TextureFormat::RG16F => TextureFormat::RG16F
+    @wgpu.TextureFormat::R8 => TextureFormat::R8
+    @wgpu.TextureFormat::RGBA32F => TextureFormat::RGBA32F
+    @wgpu.TextureFormat::Depth32F => TextureFormat::Depth32F
+    @wgpu.TextureFormat::Depth24Stencil8 => TextureFormat::Depth24Stencil8
   }
 }
 
@@ -334,6 +368,7 @@ fn wgpu_commands_create(state : WgpuDeviceState) -> WgpuCommandState raise RhiEr
     list: Some(list),
     bound: None,
     in_pass: false,
+    target: None,
     error: None,
   }
 }
@@ -400,12 +435,23 @@ fn wgpu_begin_render_pass(
     VkTexture(_) | Dx12Texture(_) =>
       raise RhiError::InvalidArgument("a non-WebGPU texture in a WebGPU render pass")
   }
+  wgpu_begin_pass_on(cmd, target.tex, color.load_op, color.clear_color)
+}
+
+///|
+/// Starts a pass on one colour attachment. Shared by the offscreen render pass
+/// and the swapchain pass, which differ only in where the target comes from.
+fn wgpu_begin_pass_on(
+  cmd : WgpuCommandState,
+  target : @wgpu.Texture,
+  load_op : LoadOp,
+  clear : ClearColor,
+) -> Unit raise RhiError {
   let list = match cmd.list {
     Some(list) => list
     None => raise RhiError::CommandFailed("this WebGPU command list was already submitted")
   }
-  let clear = color.clear_color
-  let load_op = match color.load_op {
+  let webgpu_load_op = match load_op {
     LoadOp::Clear => @wgpu.LoadOp::Clear
     LoadOp::Load => @wgpu.LoadOp::Load
     LoadOp::DontCare =>
@@ -413,8 +459,8 @@ fn wgpu_begin_render_pass(
   }
   try {
     list.begin_pass(
-      target.tex,
-      load_op=load_op,
+      target,
+      load_op=webgpu_load_op,
       r=clear.r.to_double(),
       g=clear.g.to_double(),
       b=clear.b.to_double(),
@@ -465,5 +511,237 @@ fn wgpu_draw(cmd : WgpuCommandState, vertices : Int, instances : Int) -> Unit {
   match cmd.list {
     Some(list) => list.draw(vertices, instances=instances)
     None => wgpu_unsupported(cmd, "a draw after submission")
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Swapchain (window presentation)
+// ---------------------------------------------------------------------------
+
+///|
+fn wgpu_platform() -> @wgpu.Platform {
+  match @win.platform() {
+    @win.Platform::Windows => @wgpu.Platform::Windows
+    @win.Platform::MacOS => @wgpu.Platform::MacOS
+    @win.Platform::Linux => @wgpu.Platform::Linux
+  }
+}
+
+///|
+fn wgpu_present_mode(mode : PresentMode) -> @wgpu.PresentMode {
+  match mode {
+    PresentMode::Fifo => @wgpu.PresentMode::Fifo
+    PresentMode::Mailbox => @wgpu.PresentMode::Mailbox
+    PresentMode::Immediate => @wgpu.PresentMode::Immediate
+  }
+}
+
+///|
+fn wgpu_swapchain_create(
+  state : WgpuDeviceState,
+  desc : SwapchainDesc,
+) -> WgpuSwapchainState raise RhiError {
+  if desc.depth {
+    raise RhiError::BackendUnsupported(
+      "depth attachments are not wired on the WebGPU swapchain yet",
+    )
+  }
+  let window = @win.create(desc.width, desc.height, desc.title)
+  if window == (0 : UInt64) {
+    raise RhiError::SwapchainFailed("no native window for the WebGPU surface")
+  }
+  let surface = try {
+    @wgpu.Surface::create(
+      state.device,
+      wgpu_platform(),
+      @win.is_wayland(),
+      @win.native_display(window),
+      @win.native_handle(window),
+    )
+  } catch {
+    e => {
+      @win.destroy(window)
+      raise wgpu_fail("creating the WebGPU surface", e)
+    }
+  }
+  // WebGPU surfaces advertise their accepted formats, so ask instead of
+  // assuming: X11/Vulkan commonly prefers BGRA8, Metal RGBA8.
+  let format = wgpu_texture_format_rhi(
+    surface.preferred_format(@wgpu.TextureFormat::RGBA8),
+  )
+  let present_mode = wgpu_present_mode(desc.present_mode)
+  try {
+    surface.configure(
+      state.device,
+      desc.width,
+      desc.height,
+      wgpu_texture_format(format),
+      present_mode~,
+      copy_src=desc.enable_readback,
+    )
+  } catch {
+    e => {
+      surface.destroy()
+      @win.destroy(window)
+      raise wgpu_fail("configuring the WebGPU surface", e)
+    }
+  }
+  {
+    device: state,
+    surface,
+    window,
+    width: desc.width,
+    height: desc.height,
+    format,
+    clear: desc.clear_color,
+    present_mode,
+    enable_readback: desc.enable_readback,
+    pixels: None,
+  }
+}
+
+///|
+fn wgpu_swapchain_destroy(sc : WgpuSwapchainState) -> Unit {
+  let _ = sc.device.device.wait_idle()
+  sc.surface.destroy()
+  @win.destroy(sc.window)
+}
+
+///|
+fn wgpu_swapchain_readback(sc : WgpuSwapchainState) -> FixedArray[Byte] {
+  match sc.pixels {
+    Some(pixels) => pixels
+    None => FixedArray::make(0, (0 : Byte))
+  }
+}
+
+///|
+/// Reconfigures the surface when the window changed size. Called from the RHI's
+/// `sync_size`, which the windowed examples drive once per frame.
+fn wgpu_swapchain_sync_size(sc : WgpuSwapchainState) -> Unit raise RhiError {
+  let (width, height) = @win.framebuffer_size(sc.window)
+  if width <= 0 || height <= 0 || (width == sc.width && height == sc.height) {
+    return
+  }
+  try {
+    sc.surface.configure(
+      sc.device.device,
+      width,
+      height,
+      wgpu_texture_format(sc.format),
+      present_mode=sc.present_mode,
+      copy_src=sc.enable_readback,
+    )
+  } catch {
+    e => raise wgpu_fail("reconfiguring the WebGPU surface", e)
+  }
+  sc.width = width
+  sc.height = height
+}
+
+///|
+/// Acquires the next back buffer and opens a recording for it.
+fn wgpu_begin_frame_commands(sc : WgpuSwapchainState) -> WgpuCommandState raise RhiError {
+  let list = try {
+    sc.device.device.create_command_list()
+  } catch {
+    e => raise wgpu_fail("creating a WebGPU command list", e)
+  }
+  let target = try {
+    sc.surface.acquire(sc.device.device)
+  } catch {
+    e => {
+      list.destroy()
+      raise wgpu_fail("acquiring the WebGPU back buffer", e)
+    }
+  }
+  {
+    list: Some(list),
+    bound: None,
+    in_pass: false,
+    target: Some(target),
+    error: None,
+  }
+}
+
+///|
+fn wgpu_begin_swapchain_pass(
+  cmd : WgpuCommandState,
+  load_op : LoadOp,
+  clear_color : ClearColor?,
+  fallback : ClearColor,
+) -> Unit raise RhiError {
+  let target = match cmd.target {
+    Some(target) => target
+    None => raise RhiError::CommandFailed("no WebGPU back buffer is acquired for this frame")
+  }
+  let clear = match clear_color {
+    Some(color) => color
+    None => fallback
+  }
+  wgpu_begin_pass_on(cmd, target, load_op, clear)
+}
+
+///|
+fn wgpu_begin_frame(sc : WgpuSwapchainState) -> WgpuCommandState raise RhiError {
+  let cmd = wgpu_begin_frame_commands(sc)
+  let _ = wgpu_begin_swapchain_pass(cmd, LoadOp::Clear, None, sc.clear)
+  cmd
+}
+
+///|
+/// Ends the pass, submits, reads the back buffer back when the swapchain was
+/// created for verification, then presents.
+fn wgpu_end_frame(sc : WgpuSwapchainState, cmd : WgpuCommandState) -> Unit raise RhiError {
+  let list = match cmd.list {
+    Some(list) => list
+    None => raise RhiError::CommandFailed("this WebGPU command list was already submitted")
+  }
+  cmd.list = None
+  if cmd.in_pass {
+    cmd.in_pass = false
+    try {
+      list.end_pass()
+    } catch {
+      e => raise wgpu_fail("ending the WebGPU render pass", e)
+    }
+  }
+  match cmd.error {
+    Some(message) => {
+      list.destroy()
+      raise RhiError::BackendUnsupported(message)
+    }
+    None => ()
+  }
+  try {
+    sc.device.device.submit(list)
+  } catch {
+    e => raise wgpu_fail("submitting the WebGPU frame", e)
+  }
+  let target = cmd.target
+  cmd.target = None
+  match target {
+    Some(back_buffer) => {
+      // The readback has to happen before `present`, while the acquired
+      // texture is still valid.
+      if sc.enable_readback {
+        let state : WgpuTextureState = {
+          device: sc.device.device,
+          tex: back_buffer,
+          width: sc.width,
+          height: sc.height,
+          format: sc.format,
+          is_depth: false,
+        }
+        sc.pixels = Some(wgpu_texture_readback(state))
+      }
+      back_buffer.destroy()
+    }
+    None => raise RhiError::CommandFailed("no WebGPU back buffer is acquired for this frame")
+  }
+  try {
+    sc.surface.present()
+  } catch {
+    e => raise wgpu_fail("presenting the WebGPU frame", e)
   }
 }

@@ -25,6 +25,8 @@ pub fn reflect_spirv(FixedArray[UInt32]) -> @tycho_shader.SpirvReflection
 
 pub fn webgpu_available() -> Bool
 
+pub fn wgsl_words(String) -> FixedArray[UInt32]
+
 // Errors
 pub suberror RhiError {
   InitFailed(String)

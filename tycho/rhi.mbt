@@ -18,6 +18,7 @@ priv enum DeviceBackend {
 priv enum SwapchainBackend {
   VkSwapchain(VkSwapchainState)
   Dx12Swapchain(Dx12SwapchainState)
+  WgpuSwapchain(WgpuSwapchainState)
 }
 
 ///|
@@ -75,6 +76,10 @@ fn Swapchain::vk(self : Swapchain) -> VkSwapchainState raise RhiError {
     Dx12Swapchain(_) =>
       raise RhiError::BackendUnsupported(
         "this swapchain operation is not implemented on the DX12 backend",
+      )
+    WgpuSwapchain(_) =>
+      raise RhiError::BackendUnsupported(
+        "this swapchain operation is not implemented on the WebGPU backend",
       )
   }
 }
@@ -384,7 +389,7 @@ pub fn Device::create_swapchain_desc(
   match self.backend {
     VkDevice(state) => { backend: VkSwapchain(vk_swapchain_create(state, desc)) }
     Dx12Device(state) => { backend: Dx12Swapchain(dx12_swapchain_create(state, desc)) }
-    WgpuDevice(_) => raise RhiError::BackendUnsupported("the WebGPU backend has no swapchain yet")
+    WgpuDevice(state) => { backend: WgpuSwapchain(wgpu_swapchain_create(state, desc)) }
   }
 }
 
@@ -393,6 +398,7 @@ pub fn Swapchain::width(self : Swapchain) -> Int {
   match self.backend {
     VkSwapchain(state) => state.width
     Dx12Swapchain(state) => state.width
+    WgpuSwapchain(state) => state.width
   }
 }
 
@@ -401,6 +407,7 @@ pub fn Swapchain::height(self : Swapchain) -> Int {
   match self.backend {
     VkSwapchain(state) => state.height
     Dx12Swapchain(state) => state.height
+    WgpuSwapchain(state) => state.height
   }
 }
 
@@ -409,6 +416,7 @@ pub fn Swapchain::color_format(self : Swapchain) -> TextureFormat {
   match self.backend {
     VkSwapchain(state) => vk_swapchain_color_format(state)
     Dx12Swapchain(_) => TextureFormat::RGBA8
+    WgpuSwapchain(state) => state.format
   }
 }
 
@@ -417,6 +425,7 @@ pub fn Swapchain::has_depth(self : Swapchain) -> Bool {
   match self.backend {
     VkSwapchain(state) => state.has_depth
     Dx12Swapchain(_) => false
+    WgpuSwapchain(_) => false
   }
 }
 
@@ -425,6 +434,7 @@ pub fn Swapchain::depth_format(self : Swapchain) -> TextureFormat {
   match self.backend {
     VkSwapchain(state) => state.depth_format
     Dx12Swapchain(_) => TextureFormat::Depth32F
+    WgpuSwapchain(_) => TextureFormat::Depth32F
   }
 }
 
@@ -437,6 +447,7 @@ pub fn Swapchain::window(self : Swapchain) -> @win.Window {
   let handle = match self.backend {
     VkSwapchain(state) => state.window
     Dx12Swapchain(state) => state.window
+    WgpuSwapchain(state) => state.window
   }
   @win.Window::from_handle(handle)
 }
@@ -448,7 +459,13 @@ pub fn Swapchain::should_close(self : Swapchain) -> Bool {
 
 ///|
 pub fn Swapchain::sync_size(self : Swapchain) -> Unit raise RhiError {
-  vk_swapchain_sync_size(self.vk())
+  match self.backend {
+    VkSwapchain(state) => vk_swapchain_sync_size(state)
+    Dx12Swapchain(_) =>
+      // DXGI resizes through the swapchain itself; the RHI clears height 0.
+      ()
+    WgpuSwapchain(state) => wgpu_swapchain_sync_size(state)
+  }
 }
 
 ///|
@@ -535,6 +552,10 @@ pub fn Swapchain::begin_frame(self : Swapchain) -> CommandBuffer raise RhiError 
       backend: Dx12Commands(dx12_begin_frame(state)),
       first_error: None,
     }
+    WgpuSwapchain(state) => {
+      backend: WgpuCommands(wgpu_begin_frame(state)),
+      first_error: None,
+    }
   }
 }
 
@@ -549,6 +570,10 @@ pub fn Swapchain::begin_frame_commands(
     }
     Dx12Swapchain(state) => {
       backend: Dx12Commands(dx12_begin_frame_commands(state)),
+      first_error: None,
+    }
+    WgpuSwapchain(state) => {
+      backend: WgpuCommands(wgpu_begin_frame_commands(state)),
       first_error: None,
     }
   }
@@ -641,6 +666,8 @@ pub fn CommandBuffer::blit_to_swapchain(
           }
         Dx12Swapchain(_) =>
           self.fail_later("blit_to_swapchain received a DX12 swapchain on a Vulkan command buffer")
+        WgpuSwapchain(_) =>
+          self.fail_later("blit_to_swapchain received a WebGPU swapchain on a Vulkan command buffer")
       }
     // Texture upload/blit is a Vulkan-backend feature today.
     Dx12Commands(_) => self.dx12_unsupported("a blit to the swapchain")
@@ -670,9 +697,23 @@ pub fn CommandBuffer::begin_swapchain_pass(
       match swapchain.backend {
         VkSwapchain(sc) => vk_cmd_begin_swapchain_pass(state, sc, load_op, clear_color)
         Dx12Swapchain(_) => ()
+        WgpuSwapchain(_) =>
+          self.fail_later("begin_swapchain_pass received a WebGPU swapchain on a Vulkan command buffer")
       }
     Dx12Commands(state) => dx12_begin_swapchain_pass(state, load_op, clear_color)
-    WgpuCommands(cmd) => wgpu_unsupported(cmd, "a swapchain pass")
+    WgpuCommands(cmd) =>
+      match swapchain.backend {
+        WgpuSwapchain(sc) =>
+          // The signature is non-raising, so a failed pass is recorded and
+          // surfaces from `end_frame`, like a DX12 misuse.
+          try {
+            wgpu_begin_swapchain_pass(cmd, load_op, clear_color, sc.clear)
+          } catch {
+            e => wgpu_unsupported(cmd, "beginning this swapchain pass (\{e})")
+          }
+        VkSwapchain(_) | Dx12Swapchain(_) =>
+          self.fail_later("begin_swapchain_pass received a non-WebGPU swapchain on a WebGPU command buffer")
+      }
   }
 }
 
@@ -682,7 +723,9 @@ pub fn CommandBuffer::end_swapchain_pass(self : CommandBuffer) -> Unit {
     VkCommands(state) => vk_cmd_end_swapchain_pass(state)
     // The DX12 pass ending is the barrier to PRESENT, emitted by end_frame.
     Dx12Commands(_) => ()
-    WgpuCommands(_) => ()
+    // WebGPU ends the pass immediately, which is what makes the back buffer
+    // valid for the readback and the present in `end_frame`.
+    WgpuCommands(cmd) => wgpu_end_render_pass(cmd)
   }
 }
 
@@ -706,6 +749,14 @@ pub fn Swapchain::end_frame(
           raise RhiError::InvalidArgument("Vulkan command buffer given to a DX12 swapchain")
         WgpuCommands(cmd) => wgpu_unsupported(cmd, "a swapchain frame")
       }
+    WgpuSwapchain(state) =>
+      match cmd.backend {
+        WgpuCommands(commands) => wgpu_end_frame(state, commands)
+        VkCommands(_) | Dx12Commands(_) =>
+          raise RhiError::InvalidArgument(
+            "a non-WebGPU command buffer given to a WebGPU swapchain",
+          )
+      }
   }
   // The frame is submitted either way; a recorded backend misuse is reported
   // now instead of being lost with the command buffer.
@@ -720,6 +771,7 @@ pub fn Swapchain::readback(self : Swapchain) -> FixedArray[Byte] {
   match self.backend {
     VkSwapchain(state) => vk_swapchain_readback(state)
     Dx12Swapchain(state) => dx12_swapchain_readback(state)
+    WgpuSwapchain(state) => wgpu_swapchain_readback(state)
   }
 }
 
@@ -728,6 +780,7 @@ pub fn Swapchain::destroy(self : Swapchain) -> Unit {
   match self.backend {
     VkSwapchain(state) => vk_swapchain_destroy(state)
     Dx12Swapchain(state) => dx12_swapchain_destroy(state)
+    WgpuSwapchain(state) => wgpu_swapchain_destroy(state)
   }
 }
 
@@ -758,6 +811,15 @@ pub fn Swapchain::create_pipeline(
         ),
       }
     VkSwapchain(_) => ()
+    WgpuSwapchain(state) =>
+      return {
+        backend: WgpuPipeline(
+          wgpu_pipeline_create(
+            state.device,
+            PipelineDesc::new(vert_spv, frag_spv, uniform_slots~),
+          ),
+        ),
+      }
   }
   self.create_pipeline_desc(
     PipelineDesc::new(vert_spv, frag_spv, uniform_slots~),
@@ -803,6 +865,8 @@ pub fn Swapchain::create_pipeline_desc(
       }
     }
     VkSwapchain(_) => ()
+    WgpuSwapchain(state) =>
+      return { backend: WgpuPipeline(wgpu_pipeline_create(state.device, desc)) }
   }
   {
     backend: VkPipeline(vk_graphics_pipeline_create(self.vk().device, desc, self.vk().format)),
@@ -847,6 +911,10 @@ pub fn Swapchain::create_mesh_pipeline(
     VkSwapchain(_) => {
       backend: VkPipeline(vk_mesh_pipeline_create(self.vk().device, desc, self.vk().format)),
     }
+    WgpuSwapchain(_) =>
+      raise RhiError::BackendUnsupported(
+        "mesh shaders are not available on the WebGPU backend",
+      )
   }
 }
 
