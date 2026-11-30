@@ -220,24 +220,6 @@ async fn pipeline_probe(device : @rhi.Device, sc : @rhi.Swapchain) -> Unit {
   report(
     "pipeline: wgsl accepted, validation=\{if validated == "" { "ok" } else { validated }}",
   )
-  let ubo = try {
-    device.create_buffer_usage(16, @types.BufferUsage::uniform(), @types.MemoryLocation::CpuToGpu)
-  } catch {
-    e => {
-      report("FAIL: uniform buffer (\{e})")
-      return
-    }
-  }
-  let green : FixedArray[Float] = FixedArray::make(4, 0.0)
-  green[0] = 0.0
-  green[1] = 1.0
-  green[2] = 0.0
-  green[3] = 1.0
-  try {
-    ubo.upload_floats(green, 0, -1)
-  } catch {
-    e => report("FAIL: uniform upload (\{e})")
-  }
   let vbuf = try {
     device.create_buffer_usage(24, @types.BufferUsage::vertex(), @types.MemoryLocation::CpuToGpu)
   } catch {
@@ -268,7 +250,7 @@ async fn pipeline_probe(device : @rhi.Device, sc : @rhi.Swapchain) -> Unit {
   } catch {
     e => report("FAIL: geometry upload (\{e})")
   }
-  frame_probe(sc, pipe, ubo, vbuf, ibuf)
+  frame_probe(sc, pipe, vbuf, ibuf)
   // Hold the frame on screen: the runner screenshots the canvas between this line
   // and the teardown below, and a destroyed swapchain removes the element.
   report("frame: canvas drawn, holding for capture")
@@ -302,7 +284,6 @@ async fn pipeline_probe(device : @rhi.Device, sc : @rhi.Swapchain) -> Unit {
 fn frame_probe(
   sc : @rhi.Swapchain,
   pipe : @rhi.Pipeline,
-  ubo : @rhi.Buffer,
   vbuf : @rhi.Buffer,
   ibuf : @rhi.Buffer,
 ) -> Unit {
@@ -320,7 +301,12 @@ fn frame_probe(
     @types.ClearColor::rgba(0.0, 0.0, 0.25, 1.0),
   )
   cmd.bind_pipeline(pipe)
-  cmd.bind_uniform(pipe, 0, ubo, 0, 16)
+  let colour : FixedArray[Float] = FixedArray::make(4, 0.0)
+  colour[0] = 0.0
+  colour[1] = 1.0
+  colour[2] = 0.0
+  colour[3] = 1.0
+  cmd.push_constants_floats(pipe, colour, 0)
   cmd.bind_vertex(0, vbuf, 0)
   cmd.bind_index(ibuf, @types.IndexType::Uint16, 0)
   cmd.draw_indexed(3, 1)

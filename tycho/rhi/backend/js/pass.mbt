@@ -176,3 +176,101 @@ pub fn backend_texture_readback_mip(
   }
   (0 : Int32)
 }
+
+// Push constants have no WGSL spelling. tools/gen-wgsl-shaders.py turns the GLSL
+// push block into a uniform block at binding 2 * texture_slots, so the backend
+// writes the same bytes into a uniform buffer and binds it at that binding. Both
+// sides read the number from the same rule, so they cannot drift.
+extern "js" fn js_push_bytes(cmd : Int, pipe : Int, data : Bytes, offset : Int, len : Int) -> Int =
+  "(id, pipeId, data, offset, len) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass) return -1; if (!c.pushBuf) { try { c.pushBuf = c.dev.dev.createBuffer({ size: 256, usage: 0x40 | 0x08 }); } catch (e) { r.err = 'push constant buffer: ' + (e && e.message ? e.message : String(e)); return -2; } c.pushData = new Uint8Array(256); } const src = data.subarray(0, len); c.pushData.set(src, offset); try { c.dev.dev.queue.writeBuffer(c.pushBuf, 0, c.pushData); } catch (e) { r.err = 'push constant write: ' + (e && e.message ? e.message : String(e)); return -3; } const binding = 2 * (p.textureSlots || 0); c.binds = c.binds || {}; c.binds['u' + binding] = { binding, resource: { buffer: c.pushBuf, offset: 0, size: 256 } }; c.bindsDirty = true; return 0; }"
+
+extern "js" fn js_push_f32(cmd : Int, pipe : Int, data : FixedArray[Float], offset : Int, len : Int) -> Int =
+  "(id, pipeId, data, offset, len) => { const bytes = new Uint8Array(len * 4); const view = new DataView(bytes.buffer); for (let i = 0; i < len; i++) view.setFloat32(i * 4, data[i], true); const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass) return -1; if (!c.pushBuf) { try { c.pushBuf = c.dev.dev.createBuffer({ size: 256, usage: 0x40 | 0x08 }); } catch (e) { r.err = 'push constant buffer: ' + (e && e.message ? e.message : String(e)); return -2; } c.pushData = new Uint8Array(256); } c.pushData.set(bytes, offset); try { c.dev.dev.queue.writeBuffer(c.pushBuf, 0, c.pushData); } catch (e) { r.err = 'push constant write: ' + (e && e.message ? e.message : String(e)); return -3; } const binding = 2 * (p.textureSlots || 0); c.binds = c.binds || {}; c.binds['u' + binding] = { binding, resource: { buffer: c.pushBuf, offset: 0, size: 256 } }; c.bindsDirty = true; return 0; }"
+
+extern "js" fn js_blit(cmd : Int, src : Int, dst : Int) -> Int =
+  "(id, srcId, dstId) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const s = r && r.texs ? r.texs[srcId - 1] : null; if (!c || !s) return -1; let d = null; if (dstId > 0) { d = r.texs[dstId - 1]; } else if (c.sc) { d = { tex: c.sc.ctx.getCurrentTexture(), w: c.sc.w, h: c.sc.h, fmt: c.sc.fmt }; } if (!d) return -1; if (s.w !== d.w || s.h !== d.h || s.fmt !== d.fmt) return -2; try { c.encoder.copyTextureToTexture({ texture: s.tex }, { texture: d.tex }, [s.w, s.h, 1]); } catch (e) { r.err = 'copyTextureToTexture failed: ' + (e && e.message ? e.message : String(e)); return -3; } return 0; }"
+
+///|
+pub fn backend_command_buffer_push_constants_bytes(
+  cmd : UInt64,
+  pipe : UInt64,
+  data : Bytes,
+  offset : Int32,
+) -> Unit {
+  report_rc(
+    "push_constants_bytes",
+    js_push_bytes(cmd.to_int(), pipe.to_int(), data, offset.to_int(), data.length()),
+  )
+}
+
+///|
+pub fn backend_command_buffer_push_constants_floats(
+  cmd : UInt64,
+  pipe : UInt64,
+  data : FixedArray[Float],
+  offset : Int32,
+) -> Unit {
+  report_rc(
+    "push_constants_floats",
+    js_push_f32(cmd.to_int(), pipe.to_int(), data, offset.to_int(), data.length()),
+  )
+}
+
+///|
+pub fn backend_command_buffer_push_constants_mat4(
+  cmd : UInt64,
+  pipe : UInt64,
+  value : @tycho_math.Mat4,
+  offset : Int32,
+) -> Unit {
+  let cols = value.to_cols_array()
+  report_rc(
+    "push_constants_mat4",
+    js_push_f32(cmd.to_int(), pipe.to_int(), cols, offset.to_int(), 16),
+  )
+}
+
+///|
+pub fn backend_command_buffer_blit_texture(
+  cmd : UInt64,
+  src : UInt64,
+  dst : UInt64,
+  _filter : @types.Filter,
+) -> Unit {
+  let rc = js_blit(cmd.to_int(), src.to_int(), dst.to_int())
+  if rc == (-2) {
+    set_error(
+      "blit_texture: source and destination differ in size or format; that needs a sampling pass, which the js backend does not have yet",
+    )
+    return
+  }
+  report_rc("blit_texture", rc)
+}
+
+///|
+pub fn backend_command_buffer_blit_to_swapchain(cmd : UInt64, src : UInt64, _sc : UInt64) -> Unit {
+  let rc = js_blit(cmd.to_int(), src.to_int(), 0)
+  if rc == (-2) {
+    set_error(
+      "blit_to_swapchain: the source must match the swapchain size and format; resampling is not implemented",
+    )
+    return
+  }
+  report_rc("blit_to_swapchain", rc)
+}
+
+///|
+pub fn backend_command_buffer_bind_bindless_heap(
+  cmd : UInt64,
+  _pipe : UInt64,
+  _heap : UInt64,
+  _set_index : Int32,
+) -> Unit {
+  let _ = cmd
+  // WebGPU has no bindless: an unbounded descriptor array cannot be expressed, and a
+  // shader indexing a texture array by a runtime value only works when the array
+  // size is fixed in the WGSL. Say so instead of binding nothing and drawing black.
+  set_error(
+    "bind_bindless_heap: WebGPU has no bindless descriptors; the js backend needs a fixed-size texture array in the generated WGSL first",
+  )
+}

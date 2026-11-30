@@ -28,23 +28,11 @@ pub fn backend_command_buffer_bind_accel_struct(_0 : UInt64, _1 : UInt64, _2 : I
   ()
 }
 
-pub fn backend_command_buffer_bind_bindless_heap(_0 : UInt64, _1 : UInt64, _2 : UInt64, _3 : Int32) -> Unit {
-  ()
-}
-
 pub fn backend_command_buffer_bind_storage(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64, _4 : Int32, _5 : Int32) -> Unit {
   ()
 }
 
 pub fn backend_command_buffer_bind_storage_image(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_blit_texture(_0 : UInt64, _1 : UInt64, _2 : UInt64, _3 : @types.Filter) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_blit_to_swapchain(_0 : UInt64, _1 : UInt64, _2 : UInt64) -> Unit {
   ()
 }
 
@@ -94,18 +82,6 @@ pub fn backend_command_buffer_first_error(_0 : UInt64) -> String? {
 
 pub fn backend_command_buffer_frame_slot(_0 : UInt64) -> Int32 {
   0
-}
-
-pub fn backend_command_buffer_push_constants_bytes(_0 : UInt64, _1 : UInt64, _2 : Bytes, _3 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_push_constants_floats(_0 : UInt64, _1 : UInt64, _2 : FixedArray[Float], _3 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_push_constants_mat4(_0 : UInt64, _1 : UInt64, _2 : @tycho_math.Mat4, _3 : Int32) -> Unit {
-  ()
 }
 
 pub fn backend_command_buffer_reset_timestamps(_0 : UInt64, _1 : UInt64) -> Unit {
