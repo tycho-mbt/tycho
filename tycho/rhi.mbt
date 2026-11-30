@@ -709,7 +709,7 @@ pub fn CommandBuffer::begin_swapchain_pass(
           // The signature is non-raising, so a failed pass is recorded and
           // surfaces from `end_frame`, like a DX12 misuse.
           try {
-            wgpu_begin_swapchain_pass(cmd, load_op, clear_color, sc.clear)
+            wgpu_begin_swapchain_pass(cmd, load_op, clear_color, sc.clear, wgpu_swapchain_depth(sc))
           } catch {
             e => wgpu_unsupported(cmd, "beginning this swapchain pass (\{e})")
           }

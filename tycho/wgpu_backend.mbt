@@ -96,6 +96,10 @@ priv struct WgpuSwapchainState {
   clear : ClearColor
   present_mode : @wgpu.PresentMode
   enable_readback : Bool
+  /// Depth attachment for the frame pass; `None` when the swapchain was created
+  /// without one. Recreated when the window size changes.
+  depth_format : TextureFormat?
+  mut depth : @wgpu.Texture?
   mut pixels : FixedArray[Byte]?
 }
 
@@ -349,15 +353,11 @@ fn wgpu_pipeline_create(
     )
   }
   let ds = desc.depth_or_default()
-  match ds.format {
-    Some(_) =>
-      raise RhiError::BackendUnsupported(
-        "depth/stencil pipelines are not implemented on the WebGPU backend yet",
-      )
-    None => ()
-  }
   if ds.stencil is Some(_) {
     raise RhiError::BackendUnsupported("stencil state is not implemented on the WebGPU backend yet")
+  }
+  if ds.depth_only && ds.format is None {
+    raise RhiError::InvalidArgument("a depth-only pipeline needs a depth format")
   }
   match desc.raster.samples {
     SampleCount::X4 =>
@@ -376,13 +376,20 @@ fn wgpu_pipeline_create(
   } catch {
     e => raise wgpu_fail("creating the WebGPU vertex shader", e)
   }
-  let fs = try {
-    state.device.create_shader_from_words(desc.frag)
-  } catch {
-    e => {
-      vs.destroy()
-      raise wgpu_fail("creating the WebGPU fragment shader", e)
+  // WebGPU spells "no colour output" as a missing fragment module, which is what
+  // a depth-only (shadow-style) pipeline needs.
+  let fs : @wgpu.Shader? = if ds.depth_only {
+    None
+  } else {
+    let shader = try {
+      state.device.create_shader_from_words(desc.frag)
+    } catch {
+      e => {
+        vs.destroy()
+        raise wgpu_fail("creating the WebGPU fragment shader", e)
+      }
     }
+    Some(shader)
   }
   let layouts = wgpu_vertex_layouts(desc)
   let pipe = try {
@@ -394,17 +401,31 @@ fn wgpu_pipeline_create(
       format=wgpu_texture_format(wgpu_pipeline_format(desc)),
       topology=wgpu_topology(desc.raster.topology),
       vertex_layouts=layouts,
+      depth_format=match ds.format {
+        Some(format) => Some(wgpu_texture_format(format))
+        None => None
+      },
+      depth_write=ds.write,
+      depth_compare=wgpu_compare_op(ds.compare),
+      depth_bias=if ds.bias { ds.bias_constant.to_int() } else { 0 },
+      depth_bias_slope=if ds.bias { ds.bias_slope.to_double() } else { 0.0 },
     )
   } catch {
     e => {
       vs.destroy()
-      fs.destroy()
+      match fs {
+        Some(shader) => shader.destroy()
+        None => ()
+      }
       raise wgpu_fail("creating the WebGPU render pipeline", e)
     }
   }
   // The pipeline holds its own reference to the modules.
   vs.destroy()
-  fs.destroy()
+  match fs {
+    Some(shader) => shader.destroy()
+    None => ()
+  }
   let strides = FixedArray::make(layouts.length(), 0)
   for i = 0; i < layouts.length(); i = i + 1 {
     strides[i] = layouts[i].stride
@@ -572,18 +593,22 @@ fn wgpu_begin_render_pass(
       "the WebGPU backend binds exactly one colour target so far",
     )
   }
-  match depth {
-    Some(_) =>
-      raise RhiError::BackendUnsupported("depth attachments are not wired on the WebGPU backend yet")
-    None => ()
-  }
   let color = colors[0]
   let target = match color.texture.backend {
     WgpuTexture(state) => state
     VkTexture(_) | Dx12Texture(_) =>
       raise RhiError::InvalidArgument("a non-WebGPU texture in a WebGPU render pass")
   }
-  wgpu_begin_pass_on(cmd, target.tex, color.load_op, color.clear_color)
+  let depth_attachment = match depth {
+    Some(desc) =>
+      match desc.texture.backend {
+        WgpuTexture(state) => Some((state.tex, desc.load_op, desc.clear_depth))
+        VkTexture(_) | Dx12Texture(_) =>
+          raise RhiError::InvalidArgument("a non-WebGPU depth texture in a WebGPU render pass")
+      }
+    None => None
+  }
+  wgpu_begin_pass_on(cmd, target.tex, color.load_op, color.clear_color, depth_attachment)
 }
 
 ///|
@@ -594,6 +619,7 @@ fn wgpu_begin_pass_on(
   target : @wgpu.Texture,
   load_op : LoadOp,
   clear : ClearColor,
+  depth : (@wgpu.Texture, LoadOp, Float)?,
 ) -> Unit raise RhiError {
   let list = match cmd.list {
     Some(list) => list
@@ -606,14 +632,36 @@ fn wgpu_begin_pass_on(
       raise RhiError::BackendUnsupported("DontCare load operations have no WebGPU equivalent")
   }
   try {
-    list.begin_pass(
-      target,
-      load_op=webgpu_load_op,
-      r=clear.r.to_double(),
-      g=clear.g.to_double(),
-      b=clear.b.to_double(),
-      a=clear.a.to_double(),
-    )
+    match depth {
+      Some((texture, depth_load_op, clear_depth)) => {
+        // A depth attachment is cleared or loaded on its own terms: the colour
+        // load op says nothing about it.
+        let webgpu_depth_load_op = match depth_load_op {
+          LoadOp::Load => @wgpu.LoadOp::Load
+          LoadOp::Clear | LoadOp::DontCare => @wgpu.LoadOp::Clear
+        }
+        list.begin_pass(
+          target,
+          load_op=webgpu_load_op,
+          r=clear.r.to_double(),
+          g=clear.g.to_double(),
+          b=clear.b.to_double(),
+          a=clear.a.to_double(),
+          depth=Some(texture),
+          depth_load_op=webgpu_depth_load_op,
+          depth_clear=clear_depth.to_double(),
+        )
+      }
+      None =>
+        list.begin_pass(
+          target,
+          load_op=webgpu_load_op,
+          r=clear.r.to_double(),
+          g=clear.g.to_double(),
+          b=clear.b.to_double(),
+          a=clear.a.to_double(),
+        )
+    }
   } catch {
     e => raise wgpu_fail("beginning the WebGPU render pass", e)
   }
@@ -1092,11 +1140,6 @@ fn wgpu_swapchain_create(
   state : WgpuDeviceState,
   desc : SwapchainDesc,
 ) -> WgpuSwapchainState raise RhiError {
-  if desc.depth {
-    raise RhiError::BackendUnsupported(
-      "depth attachments are not wired on the WebGPU swapchain yet",
-    )
-  }
   let window = @win.create(desc.width, desc.height, desc.title)
   if window == (0 : UInt64) {
     raise RhiError::SwapchainFailed("no native window for the WebGPU surface")
@@ -1147,6 +1190,8 @@ fn wgpu_swapchain_create(
     clear: desc.clear_color,
     present_mode,
     enable_readback: desc.enable_readback,
+    depth_format: if desc.depth { Some(desc.depth_format) } else { None },
+    depth: None,
     pixels: None,
   }
 }
@@ -1154,6 +1199,10 @@ fn wgpu_swapchain_create(
 ///|
 fn wgpu_swapchain_destroy(sc : WgpuSwapchainState) -> Unit {
   let _ = sc.device.device.wait_idle()
+  match sc.depth {
+    Some(texture) => texture.destroy()
+    None => ()
+  }
   sc.surface.destroy()
   @win.destroy(sc.window)
 }
@@ -1221,11 +1270,44 @@ fn wgpu_begin_frame_commands(sc : WgpuSwapchainState) -> WgpuCommandState raise 
 }
 
 ///|
+/// The swapchain's depth attachment, created on demand and recreated whenever the
+/// window size changed.
+fn wgpu_swapchain_depth(sc : WgpuSwapchainState) -> @wgpu.Texture? raise RhiError {
+  let format = match sc.depth_format {
+    Some(format) => format
+    None => return None
+  }
+  match sc.depth {
+    Some(texture) => {
+      if texture.width() == sc.width && texture.height() == sc.height {
+        return Some(texture)
+      }
+      texture.destroy()
+      sc.depth = None
+    }
+    None => ()
+  }
+  let texture = try {
+    sc.device.device.create_texture(
+      sc.width,
+      sc.height,
+      format=wgpu_texture_format(format),
+      usage=@wgpu.TextureUsage::render_attachment(),
+    )
+  } catch {
+    e => raise wgpu_fail("creating the WebGPU swapchain depth texture", e)
+  }
+  sc.depth = Some(texture)
+  Some(texture)
+}
+
+///|
 fn wgpu_begin_swapchain_pass(
   cmd : WgpuCommandState,
   load_op : LoadOp,
   clear_color : ClearColor?,
   fallback : ClearColor,
+  depth : @wgpu.Texture?,
 ) -> Unit raise RhiError {
   let target = match cmd.target {
     Some(target) => target
@@ -1235,13 +1317,18 @@ fn wgpu_begin_swapchain_pass(
     Some(color) => color
     None => fallback
   }
-  wgpu_begin_pass_on(cmd, target, load_op, clear)
+  let depth_attachment = match depth {
+    Some(texture) => Some((texture, LoadOp::Clear, (1.0 : Float)))
+    None => None
+  }
+  wgpu_begin_pass_on(cmd, target, load_op, clear, depth_attachment)
 }
 
 ///|
 fn wgpu_begin_frame(sc : WgpuSwapchainState) -> WgpuCommandState raise RhiError {
   let cmd = wgpu_begin_frame_commands(sc)
-  let _ = wgpu_begin_swapchain_pass(cmd, LoadOp::Clear, None, sc.clear)
+  let depth = wgpu_swapchain_depth(sc)
+  let _ = wgpu_begin_swapchain_pass(cmd, LoadOp::Clear, None, sc.clear, depth)
   cmd
 }
 
