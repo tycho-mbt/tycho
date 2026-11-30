@@ -6,6 +6,12 @@ import {
 }
 
 // Values
+pub fn intersect_curve_surface(NurbsCurve3, NurbsSurface3, tol? : Double) -> Array[(Double, Double, Double)]
+
+pub fn intersect_curves(NurbsCurve3, NurbsCurve3, tol? : Double) -> Array[(Double, Double)]
+
+pub fn intersect_surfaces(NurbsSurface3, NurbsSurface3, tol? : Double) -> Array[(Double, Double, Double, Double)]
+
 pub fn[V : VecSpace] vcombine(FixedArray[V], FixedArray[Double]) -> V
 
 pub fn[V : VecSpace] vdistance(V, V) -> Double
@@ -32,6 +38,15 @@ pub fn[V] BSpline::num_ctrlpts(Self[V]) -> Int32
 pub fn[V : VecSpace] BSpline::remove_knot(Self[V], Double, tol? : Double, r? : Int32) -> Self[V]?
 pub fn[V : VecSpace] BSpline::split(Self[V], Double) -> (Self[V], Self[V])?
 
+type BvhNode
+
+pub(all) struct CurveBvh {
+  curve : NurbsCurve3
+  nodes : Array[BvhNode]
+  root : Int32
+}
+pub fn CurveBvh::closest_point(Self, @f64.DVec3) -> @f64.DVec3?
+
 pub(all) struct KnotVector {
   knots : FixedArray[Double]
 }
@@ -49,6 +64,7 @@ pub(all) struct NurbsCurve3 {
 }
 pub fn NurbsCurve3::arc_length(Self, u0? : Double, u1? : Double) -> Double?
 pub fn NurbsCurve3::arc_length_parameter(Self, Double, tol? : Double) -> Double?
+pub fn NurbsCurve3::build_bvh(Self, max_depth? : Int32) -> CurveBvh
 pub fn NurbsCurve3::closest_parameter(Self, @f64.DVec3, tol? : Double) -> Double?
 pub fn NurbsCurve3::closest_point(Self, @f64.DVec3) -> @f64.DVec3?
 pub fn NurbsCurve3::control_points(Self) -> FixedArray[@f64.DVec3]

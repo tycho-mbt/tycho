@@ -13,9 +13,9 @@ meta-repo), not the ADR-004 organization-constrained variant.
 | **D3 — exact / approximate split** | `knot.mbt`, `bspline.mbt`, `curve.mbt`, `operations.mbt` are the **exact** layer: polynomial/rational identities with **no tolerance parameter**. `removal.mbt` (knot removal) is the first **approximate** operation: tolerance-driven, tested by residuals. Future `fit`/`intersect`/`closest` join this layer. |
 | **D4 — batch hot path** | `BSpline::evaluate_many` / `NurbsCurve3::evaluate_many` walk sorted parameters with a monotonically advancing knot span, amortizing span search for tessellation and arc-length sweeps. |
 
-## Current status — M0 + M1 complete
+## Current status — M0 + M1 + M2 complete
 
-Implemented and tested (67 tests, green on `native` / `wasm` / `js`):
+Implemented and tested (76 tests, green on `native` / `wasm` / `js`):
 
 - `KnotVector` — validated non-decreasing knot vector; `find_span` (A2.1),
   `basis_funs` (A2.2), `ders_basis_funs` (A2.3), `multiplicity`.
@@ -43,6 +43,14 @@ Implemented and tested (67 tests, green on `native` / `wasm` / `js`):
   output, uniform (`tessellate`) and crack-free curvature-adaptive
   (`tessellate_adaptive`) modes, CCW winding, analytic normals. The optional
   [`tycho_nurbs_mesh`](../nurbs_mesh/README.md) adapter converts it to `MeshData`.
+- **BFGS minimizer** (`minimize.mbt`, private): verb `Minimizer.hx` port (Armijo
+  line search + inverse-Hessian update) with a numerical-gradient fallback.
+- **Closest-point projection** (`closest.mbt`): curve / surface
+  `closest_parameter` / `closest_point` (coarse sampling + BFGS, analytic gradients).
+- **Intersection** (`intersect.mbt`): `intersect_curves`, `intersect_curve_surface`,
+  `intersect_surfaces` via multi-start BFGS distance minimization + dedup.
+- **Curve BVH** (`bvh.mbt`): `build_bvh` (recursive split, control-point boxes) and
+  `CurveBvh::closest_point` with box-distance pruning.
 
 Verified invariants: basis partition of unity & non-negativity, span correctness,
 the **exact rational quarter circle**, batch == single-point equivalence,
@@ -55,12 +63,16 @@ additivity; interpolation passes through every input point; surface closed forms
 tessellation grid counts, CCW winding consistent with the normal; constructors
 (extrude/revolve/sweep circle→cylinder, loft lines→plane); fitting (collinear→exact
 line, circle approximation residual, plane grid reproduction); adaptive
-tessellation (flat stays coarse, curved refines, tighter tol → more vertices).
+tessellation (flat stays coarse, curved refines, tighter tol → more vertices);
+BFGS on quadratics; projection onto circle/cylinder; intersection (crossing lines,
+line piercing plane, two planes); BVH closest point matches direct projection and
+root bounds contain the curve.
 
 ### Not yet implemented (later milestones)
 
-- M2: BFGS minimizer, closest-point projection, curve/surface intersection, BVH.
 - M3 (on-demand): `NurbsCurve2`, 2D offset/boolean/fillet, trimmed entities + CDT.
+- Refinements: surface-surface intersection curve tracing (marching), surface BVH,
+  rational fitting/interpolation, D2 generic-kernel performance benchmark.
 
 ## Layout
 
@@ -80,6 +92,10 @@ nurbs/
 ├── construct.mbt  # EXACT: extrude / loft / revolve / sweep
 ├── fitting.mbt    # APPROX: least-squares curve / surface fit (QR)
 ├── tessellate.mbt # EXACT: neutral Tessellation, uniform + adaptive (math-only)
+├── minimize.mbt   # INTERNAL (private): BFGS + numerical gradient (verb port)
+├── closest.mbt    # APPROX: curve / surface closest-point projection
+├── intersect.mbt  # APPROX: curve / curve-surface / surface-surface intersection
+├── bvh.mbt        # APPROX: curve BVH (split + control-point boxes) + pruning query
 ├── *_wbtest.mbt   # invariant + closed-form tests
 └── moon.mod       # deps: tycho_math only
 ```
