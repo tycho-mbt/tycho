@@ -4,6 +4,7 @@ package "laplaceliu/tycho"
 import {
   "laplaceliu/tycho_math",
   "laplaceliu/tycho_shader",
+  "laplaceliu/tycho_shader/reflect",
   "laplaceliu/tycho_window",
   "moonbitlang/core/debug",
 }
@@ -21,7 +22,7 @@ pub fn load_spirv(String) -> FixedArray[UInt32]
 
 pub fn load_spirv_checked(String) -> FixedArray[UInt32] raise @tycho_shader.ShaderError
 
-pub fn reflect_spirv(FixedArray[UInt32]) -> @tycho_shader.SpirvReflection
+pub fn reflect_spirv(FixedArray[UInt32]) -> @reflect.SpirvReflection
 
 pub fn webgpu_available() -> Bool
 
@@ -769,20 +770,20 @@ pub using @tycho_window {type Modifiers}
 
 pub using @tycho_window {type MouseButton}
 
-pub using @tycho_shader {type ReflectedBinding}
+pub using @reflect {type ReflectedBinding}
 
-pub using @tycho_shader {type ReflectedDescriptorKind}
+pub using @reflect {type ReflectedDescriptorKind}
 
-pub using @tycho_shader {type ReflectedStage}
+pub using @reflect {type ReflectedStage}
 
-pub using @tycho_shader {type ReflectedVertexFormat}
+pub using @reflect {type ReflectedVertexFormat}
 
-pub using @tycho_shader {type ReflectedVertexInput}
+pub using @reflect {type ReflectedVertexInput}
 
 pub using @tycho_shader {type ShaderStage}
 
 pub using @tycho_shader {type ShaderTarget}
 
-pub using @tycho_shader {type SpirvReflection}
+pub using @reflect {type SpirvReflection}
 
 // Traits

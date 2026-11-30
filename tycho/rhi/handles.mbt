@@ -84,3 +84,13 @@ pub fn Pipeline::id(self : Pipeline) -> UInt64 {
 pub fn Swapchain::id(self : Swapchain) -> UInt64 {
   self.id
 }
+
+///|
+pub fn BindlessHeap::id(self : BindlessHeap) -> UInt64 {
+  self.id
+}
+
+///|
+pub fn AccelStruct::id(self : AccelStruct) -> UInt64 {
+  self.id
+}

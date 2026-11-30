@@ -1336,3 +1336,149 @@ pub fn DepthTargetDesc::new(
 // Re-export window events, cursor mode, and key codes so users only need `@tycho`.
 
 ///|
+
+fn push_unique_int(list : Array[Int], value : Int) -> Unit {
+  if !list.contains(value) {
+    list.push(value)
+  }
+}
+
+///|
+/// Build a `PipelineDesc` from vertex/fragment SPIR-V by reflecting the modules
+/// (vertex inputs, descriptor bindings, push-constant size, entry points).
+///
+/// The reflector is pure MoonBit (`laplaceliu/tycho_shader/reflect`), so this
+/// stays available on every target — unlike the glslang-backed compiler.
+pub fn PipelineDesc::from_spirv(
+  vert : FixedArray[UInt32],
+  frag : FixedArray[UInt32],
+  topology? : PrimitiveTopology = PrimitiveTopology::TriangleList,
+  depth_test? : Bool = false,
+  depth_write? : Bool = false,
+  depth_compare? : CompareOp = CompareOp::Less,
+  depth_format? : TextureFormat,
+  depth_only? : Bool = false,
+  depth_bias? : Bool = false,
+  depth_bias_constant? : Float = (0.0 : Float),
+  depth_bias_slope? : Float = (0.0 : Float),
+  stencil? : StencilState,
+  cull_mode? : CullMode = CullMode::None,
+  front_face? : FrontFace = FrontFace::Clockwise,
+  blend? : Bool = false,
+  blend_mode? : BlendMode,
+  blend_state? : BlendState,
+  color_write? : Bool = true,
+  samples? : SampleCount = SampleCount::X1,
+  color_format? : TextureFormat,
+  color_formats? : Array[TextureFormat] = [],
+  vertex_layouts? : Array[VertexBufferLayout] = [],
+  bindless_heap? : UInt64,
+) -> PipelineDesc {
+  let vr = @reflect.reflect_spirv(vert)
+  let fr = @reflect.reflect_spirv(frag)
+  let vert_entry = if vr.entry_point != "" { vr.entry_point } else { "main" }
+  let frag_entry = if fr.entry_point != "" { fr.entry_point } else { "main" }
+  let vertex_formats : Array[VertexFormat] = []
+  for input in vr.vertex_inputs {
+    match input.format {
+      @reflect.ReflectedVertexFormat::Float1 => vertex_formats.push(VertexFormat::Float1)
+      @reflect.ReflectedVertexFormat::Float2 => vertex_formats.push(VertexFormat::Float2)
+      @reflect.ReflectedVertexFormat::Float3 => vertex_formats.push(VertexFormat::Float3)
+      @reflect.ReflectedVertexFormat::Float4 => vertex_formats.push(VertexFormat::Float4)
+      @reflect.ReflectedVertexFormat::Int1 => vertex_formats.push(VertexFormat::Int1)
+      @reflect.ReflectedVertexFormat::Uint1 => vertex_formats.push(VertexFormat::Uint1)
+      _ => ()
+    }
+  }
+  let u_binds : Array[Int] = []
+  let t_binds : Array[Int] = []
+  let s_binds : Array[Int] = []
+  let si_binds : Array[Int] = []
+  let a_binds : Array[Int] = []
+  let all_bindings : Array[@reflect.ReflectedBinding] = []
+  for binding in vr.bindings {
+    all_bindings.push(binding)
+  }
+  for binding in fr.bindings {
+    all_bindings.push(binding)
+  }
+  for binding in all_bindings {
+    if binding.set != 0 {
+      continue
+    }
+    match binding.kind {
+      @reflect.ReflectedDescriptorKind::UniformBuffer =>
+        push_unique_int(u_binds, binding.binding)
+      @reflect.ReflectedDescriptorKind::CombinedImageSampler |
+      @reflect.ReflectedDescriptorKind::SampledImage =>
+        push_unique_int(t_binds, binding.binding)
+      @reflect.ReflectedDescriptorKind::StorageBuffer =>
+        push_unique_int(s_binds, binding.binding)
+      @reflect.ReflectedDescriptorKind::StorageImage =>
+        push_unique_int(si_binds, binding.binding)
+      @reflect.ReflectedDescriptorKind::AccelerationStructure =>
+        push_unique_int(a_binds, binding.binding)
+      @reflect.ReflectedDescriptorKind::Sampler => ()
+    }
+  }
+  u_binds.sort_by(fn(a, b) { a - b })
+  t_binds.sort_by(fn(a, b) { a - b })
+  s_binds.sort_by(fn(a, b) { a - b })
+  si_binds.sort_by(fn(a, b) { a - b })
+  a_binds.sort_by(fn(a, b) { a - b })
+  let push_constant_size = if vr.push_constant_size > fr.push_constant_size {
+    vr.push_constant_size
+  } else {
+    fr.push_constant_size
+  }
+  let resolved_formats : Array[TextureFormat] = []
+  if color_formats.length() > 0 {
+    for format in color_formats {
+      resolved_formats.push(format)
+    }
+  } else if color_format is None && fr.color_output_count > 1 {
+    for i = 0; i < fr.color_output_count; i = i + 1 {
+      let _ = i
+      resolved_formats.push(TextureFormat::RGBA8)
+    }
+  }
+  PipelineDesc::new(
+    vert,
+    frag,
+    vert_entry~,
+    frag_entry~,
+    vertex_formats~,
+    vertex_layouts~,
+    uniform_slots=u_binds.length(),
+    texture_slots=t_binds.length(),
+    storage_slots=s_binds.length(),
+    storage_image_slots=si_binds.length(),
+    accel_slots=a_binds.length(),
+    uniform_bindings=u_binds,
+    texture_bindings=t_binds,
+    storage_bindings=s_binds,
+    storage_image_bindings=si_binds,
+    accel_bindings=a_binds,
+    push_constant_size~,
+    topology~,
+    depth_test~,
+    depth_write~,
+    depth_compare~,
+    depth_format?=depth_format,
+    depth_only~,
+    depth_bias~,
+    depth_bias_constant~,
+    depth_bias_slope~,
+    stencil?=stencil,
+    cull_mode~,
+    front_face~,
+    blend~,
+    blend_mode?=blend_mode,
+    blend_state?=blend_state,
+    color_write~,
+    samples~,
+    color_format?=color_format,
+    color_formats=resolved_formats,
+    bindless_heap?=bindless_heap,
+  )
+}

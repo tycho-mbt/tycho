@@ -1,4 +1,5 @@
 import {
+  "laplaceliu/tycho_shader/reflect" @reflect,
   "laplaceliu/tycho_math" @tmath,
 }
 

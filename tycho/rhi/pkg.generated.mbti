@@ -24,11 +24,13 @@ pub struct AccelStruct {
   // private fields
 }
 pub fn AccelStruct::destroy(Self) -> Unit
+pub fn AccelStruct::id(Self) -> UInt64
 
 pub struct BindlessHeap {
   // private fields
 }
 pub fn BindlessHeap::destroy(Self) -> Unit
+pub fn BindlessHeap::id(Self) -> UInt64
 pub fn BindlessHeap::register_texture(Self, Texture, Sampler) -> Int32 raise RhiError
 pub fn BindlessHeap::unregister_texture(Self, Int32) -> Unit
 
@@ -62,6 +64,7 @@ pub fn CommandBuffer::bind_uniform(Self, Pipeline, Int32, Buffer, Int32, Int32) 
 pub fn CommandBuffer::bind_vertex(Self, Int32, Buffer, Int32) -> Unit
 pub fn CommandBuffer::blit_texture(Self, Texture, Texture, @types.Filter) -> Unit
 pub fn CommandBuffer::blit_to_swapchain(Self, Texture, Swapchain) -> Unit
+pub fn CommandBuffer::compute_pass(Self, (ComputePass) -> Unit raise RhiError) -> Unit raise RhiError
 pub fn CommandBuffer::copy_buffer(Self, Buffer, Buffer, Int32) -> Unit
 pub fn CommandBuffer::dispatch(Self, Int32, Int32, Int32) -> Unit
 pub fn CommandBuffer::dispatch_indirect(Self, Buffer, Int32) -> Unit
@@ -82,10 +85,12 @@ pub fn CommandBuffer::frame_slot(Self) -> Int32
 pub fn CommandBuffer::push_constants_bytes(Self, Pipeline, Bytes, Int32) -> Unit
 pub fn CommandBuffer::push_constants_floats(Self, Pipeline, FixedArray[Float], Int32) -> Unit
 pub fn CommandBuffer::push_constants_mat4(Self, Pipeline, @tycho_math.Mat4, Int32) -> Unit
+pub fn CommandBuffer::render_pass(Self, Array[@types.RenderTargetDesc], depth? : @types.DepthTargetDesc, (RenderPass) -> Unit raise RhiError) -> Unit raise RhiError
 pub fn CommandBuffer::reset_timestamps(Self, TimestampPool) -> Unit
 pub fn CommandBuffer::set_scissor(Self, Int32, Int32, Int32, Int32) -> Unit
 pub fn CommandBuffer::set_stencil_reference(Self, Int32) -> Unit
 pub fn CommandBuffer::set_viewport(Self, Float, Float, Float, Float) -> Unit
+pub fn CommandBuffer::swapchain_pass(Self, Swapchain, @types.LoadOp, @types.ClearColor, (RenderPass) -> Unit raise RhiError) -> Unit raise RhiError
 pub fn CommandBuffer::transition_for_compute(Self, Texture) -> Unit
 pub fn CommandBuffer::transition_for_sampling(Self, Texture) -> Unit
 pub fn CommandBuffer::write_timestamp(Self, TimestampPool, Int32, Bool) -> Unit
@@ -243,6 +248,7 @@ pub fn Texture::mip_levels(Self) -> Int32
 pub fn Texture::readback(Self) -> FixedArray[Byte] raise RhiError
 pub fn Texture::readback_mip(Self, Int32) -> FixedArray[Byte] raise RhiError
 pub fn Texture::upload_subregion(Self, Int32, Int32, Int32, Int32, Bytes, Int32, Int32) -> Unit raise RhiError
+pub fn Texture::upload_subregions(Self, Array[(Int32, Int32, Int32, Int32, Bytes)], layer? : Int32, mip_level? : Int32) -> Unit raise RhiError
 pub fn Texture::width(Self) -> Int32
 
 pub struct TimestampPool {
