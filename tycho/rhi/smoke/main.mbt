@@ -769,6 +769,41 @@ fn wgpu_texture_probe() -> Unit {
   }
 }
 
+fn attachment_probe() -> Unit {
+  // These four creators used to be generated stubs returning 0, which is what
+  // 2d/3d ask for first. They now route through create_texture_desc.
+  let dev_desc = @types.DeviceDesc::new("tycho-rhi-attach", headless=true)
+  try {
+    let dev = @rhi.Device::new_desc(dev_desc)
+    let rt = dev.create_render_target(
+      64,
+      64,
+      @types.TextureFormat::RGBA8,
+      @types.SampleCount::X1,
+    )
+    let depth = dev.create_depth_texture(64, 64, @types.SampleCount::X1)
+    let depth_fmt = dev.create_depth_texture_format(
+      32,
+      32,
+      @types.TextureFormat::Depth32F,
+      @types.SampleCount::X1,
+    )
+    let storage = dev.create_storage_texture(16, 16, @types.TextureFormat::RGBA8)
+    let rt_bytes = rt.readback().length()
+    println(
+      "attachments: rt=\{rt.width()}x\{rt.height()}/\{rt_bytes}B depth=\{depth.width()}x\{depth.height()}/\{format_name(depth.format())} depth_fmt=\{depth_fmt.width()}x\{depth_fmt.height()} storage=\{storage.width()}x\{storage.height()}/\{storage.readback().length()}B",
+    )
+    rt.destroy()
+    depth.destroy()
+    depth_fmt.destroy()
+    storage.destroy()
+    dev.destroy()
+    println("attachments destroyed")
+  } catch {
+    _ => println("SKIP: no attachment targets (\{@rhi.last_backend_error()})")
+  }
+}
+
 fn backend_guard_probe() -> Unit {
   // DX12 is the backend that is still unported. Asking for it must fail loudly
   // instead of handing back a device that ignores the caller's choice.
@@ -800,6 +835,7 @@ fn main {
   wgpu_swapchain_probe()
   wgpu_buffer_probe()
   wgpu_texture_probe()
+  attachment_probe()
   // Last: the guard intentionally fails, and `last_backend_error` is sticky.
   backend_guard_probe()
 }

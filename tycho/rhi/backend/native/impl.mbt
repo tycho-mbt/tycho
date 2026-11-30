@@ -57,24 +57,102 @@ pub fn backend_device_create_cubemap(_0 : UInt64, _1 : Int32, _2 : @types.Textur
   0
 }
 
-pub fn backend_device_create_cubemap_mipmapped(_0 : UInt64, _1 : Int32, _2 : @types.TextureFormat, _3 : Array[Array[Bytes]]) -> UInt64 {
-  0
+pub fn backend_device_create_cubemap_mipmapped(
+  _dev : UInt64,
+  _size : Int32,
+  _format : @types.TextureFormat,
+  _faces : Array[Array[Bytes]],
+) -> UInt64 {
+  // Not silently zero: the cube face layout differs per backend and nothing
+  // exercises it yet, so it reports the gap the same way the other unported
+  // entry points do.
+  set_error("cubemap creation with mips is not ported to the split backend yet")
+  (0 : UInt64)
 }
 
-pub fn backend_device_create_depth_texture(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : @types.SampleCount) -> UInt64 {
-  0
+// The four texture creators below are queues onto `create_texture_desc`: they only
+// differ in the usage flags and the default depth format, so they build a
+// descriptor and let the per-kind path decide how to allocate it.
+
+pub fn backend_device_create_depth_texture(
+  dev : UInt64,
+  width : Int32,
+  height : Int32,
+  samples : @types.SampleCount,
+) -> UInt64 {
+  backend_device_create_depth_texture_format(
+    dev,
+    width,
+    height,
+    @types.TextureFormat::Depth32F,
+    samples,
+  )
 }
 
-pub fn backend_device_create_depth_texture_format(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : @types.TextureFormat, _4 : @types.SampleCount) -> UInt64 {
-  0
+pub fn backend_device_create_depth_texture_format(
+  dev : UInt64,
+  width : Int32,
+  height : Int32,
+  format : @types.TextureFormat,
+  samples : @types.SampleCount,
+) -> UInt64 {
+  backend_device_create_texture_desc(
+    dev,
+    @types.TextureDesc::new(
+      width,
+      height,
+      format,
+      usage=@types.TextureUsage::render_attachment()
+        .combine(@types.TextureUsage::sampled())
+        .combine(@types.TextureUsage::copy_src()),
+      samples~,
+    ),
+    b"",
+  )
 }
 
-pub fn backend_device_create_render_target(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : @types.TextureFormat, _4 : @types.SampleCount) -> UInt64 {
-  0
+pub fn backend_device_create_render_target(
+  dev : UInt64,
+  width : Int32,
+  height : Int32,
+  format : @types.TextureFormat,
+  samples : @types.SampleCount,
+) -> UInt64 {
+  // A render target has to be samplable (post-process passes read it) and
+  // readable (screenshots, smoke assertions).
+  backend_device_create_texture_desc(
+    dev,
+    @types.TextureDesc::new(
+      width,
+      height,
+      format,
+      usage=@types.TextureUsage::render_attachment()
+        .combine(@types.TextureUsage::sampled())
+        .combine(@types.TextureUsage::copy_src()),
+      samples~,
+    ),
+    b"",
+  )
 }
 
-pub fn backend_device_create_storage_texture(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : @types.TextureFormat) -> UInt64 {
-  0
+pub fn backend_device_create_storage_texture(
+  dev : UInt64,
+  width : Int32,
+  height : Int32,
+  format : @types.TextureFormat,
+) -> UInt64 {
+  backend_device_create_texture_desc(
+    dev,
+    @types.TextureDesc::new(
+      width,
+      height,
+      format,
+      usage=@types.TextureUsage::storage()
+        .combine(@types.TextureUsage::sampled())
+        .combine(@types.TextureUsage::copy_src()),
+    ),
+    b"",
+  )
 }
 
 pub fn backend_device_create_timestamp_pool(_0 : UInt64, _1 : Int32) -> UInt64 {
