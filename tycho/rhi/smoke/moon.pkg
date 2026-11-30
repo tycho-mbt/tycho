@@ -2,6 +2,7 @@ import {
   "laplaceliu/tycho/rhi" @rhi,
   "laplaceliu/tycho/rhi/types" @types,
   "laplaceliu/tycho_math" @tycho_math,
+  "laplaceliu/tycho_shader" @shader,
 }
 
 pkgtype(kind: "executable")

@@ -17,6 +17,7 @@ priv struct VkDeviceState {
   caps : @types.DeviceCapabilities
   headless : Bool
   pool : @vk.VkCommandPool
+  pipeline_cache : @vk.VkPipelineCache
   alloc : SubAllocator
 }
 
@@ -402,6 +403,21 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
     set_error("vkCreateCommandPool failed with code \{pr}")
     return None
   }
+  // Pipeline cache: reuse the serialized blob when the caller provides one and
+  // fall back to an empty cache (or none) rather than failing device creation.
+  let cache_ci = @vk.VkPipelineCacheCreateInfo::new()
+  if desc.pipeline_cache.length() > 0 {
+    cache_ci.set_initialDataSize(desc.pipeline_cache.length().to_uint64())
+    cache_ci.set_pInitialData(@vk.bytes_ptr(desc.pipeline_cache))
+  }
+  let cache_out = FixedArray::make(1, @vk.VkPipelineCache::null())
+  let cr = (dfn.vkCreatePipelineCache)(dev, cache_ci, na, cache_out)
+  cache_ci.free()
+  let pipeline_cache = if cr == 0 {
+    cache_out[0]
+  } else {
+    @vk.VkPipelineCache::null()
+  }
   Some(
     {
       inst,
@@ -415,6 +431,7 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
       caps,
       headless: desc.headless,
       pool: pool_out[0],
+      pipeline_cache,
       alloc: SubAllocator::new(dev, dfn, ifn, chosen_phys),
     },
   )
@@ -476,6 +493,9 @@ pub fn backend_device_destroy(id : UInt64) -> Unit {
       let na = @vk.VkAllocationCallbacks::null()
       let _ = (d.dfn.vkDeviceWaitIdle)(d.dev)
       d.alloc.destroy()
+      if d.pipeline_cache.as_ptr() != (0 : UInt64) {
+        (d.dfn.vkDestroyPipelineCache)(d.dev, d.pipeline_cache, na)
+      }
       (d.dfn.vkDestroyCommandPool)(d.dev, d.pool, na)
       (d.dfn.vkDestroyDevice)(d.dev, na)
       if d.messenger.as_ptr() != (0 : UInt64) {

@@ -333,10 +333,50 @@ fn texture_probe() -> Unit {
   println("texture backend last error: \"\{@rhi.last_backend_error()}\"")
 }
 
+
+const PROBE_VERT : String =
+  "#version 450\nvoid main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); }\n"
+
+const PROBE_FRAG : String =
+  "#version 450\nlayout(location = 0) out vec4 color;\nvoid main() { color = vec4(1.0, 0.5, 0.25, 1.0); }\n"
+
+const PROBE_COMPUTE : String =
+  "#version 450\nlayout(local_size_x = 1) in;\nlayout(binding = 0) buffer Data { float values[]; };\nvoid main() { values[0] = values[0] + 1.0; }\n"
+
+fn pipeline_probe() -> Unit {
+  let desc = @types.DeviceDesc::new("tycho-rhi-pipelines", headless=true)
+  try {
+    let dev = @rhi.Device::new_desc(desc)
+    let vert = @shader.compile_shader(PROBE_VERT, @shader.ShaderStage::Vertex)
+    let frag = @shader.compile_shader(PROBE_FRAG, @shader.ShaderStage::Fragment)
+    println("shaders compiled: vert=\{vert.length()} words frag=\{frag.length()} words")
+    let graphics = dev.create_graphics_pipeline(
+      @types.PipelineDesc::new(vert, frag),
+    )
+    println("graphics pipeline created")
+    let compute_spv = @shader.compile_shader(
+      PROBE_COMPUTE,
+      @shader.ShaderStage::Compute,
+    )
+    let compute = dev.create_compute_pipeline(compute_spv, 0, 1, 0, 0, 0)
+    println("compute pipeline created")
+    let cache = dev.pipeline_cache_data()
+    println("pipeline cache: \{cache.length()} bytes")
+    compute.destroy()
+    graphics.destroy()
+    println("pipelines destroyed, allocator used=\{dev.allocator_used_bytes()}")
+    dev.destroy()
+  } catch {
+    _ => println("SKIP: pipeline probe")
+  }
+  println("pipeline backend last error: \"\{@rhi.last_backend_error()}\"")
+}
+
 fn main {
   device_probe()
   swapchain_probe()
   depth_probe()
   buffer_probe()
   texture_probe()
+  pipeline_probe()
 }
