@@ -561,7 +561,7 @@ pub fn backend_command_buffer_frame_slot(cmd_id : UInt64) -> Int32 {
 // ---------------------------------------------------------------- queue
 
 pub fn backend_device_create_fence(dev : UInt64, signaled : Bool) -> UInt64 {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     Some(d) => {
       let ci = @vk.VkFenceCreateInfo::new()
       if signaled {
@@ -594,7 +594,7 @@ pub fn backend_device_submit_commands(
   cmd_id : UInt64,
   fence_id : UInt64,
 ) -> Int32 {
-  match (peek_device(dev), peek_cmd(cmd_id), peek_fence(fence_id)) {
+  match (peek_vulkan(dev), peek_cmd(cmd_id), peek_fence(fence_id)) {
     (Some(d), Some(c), Some(f)) => {
       let ended = (d.dfn.vkEndCommandBuffer)(c.cmd)
       if ended != 0 {

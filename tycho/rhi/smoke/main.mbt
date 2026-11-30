@@ -633,18 +633,41 @@ fn offscreen_probe() -> Unit {
   println("offscreen backend last error: \"\{@rhi.last_backend_error()}\"")
 }
 
-fn backend_guard_probe() -> Unit {
-  // The virtual backend only implements Vulkan. Asking for another backend must
-  // fail loudly instead of handing back a Vulkan device that ignores the choice.
+fn wgpu_probe() -> Unit {
+  // WebGPU is served by wgpu-native, which needs its shared library on the
+  // loader path. Without it the device creation fails and the probe reports a
+  // skip rather than failing the run.
   let desc = @types.DeviceDesc::new(
-    "tycho-rhi-guard",
+    "tycho-rhi-wgpu",
     headless=true,
     backend=@types.BackendKind::WebGpu,
   )
   try {
     let dev = @rhi.Device::new_desc(desc)
+    let caps = dev.capabilities()
+    println(
+      "webgpu device: \{caps.device_name} max2d=\{caps.max_image_dimension_2d} ubo_align=\{caps.min_uniform_buffer_offset_alignment}",
+    )
+    println("webgpu kind round trip: \{dev.backend() == @types.BackendKind::WebGpu}")
     dev.destroy()
-    println("backend guard: FAIL (webgpu request produced a device)")
+    println("webgpu device destroyed")
+  } catch {
+    _ => println("SKIP: no WebGPU device (\{@rhi.last_backend_error()})")
+  }
+}
+
+fn backend_guard_probe() -> Unit {
+  // DX12 is the backend that is still unported. Asking for it must fail loudly
+  // instead of handing back a device that ignores the caller's choice.
+  let desc = @types.DeviceDesc::new(
+    "tycho-rhi-guard",
+    headless=true,
+    backend=@types.BackendKind::Dx12,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(desc)
+    dev.destroy()
+    println("backend guard: FAIL (dx12 request produced a device)")
   } catch {
     _ => println("backend guard: OK (\{@rhi.last_backend_error()})")
   }
@@ -660,6 +683,7 @@ fn main {
   triangle_probe()
   uniform_probe()
   offscreen_probe()
+  wgpu_probe()
   // Last: the guard intentionally fails, and `last_backend_error` is sticky.
   backend_guard_probe()
 }

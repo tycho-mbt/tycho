@@ -30,11 +30,13 @@ priv struct VkDeviceState {
 // owning device instead of taking a kind argument.
 priv enum NativeDevice {
   Vulkan(VkDeviceState)
+  Wgpu(WgpuDeviceState)
 }
 
 fn NativeDevice::kind(self : NativeDevice) -> @types.BackendKind {
   match self {
     Vulkan(_) => @types.BackendKind::Vulkan
+    Wgpu(_) => @types.BackendKind::WebGpu
   }
 }
 
@@ -57,6 +59,11 @@ fn store_device(state : VkDeviceState) -> UInt64 {
   g_devices.val.length().to_uint64()
 }
 
+fn store_wgpu_device(state : WgpuDeviceState) -> UInt64 {
+  g_devices.val.push(Some(NativeDevice::Wgpu(state)))
+  g_devices.val.length().to_uint64()
+}
+
 fn peek_native(id : UInt64) -> NativeDevice? {
   let index = id.to_int() - 1
   if index < 0 || index >= g_devices.val.length() {
@@ -66,11 +73,18 @@ fn peek_native(id : UInt64) -> NativeDevice? {
   }
 }
 
-// Vulkan-only view of a device id. Adding a DX12/WebGPU armour here is what
-// forces every existing entry point to grow a dispatch arm, which is the point.
-fn peek_device(id : UInt64) -> VkDeviceState? {
+// Vulkan-only view of a device id. Every entry point that still only speaks
+// Vulkan goes through this, so a WebGPU device reaching one of them reports the
+// kind mismatch instead of looking like a bad handle.
+fn peek_vulkan(id : UInt64) -> VkDeviceState? {
   match peek_native(id) {
     Some(Vulkan(state)) => Some(state)
+    Some(other) => {
+      set_error(
+        "device \{id} is a \{backend_name(other.kind())} device: this entry point is Vulkan-only so far",
+      )
+      None
+    }
     None => None
   }
 }
@@ -506,19 +520,23 @@ pub fn backend_device_new(app_name : String, validation : Bool) -> UInt64 {
 
 ///|
 pub fn backend_device_new_desc(desc : @types.DeviceDesc) -> UInt64 {
-  // Only the Vulkan backend is ported so far. Creating a Vulkan device for a
-  // request that asked for DX12 or WebGPU would "work" while silently ignoring
-  // the caller's choice, which is worse than failing: the examples that pick a
-  // backend must see an explicit error instead.
+  // The kind is honoured, never substituted: a request that asks for DX12 or
+  // WebGPU must not quietly receive a Vulkan device. Vulkan and WebGPU have a
+  // device batch; DX12 still answers with an explicit error.
   match desc.backend {
     @types.BackendKind::Vulkan =>
       match create_device(desc) {
         Some(state) => store_device(state)
         None => (0 : UInt64)
       }
+    @types.BackendKind::WebGpu =>
+      match create_wgpu_device(desc) {
+        Some(state) => store_wgpu_device(state)
+        None => (0 : UInt64)
+      }
     other => {
       set_error(
-        "native backend cannot serve a \{backend_name(other)} device: only Vulkan is ported so far",
+        "native backend cannot serve a \{backend_name(other)} device: DX12 is not ported yet",
       )
       (0 : UInt64)
     }
@@ -535,8 +553,12 @@ fn backend_name(kind : @types.BackendKind) -> String {
 
 ///|
 pub fn backend_device_destroy(id : UInt64) -> Unit {
-  match peek_device(id) {
-    Some(d) => {
+  match peek_native(id) {
+    Some(Wgpu(state)) => {
+      destroy_wgpu_device(state)
+      g_devices.val[id.to_int() - 1] = None
+    }
+    Some(Vulkan(d)) => {
       let na = @vk.VkAllocationCallbacks::null()
       let _ = (d.dfn.vkDeviceWaitIdle)(d.dev)
       d.alloc.destroy()
@@ -565,38 +587,44 @@ pub fn backend_device_backend(id : UInt64) -> @types.BackendKind {
 
 ///|
 pub fn backend_device_capabilities(id : UInt64) -> @types.DeviceCapabilities {
-  match peek_device(id) {
-    Some(d) => d.caps
+  match peek_native(id) {
+    Some(Vulkan(d)) => d.caps
+    Some(Wgpu(state)) => state.caps
     None => empty_caps()
   }
 }
 
 ///|
 pub fn backend_device_allocator_stats_a(id : UInt64) -> Int32 {
-  match peek_device(id) {
-    Some(d) => {
+  // wgpu owns its memory, so there are no blocks to report; answering zero is
+  // the honest value and must not be reported as a bad handle.
+  match peek_native(id) {
+    Some(Vulkan(d)) => {
       let (blocks, _) = d.alloc.stats()
       blocks
     }
+    Some(Wgpu(_)) => (0 : Int32)
     None => (0 : Int32)
   }
 }
 
 ///|
 pub fn backend_device_allocator_stats_b(id : UInt64) -> Int32 {
-  match peek_device(id) {
-    Some(d) => {
+  match peek_native(id) {
+    Some(Vulkan(d)) => {
       let (_, active) = d.alloc.stats()
       active
     }
+    Some(Wgpu(_)) => (0 : Int32)
     None => (0 : Int32)
   }
 }
 
 ///|
 pub fn backend_device_allocator_used_bytes(id : UInt64) -> UInt64 {
-  match peek_device(id) {
-    Some(d) => d.alloc.used_bytes()
+  match peek_native(id) {
+    Some(Vulkan(d)) => d.alloc.used_bytes()
+    Some(Wgpu(_)) => (0 : UInt64)
     None => (0 : UInt64)
   }
 }

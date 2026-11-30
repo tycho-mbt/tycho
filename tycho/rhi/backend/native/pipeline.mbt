@@ -1049,7 +1049,7 @@ pub fn backend_device_create_graphics_pipeline(
   dev : UInt64,
   desc : @types.PipelineDesc,
 ) -> UInt64 {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     Some(d) => create_graphics_pipeline(d, desc, @vk.VK_FORMAT_R8G8B8A8_UNORM)
     None => {
       set_error("create_graphics_pipeline: unknown device id")
@@ -1062,7 +1062,7 @@ pub fn backend_device_create_mesh_pipeline(
   dev : UInt64,
   _desc : @types.MeshPipelineDesc,
 ) -> UInt64 {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     Some(d) =>
       if !d.caps.supports_mesh_shader {
         set_error(
@@ -1089,7 +1089,7 @@ pub fn backend_device_create_compute_pipeline(
   accel_slots : Int32,
   push_constant_size : Int32,
 ) -> UInt64 {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     Some(d) => {
       // The ABI carries slot counts, so bindings are contiguous from zero:
       // uniforms, then storage buffers, then storage images, then accel structs.
@@ -1142,7 +1142,7 @@ pub fn backend_pipeline_destroy(id : UInt64) -> Unit {
 }
 
 pub fn backend_device_pipeline_cache_data(dev : UInt64) -> Bytes {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     None => b""
     Some(d) => {
       if d.pipeline_cache.as_ptr() == (0 : UInt64) {

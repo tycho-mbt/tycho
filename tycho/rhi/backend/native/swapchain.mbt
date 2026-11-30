@@ -1120,7 +1120,7 @@ pub fn backend_device_create_swapchain(
   width : Int32,
   height : Int32,
 ) -> UInt64 {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     Some(d) => {
       let desc = @types.SwapchainDesc::new(title, width.to_int(), height.to_int())
       create_swapchain_from_desc(d, desc)
@@ -1136,7 +1136,7 @@ pub fn backend_device_create_swapchain_desc(
   dev : UInt64,
   desc : @types.SwapchainDesc,
 ) -> UInt64 {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     Some(d) => create_swapchain_from_desc(d, desc)
     None => {
       set_error("backend_device_create_swapchain_desc: unknown device id")

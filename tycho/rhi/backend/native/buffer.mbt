@@ -343,7 +343,7 @@ pub fn backend_device_create_buffer_usage(
   usage : @types.BufferUsage,
   location : @types.MemoryLocation,
 ) -> UInt64 {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     Some(d) => create_buffer_impl(d, size, usage, location)
     None => {
       set_error("backend_device_create_buffer: unknown device id")

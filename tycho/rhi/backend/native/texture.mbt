@@ -950,7 +950,7 @@ pub fn backend_device_create_texture_format(
   format : @types.TextureFormat,
   pixels : Bytes,
 ) -> UInt64 {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     Some(d) => {
       let desc = @types.TextureDesc::new(
         width,
@@ -974,7 +974,7 @@ pub fn backend_device_create_texture_desc(
   desc : @types.TextureDesc,
   data : Bytes,
 ) -> UInt64 {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     Some(d) => create_texture_from_desc(d, desc, data)
     None => {
       set_error("create_texture_desc: unknown device id")
@@ -991,7 +991,7 @@ pub fn backend_device_create_texture_array(
   format : @types.TextureFormat,
   pixels : Bytes,
 ) -> UInt64 {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     Some(d) => {
       let desc = @types.TextureDesc::new(
         width,
@@ -1018,7 +1018,7 @@ pub fn backend_device_create_texture_mipmapped(
   format : @types.TextureFormat,
   pixels : Bytes,
 ) -> UInt64 {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     Some(d) => create_texture_mipmapped(d, width, height, format, pixels)
     None => {
       set_error("create_texture_mipmapped: unknown device id")
@@ -1140,7 +1140,7 @@ pub fn backend_texture_destroy(id : UInt64) -> Unit {
 }
 
 pub fn backend_device_create_sampler(dev : UInt64) -> UInt64 {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     Some(d) => create_sampler(d, @types.SamplerDesc::new())
     None => {
       set_error("create_sampler: unknown device id")
@@ -1153,7 +1153,7 @@ pub fn backend_device_create_sampler_desc(
   dev : UInt64,
   desc : @types.SamplerDesc,
 ) -> UInt64 {
-  match peek_device(dev) {
+  match peek_vulkan(dev) {
     Some(d) => create_sampler(d, desc)
     None => {
       set_error("create_sampler_desc: unknown device id")
