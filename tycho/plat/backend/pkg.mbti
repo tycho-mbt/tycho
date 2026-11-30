@@ -1,0 +1,28 @@
+package "laplaceliu/tycho/plat/backend"
+
+// Values
+pub fn backend_init() -> Int32
+pub fn backend_win_create(Int, Int, String) -> UInt64
+pub fn backend_win_destroy(UInt64) -> Unit
+pub fn backend_win_width(UInt64) -> Int
+pub fn backend_win_height(UInt64) -> Int
+pub fn backend_win_dpi_scale(UInt64) -> Double
+pub fn backend_win_should_close(UInt64) -> Bool
+pub fn backend_win_set_should_close(UInt64, Bool) -> Unit
+pub fn backend_win_set_title(UInt64, String) -> Unit
+pub fn backend_win_set_fullscreen(UInt64, Bool) -> Unit
+pub fn backend_win_surface_kind(UInt64) -> Int
+pub fn backend_win_surface_a(UInt64) -> UInt64
+pub fn backend_win_surface_b(UInt64) -> UInt64
+pub fn backend_plat_os() -> Int
+pub fn backend_plat_window_system() -> Int
+pub fn backend_win_poll() -> Unit
+pub fn backend_win_next_event(UInt64, FixedArray[Int32]) -> Int32
+pub fn backend_win_wait_events(Int) -> Unit
+pub fn backend_win_mouse_x(UInt64) -> Double
+pub fn backend_win_mouse_y(UInt64) -> Double
+pub fn backend_win_mouse_button(UInt64, Int) -> Bool
+pub fn backend_win_set_cursor_mode(UInt64, Int) -> Unit
+pub fn backend_win_set_cursor_shape(UInt64, Int) -> Unit
+pub fn backend_win_clipboard(UInt64) -> String
+pub fn backend_win_set_clipboard(UInt64, String) -> Unit

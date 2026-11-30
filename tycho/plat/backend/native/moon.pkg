@@ -1,0 +1,9 @@
+import {
+  "laplaceliu/tycho_window" @win,
+}
+
+// Native implementation of the platform backend. Today it forwards to
+// `tycho_window`, which already owns the X11 / Wayland / Win32 / Cocoa C stubs;
+// Android and iOS implementations join here once their C backends land.
+virtual(implement: "laplaceliu/tycho/plat/backend")
+supported_targets = "native"
