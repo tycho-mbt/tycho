@@ -318,6 +318,24 @@ pub fn TextureDesc::new(
 }
 
 ///|
+/// Formats get printed in sample output and error messages, so they carry a
+/// stable lowercase name rather than a debug dump.
+pub impl Show for TextureFormat with output(self, logger) {
+  match self {
+    RGBA8 => logger.write_string("rgba8")
+    BGRA8 => logger.write_string("bgra8")
+    RGBA8Srgb => logger.write_string("rgba8-srgb")
+    BGRA8Srgb => logger.write_string("bgra8-srgb")
+    RGBA16F => logger.write_string("rgba16f")
+    RG16F => logger.write_string("rg16f")
+    R8 => logger.write_string("r8")
+    RGBA32F => logger.write_string("rgba32f")
+    Depth32F => logger.write_string("depth32f")
+    Depth24Stencil8 => logger.write_string("depth24-stencil8")
+  }
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum TextureFormat {
   RGBA8
