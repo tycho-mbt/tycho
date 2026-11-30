@@ -1,15 +1,14 @@
-// Vulkan backend — commands batch, recording half.
+// Native backend — command recording.
 //
-// Implements the command-buffer entry points that do not touch descriptor sets:
-// pipeline/vertex/index binding, viewport/scissor, push constants, draws,
-// dispatches, barriers, buffer copies, texture transitions, explicit queue
-// submit and fences. Together with the swapchain batch this is enough to draw
-// into a presented image.
+// The ABI entries and the Vulkan recording helpers are interleaved here (unlike
+// the other batches, where the dispatch skeleton and the implementation ended up
+// in separate files), because the entry points and the state they touch grew
+// together. Splitting it would mean grouping the ABI first, which is a separate
+// change.
 //
-// Descriptor bindings (`bind_uniform` / `bind_texture` / `bind_storage` /
-// `bind_storage_image` / `bind_accel_struct` / `bind_bindless_heap`) and the
-// offscreen `render_pass` wrappers stay with the second half of this batch.
-
+// Covers pipeline/vertex/index binding, viewport/scissor, push constants, draws,
+// dispatches, barriers, buffer copies, texture transitions, explicit queue submit
+// and fences. The WebGPU arms live in `wgpu_draw.mbt` and `wgpu_commands.mbt`.
 priv struct VkFenceState {
   d : VkDeviceState
   fence : @vk.VkFence

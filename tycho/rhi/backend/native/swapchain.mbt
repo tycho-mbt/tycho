@@ -1,21 +1,13 @@
-// Vulkan backend — surface + swapchain batch.
+// Native backend — swapchain and command dispatch skeleton.
 //
-// Ports the windowing half of the legacy `vk_backend.mbt`: surface creation from
-// a `@tycho_plat.Window`, swapchain/image-view/depth resources, acquire +
-// submit + present, readback, resize recreation and the window proxy calls the
-// `Swapchain` API exposes.
+// Holds `NativeSwap` / `NativeCmd`, both tables, the peek views and every ABI
+// entry that resolves them -- including the ones `commands.mbt` and
+// `render_pass.mbt` rely on, which is why the tables stay here while
+// `VkSwapState` and `VkCmdState` moved out.
 //
-// Deliberately out of scope here (still generated stubs in `impl.mbt`):
-// `backend_swapchain_create_pipeline*`, `backend_swapchain_create_mesh_pipeline`
-// and `backend_swapchain_present_texture`, which belong to the pipeline and
-// texture batches. This file also owns the two command-buffer entry points
-// needed to draw into a swapchain image (`begin/end_swapchain_pass`); the rest
-// of the command ABI stays with the commands batch.
-//
-// Memory is allocated straight from `vkAllocateMemory` instead of the
-// sub-allocator: the allocator batch is not ported yet, and a swapchain only
-// needs one depth image plus one staging buffer.
-
+// Implementations: `vk_swapchain.mbt` (surface, images, barriers, the
+// acquire -> submit -> present cycle, readback, resize) and `wgpu_swapchain.mbt`
+// / `wgpu_commands.mbt`.
 const MAX_FRAMES : Int = 2
 
 priv enum NativeSwap {

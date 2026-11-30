@@ -1,14 +1,12 @@
-// Native backend — device batch.
+// Native backend — device dispatch skeleton.
 //
-// This is the first real implementation of the virtual backend ABI: instance
-// creation, physical-device selection, device + queue creation and capabilities.
-// Everything else in this package still aborts (see `impl.mbt`), and the
-// sub-allocator / command pool / pipeline cache arrive with the resource batch.
+// Holds the kinds this package can serve (`NativeDevice`), the device table, the
+// two views over it and the ABI entries. `peek_vulkan` is the Vulkan-only view,
+// so a WebGPU device reaching a Vulkan-only entry point reports the kind
+// mismatch instead of looking like a bad handle.
 //
-// Only Vulkan is ported. `NativeDevice` exists so the DX12 and WebGPU batches
-// have one place to land: the kind is chosen once at device creation and every
-// entry point dispatches on it.
-
+// The implementations live next door: `vk_device.mbt` (instance, physical-device
+// selection, device + queue, capabilities) and `wgpu_device.mbt`.
 fn NativeDevice::kind(self : NativeDevice) -> @types.BackendKind {
   match self {
     Vulkan(_) => @types.BackendKind::Vulkan

@@ -1,14 +1,9 @@
-// Vulkan backend — texture / sampler batch.
+// Native backend — texture and sampler dispatch skeleton.
 //
-// Textures own an `@vk.VkImage` carved from the shared sub-allocator plus a
-// default image view (and a cube/array aware view type). Uploads stage through
-// host-visible sub-allocator buffers and one-shot commands, mirroring the
-// buffer batch, so the backend never needs an app-managed staging buffer.
-//
-// Mip generation is a blit chain that only `create_texture_mipmapped` (and
-// `TextureDesc::mip_levels == 0`) triggers; `create_texture_desc` with pixels and
-// more than one level is rejected explicitly, matching the legacy semantics.
-
+// Holds `NativeTexture` / `NativeSampler`, both tables, the peek views and the
+// ABI entries. The Vulkan implementations are in `vk_texture.mbt` (formats,
+// image and view creation, uploads, mips, readback) and `vk_sampler.mbt`; the
+// WebGPU ones in `wgpu_texture.mbt` and `wgpu_sampler.mbt`.
 fn store_texture(state : VkTextureState) -> UInt64 {
   g_textures.val.push(Some(NativeTexture::Vk(state)))
   g_textures.val.length().to_uint64()

@@ -1,19 +1,9 @@
-// Vulkan backend — pipeline batch.
+// Native backend — pipeline dispatch skeleton.
 //
-// Graphics and compute pipelines, descriptor set layouts + per-frame pools, the
-// pipeline cache and the swapchain convenience entry points. Dynamic rendering
-// is used throughout (the device requires Vulkan 1.3), so pipelines carry their
-// attachment formats through `VkPipelineRenderingCreateInfo` rather than a
-// render-pass object.
-//
-// Deliberately out of scope:
-//   * mesh pipelines: the device does not enable `VK_EXT_mesh_shader`, so the
-//     entry point reports the gap instead of building a pipeline that cannot
-//     draw (the mesh batch enables the feature first);
-//   * bindless heaps: `PipelineDesc::bindless_heap` is rejected until the
-//     bindless batch lands, instead of silently dropping the extra set;
-//   * descriptor binding itself, which belongs to the commands batch.
-
+// Holds `NativePipeline`, the pipeline table, the peek views and the ABI entries
+// including the attachment creators that route through `create_texture_desc`.
+// The Vulkan implementation is in `vk_pipeline.mbt`, the WebGPU one in
+// `wgpu_pipeline.mbt`.
 const SETS_PER_FRAME : Int = 16
 
 fn store_pipeline(state : VkPipelineState) -> UInt64 {

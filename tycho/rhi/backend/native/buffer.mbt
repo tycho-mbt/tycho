@@ -1,11 +1,9 @@
-// Vulkan backend — buffer / allocator batch.
+// Native backend — buffer dispatch skeleton.
 //
-// Buffers are carved out of `SubAllocator` blocks (see `allocator.mbt`) instead
-// of one `vkAllocateMemory` per buffer, so the allocator statistics the RHI
-// exposes are real. Host-visible locations (`CpuToGpu`, `GpuToCpu`) are mapped
-// once per block and written through the mapped pointer; `GpuOnly` goes through
-// a one-shot staging copy on the device's shared command pool.
-
+// Holds `NativeBuffer`, the buffer table, the peek views and the ABI entries
+// (creation, typed uploads, download, size, destroy). The Vulkan implementation
+// — sub-allocated blocks, host-visible writes, one-shot staging copies — is in
+// `vk_buffer.mbt`; the WebGPU one is in `wgpu_buffer.mbt`.
 fn store_buffer(state : VkBufferState) -> UInt64 {
   g_buffers.val.push(Some(NativeBuffer::Vk(state)))
   g_buffers.val.length().to_uint64()
