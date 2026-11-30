@@ -102,7 +102,7 @@ Roadmap:
 2. **Self-contained vendored headers**: Vulkan 1.4.363 C headers (including `vk_video/`) live inside `vulkan/include/vulkan/` and are included via relative `#include "include/vulkan/vulkan.h"` — requiring **zero `-I` flags** and **zero Vulkan SDK** for downstream consumers. `1.4.363` is only the Khronos header/spec revision shipped with the package: it never forces a matching loader, because every command is fetched through `vkGetInstanceProcAddr` / `vkGetDeviceProcAddr` and the RHI requests API version **1.3**.
 3. **Zero link flags across Linux, Windows & macOS**: `laplaceliu/tycho_vulkan` and `laplaceliu/tycho_window` load Vulkan (`libvulkan.so.1` / `vulkan-1.dll` / `libvulkan.1.dylib` / `libMoltenVK.dylib`) and windowing libraries (`libwayland-client.so.0`, `libX11.so.6`, `user32.dll`, `AppKit` + `QuartzCore`) dynamically at runtime, so downstream executables need **no `cc-link-flags`** (`-lvulkan`, `-lX11`, `vulkan-1.lib`, or `-framework`). `vk.xml` stays in `codegen/registry/` so the published `laplaceliu/tycho_vulkan` tarball stays compact (~1.3 MB).
 4. **Compile-time ABI audit**: generated stubs embed thousands of static-assert checks (`_Static_assert` / C89 fallback for MSVC) enforcing `sizeof(C type) <= MoonBit type width` across all generated struct fields and scalar command parameters.
-5. **Layered 2D/3D instead of one monolith**: `tycho_math` and `tycho_geometry` are leaf packages, `tycho` (RHI) depends only on the math façade, and `tycho_2d` / `tycho_3d` compose the RHI with the content layers — enforced by `tools/check-math-layering.sh` and `tools/check-3d-layering.sh`, which also pins the `tycho_nurbs` core to be math-only (its mesh adapter is a separate module).
+5. **Layered 2D/3D instead of one monolith**: `tycho_math` and `tycho_geometry` are leaf packages, `tycho` (RHI) depends only on the math façade, and `tycho_2d` / `tycho_3d` compose the RHI with the content layers — enforced by `tools/check-gates.py` (`math-layering` and `3d-layering`), which also pins the `tycho_nurbs` core to be math-only (its mesh adapter is a separate module).
 
 ## Runtime Requirements (downstream users)
 
@@ -121,11 +121,11 @@ Bindings never reference 1.4-only entry points: all 813 commands go through `vkG
 Bindings are generated, not hand-written, so an upstream bump is a regeneration rather than a port:
 
 ```bash
-./tools/update-vulkan-headers.sh /path/to/VulkanSDK/<new>/x86_64   # headers + vk.xml
-./generate.sh                                                      # vk.xml -> 6 generated files, rebuild
-./check-generated.sh                                               # committed output must match
+python3 tools/update-vulkan-headers.py /path/to/VulkanSDK/<new>/x86_64   # headers + vk.xml
+python3 tools/codegen.py generate                                        # vk.xml -> 6 generated files, rebuild
+python3 tools/codegen.py check                                           # committed output must match
 moon test --target native
-./tools/run-all.sh both && ./tools/coverage.py
+python3 tools/run-ci-suite.py --mode all && python3 tools/vulkan-coverage.py
 ```
 
 Automatic on upgrade:
@@ -140,55 +140,53 @@ Automatic on upgrade:
 
 Still manual:
 
-1. **New platform header**: the update script only refreshes the headers this package already vendors and *lists* the ones upstream adds; pass `--add-headers` to adopt them (this also widens the compilable surface that `tools/coverage.py` measures). If a backend needs one, add a matching `VK_USE_PLATFORM_*` entry to the `platforms` map in `codegen/main.mbt` (plus WSI wiring in `tycho_window`).
+1. **New platform header**: the update script only refreshes the headers this package already vendors and *lists* the ones upstream adds; pass `--add-headers` to adopt them (this also widens the compilable surface that `tools/vulkan-coverage.py` measures). If a backend needs one, add a matching `VK_USE_PLATFORM_*` entry to the `platforms` map in `codegen/main.mbt` (plus WSI wiring in `tycho_window`).
 2. **The RHI is hand-written** and stays on Vulkan 1.3: header bumps do not move its runtime requirement. Adopting a newer core version is a deliberate change in `tycho/vk_backend.mbt` (`set_apiVersion`), not part of an upgrade.
-3. **Doc numbers** (`813` commands, `5,520` constants, `664/664` coverage) are quoted for 1.4.363 and need a refresh; `tools/coverage.py` recomputes them from `vk.xml`.
+3. **Doc numbers** (`813` commands, `5,520` constants, `664/664` coverage) are quoted for 1.4.363 and need a refresh; `tools/vulkan-coverage.py` recomputes them from `vk.xml`.
 4. **Package versions**: bump the ten published `moon.mod` versions (`vulkan`, `shader`, `window`, `math`, `geometry`, `image`, `tycho`, `2d`, `3d`, `ui`) and republish in dependency order; dependents pin exact versions (`@0.8.0` / `@0.9.0` / `@0.10.0` / `@0.11.0` today), so their `import` lines move too.
 
 ## Linux Vulkan API Coverage
 
-`./build.sh && ./tools/run-all.sh both` is the release gate: it walks every package under
-`examples/<module>/<name>` on both `lavapipe` and `nvidia` and fails on any validation error.
-`OK` always implies at least one executed command: an example whose extension batch a driver
-cannot provide reports `SKIP` (exit 0, tallied separately by `tools/run-all.sh`), and an example
-that advertises a group but executes none of it reports `FAIL`:
+`python3 tools/build.py && python3 tools/run-ci-suite.py --mode all` is the release gate: it walks
+every package under `examples/<module>/<name>` and fails on any validation error. Pick the driver
+with `VK_DRIVER_FILES` (`lvp` for lavapipe, unset for the native GPU). `OK` always implies at least
+one executed command: an example whose extension batch a driver cannot provide reports `SKIP`
+(exit 0, tallied separately by `tools/run-ci-suite.py`), and an example that advertises a group but
+executes none of it reports `FAIL`:
 - Desktop Vulkan commands in `vk.xml`: **813 / 813** exercised in pure MoonBit
 - Host-reachable commands on Linux (`lavapipe` + `nvidia`): **664 / 664 (100.0%)**
 
-## Quick Start (Linux)
+## Quick Start (Linux & macOS)
 
 ```bash
 # 1. Setup C99 compiler toolchain & check native dependencies
-./setup-linux.sh
+./setup-unix.sh
 
 # 2. Build all modules and verification suites
-./build.sh
+python3 tools/build.py
 
 # 3. Run unit tests
 moon test --target native
 
-# 4. Run every pure-MoonBit verification example on lavapipe + NVIDIA
-./tools/run-all.sh both
+# 4. Run every pure-MoonBit verification example (pin a driver with VK_DRIVER_FILES)
+python3 tools/run-ci-suite.py --mode all
 
-# 5. 2D and 3D family gates (every ICD, plus layer-purity checks)
-./tools/run-2d-gates.sh
-./tools/run-3d-gates.sh
+# 5. 2D and 3D family gates (every installed ICD, plus layer-purity checks)
+python3 tools/run-gates.py
 
 # 6. Measure reproducible Linux Vulkan API coverage
-./tools/coverage.py
+./tools/vulkan-coverage.py
 
 # 7. CI gates
-./verify.sh                # fast gate: moon check + every package's unit tests + 10 headless examples
-./check-generated.sh       # codegen zero-diff check
-./check-examples-pure.sh   # assert zero .c / native-stub in examples
-./check-math-layering.sh   # tycho_math stays a leaf; RHI uses @tmath only in its façade
-./tools/check-3d-layering.sh  # tycho_3d only talks to the RHI façade + math/geometry
+python3 tools/verify.py         # fast gate: moon check + every package's unit tests + 10 headless examples
+python3 tools/codegen.py check  # codegen zero-diff check
+python3 tools/check-gates.py          # examples stay pure MoonBit; math/3d layering contracts
 ```
 
-`./verify.sh` builds on demand and only needs *a* Vulkan driver, so it is the
+`tools/verify.py` builds on demand and only needs *a* Vulkan driver, so it is the
 quick loop while developing (it asserts each example prints `OK`, i.e. zero
-validation errors). `./tools/run-all.sh both` is the release gate and walks
-every example on both `lavapipe` and `nvidia`.
+validation errors). `python3 tools/run-ci-suite.py --mode all` is the release gate and
+walks every example; set `VK_DRIVER_FILES` to choose the driver.
 
 ## Quick Start (Windows)
 
@@ -198,16 +196,16 @@ every example on both `lavapipe` and `nvidia`.
 .\setup-windows.ps1
 
 # 2. Build all modules and verification suites
-moon build --target native
+python tools\build.py
 
-# 3. Run unit tests
+# 3. Run unit tests (or the full fast gate: python tools\verify.py)
 moon test --target native
 
 # 4. Run the pure-MoonBit verification examples (GPU-less runners use Mesa lavapipe + WARP)
 python tools\run-ci-suite.py --mode all --skip vulkan/slang,window/wayland --require-pass 35
 
 # 5. Measure reproducible Vulkan + DX12 API coverage
-python tools\coverage.py
+python tools\vulkan-coverage.py
 python tools\gen-dx12-bindings.py --check
 python tools\dx12-coverage.py --check
 python tools\dx12-exec-coverage.py --check

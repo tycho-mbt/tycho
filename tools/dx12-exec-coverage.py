@@ -3,7 +3,7 @@
 
 Usage: python tools/dx12-exec-coverage.py [--list] [--json] [--live-only] [--check]
 
-This is the DX12 analog of tools/coverage.py (Vulkan): a source scan of the
+This is the DX12 analog of tools/vulkan-coverage.py (Vulkan): a source scan of the
 example suites for the generated `dx_*` thunks and the 15 DLL free entry points,
 mapped back to the manifest's Interface::Method surface.
 

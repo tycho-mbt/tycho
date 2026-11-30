@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure how much of the desktop Vulkan command surface is verified.
 
-Usage: tools/coverage.py [--json] [--list] [--live-only]
+Usage: tools/vulkan-coverage.py [--json] [--list] [--live-only]
 """
 import glob
 import json
@@ -67,7 +67,7 @@ def driver_extensions(drv):
         if not _warned_missing_exe:
             _warned_missing_exe = True
             print(
-                "WARNING: vulkan/capabilities example not built — run ./build.sh first "
+                "WARNING: vulkan/capabilities example not built — run python tools/build.py first "
                 "(or set TYCHO_EXAMPLES_DIR). Driver extensions are treated as unknown.",
                 file=sys.stderr,
             )

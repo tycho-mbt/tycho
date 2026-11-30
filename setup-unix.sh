@@ -1,13 +1,23 @@
 #!/usr/bin/env bash
-# Prepare a Linux development environment for Tycho.
-# Usage: ./setup-linux.sh [path-to-slang-release]
+# Prepare a Linux or macOS development environment for Tycho.
+# Windows uses setup-windows.ps1 instead.
+# Usage: ./setup-unix.sh [path-to-slang-release]
 set -euo pipefail
 cd "$(dirname "$0")"
+
+case "$(uname -s)" in
+  Darwin) TYCHO_OS=macos ;;
+  Linux)  TYCHO_OS=linux ;;
+  *)
+    echo "ERROR: unsupported platform $(uname -s); Windows uses setup-windows.ps1." >&2
+    exit 1
+    ;;
+esac
 
 TMP="${TMPDIR:-/tmp}"
 
 # Resolve executables on PATH while ignoring our own .toolchain directory.
-# build.sh puts .toolchain first on PATH, so a second run of this script would
+# tools/build.py puts .toolchain first on PATH, so a second run of this script would
 # otherwise resolve "as" to .toolchain/as and create a self-referential symlink
 # ("too many levels of symbolic links").
 resolve_tool() {
@@ -93,9 +103,24 @@ check() {
     missing=1
   fi
 }
-check "Vulkan loader linkable (-lvulkan)" "have_lib -lvulkan" "sudo apt install libvulkan-dev libvulkan1 mesa-vulkan-drivers"
-check "Xlib headers + lib (-lX11)" "have_header X11/Xlib.h && have_lib -lX11" "sudo apt install libx11-dev"
-check "glslangValidator (tycho_shader)" "resolve_tool glslangValidator" "install Vulkan SDK or sudo apt install glslang-tools"
+# MoltenVK ships its ICD manifest next to the Homebrew prefix on macOS.
+moltenvk_icd() {
+  local prefix
+  for prefix in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local; do
+    [ -n "$prefix" ] || continue
+    [ -f "$prefix/etc/vulkan/icd.d/MoltenVK_icd.json" ] && return 0
+  done
+  return 1
+}
+
+if [ "$TYCHO_OS" = "linux" ]; then
+  check "Vulkan loader linkable (-lvulkan)" "have_lib -lvulkan" "sudo apt install libvulkan-dev libvulkan1 mesa-vulkan-drivers"
+  check "Xlib headers + lib (-lX11)" "have_header X11/Xlib.h && have_lib -lX11" "sudo apt install libx11-dev"
+  check "glslangValidator (tycho_shader)" "resolve_tool glslangValidator" "install Vulkan SDK or sudo apt install glslang-tools"
+else
+  check "MoltenVK ICD manifest" "moltenvk_icd" "brew install molten-vk vulkan-loader"
+  check "glslangValidator (tycho_shader)" "resolve_tool glslangValidator" "brew install glslang"
+fi
 check "vendored Vulkan headers" "test -f vulkan/include/vulkan/vulkan_core.h" "committed in vulkan/include/vulkan"
 check "vendored vk.xml" "test -f codegen/registry/vk.xml" "committed in codegen/registry"
 
@@ -117,4 +142,4 @@ if [ "$missing" -ne 0 ]; then
   echo "Some dependencies are missing; install them and re-run." >&2
   exit 1
 fi
-echo "Ready. Build with ./build.sh"
+echo "Ready. Build with: python3 tools/build.py"

@@ -4,7 +4,7 @@
 Uses python uharfbuzz when available; otherwise calls libharfbuzz.so.0 through
 ctypes. This is a development/CI reference only, never a runtime dependency.
 
-Usage: hb_reference.py <font.ttf> <text> [size_px]
+Usage: hb-reference.py <font.ttf> <text> [size_px]
 """
 import ctypes
 import ctypes.util
@@ -155,7 +155,7 @@ def shape_uharfbuzz(font_path, text, size, wght=None):
 
 def main():
     if len(sys.argv) < 3:
-        print("usage: hb_reference.py <font.ttf> <text> [size_px]", file=sys.stderr)
+        print("usage: hb-reference.py <font.ttf> <text> [size_px]", file=sys.stderr)
         sys.exit(2)
     font_path = sys.argv[1]
     text = sys.argv[2]

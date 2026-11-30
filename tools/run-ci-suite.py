@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Cross-platform Tycho example test runner for CI (Linux, Windows, macOS).
 
-Runs built MoonBit example binaries (.exe on all native targets), enforces the
-same strict PASS / SKIP / FAIL / non-vacuous-coverage rules as tools/run-all.sh,
-and works uniformly under Python 3 on Linux, Windows, and macOS.
+Runs built MoonBit example binaries (.exe on all native targets) and enforces
+strict PASS / SKIP / FAIL / non-vacuous-coverage rules. This is the single
+release gate for all three platforms; pick the Vulkan driver with the
+VK_DRIVER_FILES environment variable.
 """
 
 from __future__ import annotations

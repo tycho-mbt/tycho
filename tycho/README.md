@@ -47,7 +47,7 @@ façade, for typed conveniences:
 The raw APIs stay first-class: `Buffer::upload_floats`, `push_constants_floats` /
 `push_constants_bytes` still take `FixedArray[Float]` / `Bytes`, so you can bypass math
 entirely, and the Vulkan backend (`vk_backend.mbt`) never imports `@tmath` so it remains
-replaceable. `check-math-layering.sh` enforces both directions: `tycho_math` keeps zero
+replaceable. `tools/check-gates.py math-layering` enforces both directions: `tycho_math` keeps zero
 `laplaceliu/*` dependencies and never references the RHI.
 
 Every typed helper is a **thin wrapper over the raw call** (raw stays the primitive), and falls

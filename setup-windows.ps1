@@ -4,7 +4,7 @@
     Prepare a Windows development environment for Tycho.
 
 .DESCRIPTION
-    Windows counterpart of setup-linux.sh. Verifies what `moon build
+    Windows counterpart of setup-unix.sh. Verifies what `moon build
     --target native` compiles with and what the examples load at runtime:
 
       * MSVC x64 compiler + Windows SDK (the native backend locates Visual
@@ -15,7 +15,7 @@
 
     A Slang release passed with -SlangPath is linked into third_party\slang as
     a junction (no copy, no admin rights), mirroring the symlink that
-    setup-linux.sh creates.
+    setup-unix.sh creates.
 
 .PARAMETER SlangPath
     Root of an extracted Slang release: the directory holding bin\slangc.exe.
@@ -378,4 +378,4 @@ if ($script:missing) {
     Write-Host 'Some dependencies are missing; install them and re-run.'
     exit 1
 }
-Write-Host 'Ready. Build with: moon build --target native'
+Write-Host 'Ready. Build with: python tools\build.py'

@@ -1,6 +1,6 @@
 # Test font licenses
 
-These fonts are **not committed**; `tools/fetch-test-fonts.sh` downloads them into
+These fonts are **not committed**; `tools/fetch-test-fonts.py` downloads them into
 this directory (git-ignored) for local/CI shaping and golden tests.
 
 | File | Project | License |
