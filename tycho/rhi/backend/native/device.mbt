@@ -1,9 +1,13 @@
-// Vulkan backend — device batch.
+// Native backend — device batch.
 //
 // This is the first real implementation of the virtual backend ABI: instance
 // creation, physical-device selection, device + queue creation and capabilities.
 // Everything else in this package still aborts (see `impl.mbt`), and the
 // sub-allocator / command pool / pipeline cache arrive with the resource batch.
+//
+// Only Vulkan is ported. `NativeDevice` exists so the DX12 and WebGPU batches
+// have one place to land: the kind is chosen once at device creation and every
+// entry point dispatches on it.
 
 priv struct VkDeviceState {
   inst : @vk.VkInstance
@@ -21,9 +25,22 @@ priv struct VkDeviceState {
   alloc : SubAllocator
 }
 
+// A device id owns exactly one backend for its lifetime: the kind is fixed when
+// the device is created, so every resource entry point can resolve it from the
+// owning device instead of taking a kind argument.
+priv enum NativeDevice {
+  Vulkan(VkDeviceState)
+}
+
+fn NativeDevice::kind(self : NativeDevice) -> @types.BackendKind {
+  match self {
+    Vulkan(_) => @types.BackendKind::Vulkan
+  }
+}
+
 // id = index + 1; slot 0 is never handed out so `0` stays the failure value the
 // virtual ABI relies on.
-let g_devices : Ref[Array[VkDeviceState?]] = Ref([])
+let g_devices : Ref[Array[NativeDevice?]] = Ref([])
 let g_last_error : Ref[String] = Ref("")
 
 fn set_error(msg : String) -> Unit {
@@ -36,16 +53,25 @@ pub fn backend_last_error() -> String {
 }
 
 fn store_device(state : VkDeviceState) -> UInt64 {
-  g_devices.val.push(Some(state))
+  g_devices.val.push(Some(NativeDevice::Vulkan(state)))
   g_devices.val.length().to_uint64()
 }
 
-fn peek_device(id : UInt64) -> VkDeviceState? {
+fn peek_native(id : UInt64) -> NativeDevice? {
   let index = id.to_int() - 1
   if index < 0 || index >= g_devices.val.length() {
     None
   } else {
     g_devices.val[index]
+  }
+}
+
+// Vulkan-only view of a device id. Adding a DX12/WebGPU armour here is what
+// forces every existing entry point to grow a dispatch arm, which is the point.
+fn peek_device(id : UInt64) -> VkDeviceState? {
+  match peek_native(id) {
+    Some(Vulkan(state)) => Some(state)
+    None => None
   }
 }
 
@@ -530,8 +556,11 @@ pub fn backend_device_destroy(id : UInt64) -> Unit {
 }
 
 ///|
-pub fn backend_device_backend(_id : UInt64) -> @types.BackendKind {
-  @types.BackendKind::Vulkan
+pub fn backend_device_backend(id : UInt64) -> @types.BackendKind {
+  match peek_native(id) {
+    Some(device) => device.kind()
+    None => @types.BackendKind::Vulkan
+  }
 }
 
 ///|

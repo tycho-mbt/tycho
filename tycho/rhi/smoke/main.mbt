@@ -20,6 +20,10 @@ fn device_probe() -> Unit {
     println(
       "features: aniso=\{caps.supports_anisotropy} indirect=\{caps.supports_indirect_draw}",
     )
+    // The kind is read back from the device table, so this also covers the
+    // NativeDevice dispatch introduced for the DX12/WebGPU batches.
+    let served = dev.backend() == @types.BackendKind::Vulkan
+    println("device backend: vulkan=\{served}")
     dev.destroy()
     println("device destroyed")
   } catch {
