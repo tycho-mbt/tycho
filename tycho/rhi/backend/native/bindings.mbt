@@ -214,7 +214,7 @@ fn flush_bindings(c : VkCmdState) -> Unit {
 }
 
 fn mark_dirty(cmd_id : UInt64, pipe_id : UInt64) -> (VkCmdState, VkPipelineState)? {
-  match (peek_cmd(cmd_id), peek_vk_pipeline(pipe_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_pipeline(pipe_id)) {
     (Some(c), Some(p)) => {
       p.slot_dirty[c.frame % MAX_FRAMES] = true
       c.bound = Some(pipe_id)

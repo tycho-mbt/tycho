@@ -84,7 +84,12 @@ priv enum NativeSwap {
 }
 
 let g_swaps : Ref[Array[NativeSwap?]] = Ref([])
-let g_cmds : Ref[Array[VkCmdState?]] = Ref([])
+priv enum NativeCmd {
+  Vk(VkCmdState)
+  Wgpu(WgpuCmdState)
+}
+
+let g_cmds : Ref[Array[NativeCmd?]] = Ref([])
 
 fn store_swap(state : VkSwapState) -> UInt64 {
   g_swaps.val.push(Some(NativeSwap::Vk(state)))
@@ -119,16 +124,34 @@ fn peek_vk_swap(id : UInt64) -> VkSwapState? {
 }
 
 fn store_cmd(state : VkCmdState) -> UInt64 {
-  g_cmds.val.push(Some(state))
+  g_cmds.val.push(Some(NativeCmd::Vk(state)))
   g_cmds.val.length().to_uint64()
 }
 
-fn peek_cmd(id : UInt64) -> VkCmdState? {
+fn store_wgpu_cmd(state : WgpuCmdState) -> UInt64 {
+  g_cmds.val.push(Some(NativeCmd::Wgpu(state)))
+  g_cmds.val.length().to_uint64()
+}
+
+fn peek_native_cmd(id : UInt64) -> NativeCmd? {
   let index = id.to_int() - 1
   if index < 0 || index >= g_cmds.val.length() {
     None
   } else {
     g_cmds.val[index]
+  }
+}
+
+fn peek_vk_cmd(id : UInt64) -> VkCmdState? {
+  match peek_native_cmd(id) {
+    Some(Vk(state)) => Some(state)
+    Some(Wgpu(_)) => {
+      set_error(
+        "command \{id} belongs to a webgpu device: this entry point is Vulkan-only so far",
+      )
+      None
+    }
+    None => None
   }
 }
 
@@ -1188,7 +1211,7 @@ pub fn backend_swapchain_begin_frame(id : UInt64) -> UInt64 {
       if cmd == (0 : UInt64) {
         return 0
       }
-      match peek_cmd(cmd) {
+      match peek_vk_cmd(cmd) {
         Some(c) => {
           begin_swapchain_pass(c, @types.LoadOp::Clear, None)
           cmd
@@ -1214,7 +1237,7 @@ pub fn backend_swapchain_begin_frame_commands(id : UInt64) -> UInt64 {
 }
 
 pub fn backend_swapchain_end_frame(id : UInt64, cmd_id : UInt64) -> Int32 {
-  match (peek_vk_swap(id), peek_cmd(cmd_id)) {
+  match (peek_vk_swap(id), peek_vk_cmd(cmd_id)) {
     (Some(s), Some(c)) => submit_and_present(s, c)
     _ => {
       set_error("backend_swapchain_end_frame: unknown swapchain or command id")
@@ -1229,14 +1252,14 @@ pub fn backend_command_buffer_begin_swapchain_pass(
   load_op : @types.LoadOp,
   clear_color : @types.ClearColor,
 ) -> Unit {
-  match peek_cmd(cmd_id) {
+  match peek_vk_cmd(cmd_id) {
     Some(c) => begin_swapchain_pass(c, load_op, Some(clear_color))
     None => set_error("begin_swapchain_pass: unknown command id")
   }
 }
 
 pub fn backend_command_buffer_end_swapchain_pass(cmd_id : UInt64) -> Unit {
-  match peek_cmd(cmd_id) {
+  match peek_vk_cmd(cmd_id) {
     Some(c) => end_swapchain_pass(c)
     None => set_error("end_swapchain_pass: unknown command id")
   }

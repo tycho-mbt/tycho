@@ -78,7 +78,7 @@ fn clamp_scissor(
 // ---------------------------------------------------------------- recording
 
 pub fn backend_command_buffer_bind_pipeline(cmd_id : UInt64, pipe_id : UInt64) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_pipeline(pipe_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_pipeline(pipe_id)) {
     (Some(c), Some(pipe)) => {
       let point = if pipe.compute {
         @vk.VK_PIPELINE_BIND_POINT_COMPUTE
@@ -108,7 +108,7 @@ pub fn backend_command_buffer_bind_vertex(
   buffer_id : UInt64,
   offset : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
     (Some(c), Some(b)) => {
       let buffers = FixedArray::make(1, b.buffer)
       let offsets = FixedArray::make(1, offset.to_uint64())
@@ -130,7 +130,7 @@ pub fn backend_command_buffer_bind_index(
   index_type : @types.IndexType,
   offset : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
     (Some(c), Some(b)) => {
       let vk_type = match index_type {
         @types.IndexType::Uint16 => @vk.VK_INDEX_TYPE_UINT16
@@ -154,7 +154,7 @@ pub fn backend_command_buffer_set_viewport(
   width : Float,
   height : Float,
 ) -> Unit {
-  match peek_cmd(cmd_id) {
+  match peek_vk_cmd(cmd_id) {
     Some(c) => {
       let vp = @vk.VkViewport::new()
       vp.set_x(x)
@@ -177,7 +177,7 @@ pub fn backend_command_buffer_set_scissor(
   width : Int32,
   height : Int32,
 ) -> Unit {
-  match peek_cmd(cmd_id) {
+  match peek_vk_cmd(cmd_id) {
     Some(c) => {
       let (max_w, max_h) = render_extent(c)
       let (cx, cy, cw, ch) = clamp_scissor(x, y, width, height, max_w, max_h)
@@ -203,7 +203,7 @@ pub fn backend_command_buffer_set_stencil_reference(
   cmd_id : UInt64,
   reference : Int32,
 ) -> Unit {
-  match peek_cmd(cmd_id) {
+  match peek_vk_cmd(cmd_id) {
     Some(c) =>
       (c.dev.dfn.vkCmdSetStencilReference)(
         c.cmd,
@@ -221,7 +221,7 @@ fn push_constants(
   bytes : Int,
   offset : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_pipeline(pipe_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_pipeline(pipe_id)) {
     (Some(c), Some(pipe)) =>
       (c.dev.dfn.vkCmdPushConstants)(
         c.cmd,
@@ -264,7 +264,7 @@ pub fn backend_command_buffer_push_constants_mat4(
 }
 
 pub fn backend_command_buffer_draw(cmd_id : UInt64, vertices : Int32, instances : Int32) -> Unit {
-  match peek_cmd(cmd_id) {
+  match peek_vk_cmd(cmd_id) {
     Some(c) =>
       (c.dev.dfn.vkCmdDraw)(
         c.cmd,
@@ -284,7 +284,7 @@ pub fn backend_command_buffer_draw_instanced(
   first_vertex : Int32,
   first_instance : Int32,
 ) -> Unit {
-  match peek_cmd(cmd_id) {
+  match peek_vk_cmd(cmd_id) {
     Some(c) =>
       (c.dev.dfn.vkCmdDraw)(
         c.cmd,
@@ -309,7 +309,7 @@ pub fn backend_command_buffer_draw_indexed_full(
   vertex_offset : Int32,
   first_instance : Int32,
 ) -> Unit {
-  match peek_cmd(cmd_id) {
+  match peek_vk_cmd(cmd_id) {
     Some(c) =>
       (c.dev.dfn.vkCmdDrawIndexed)(
         c.cmd,
@@ -330,7 +330,7 @@ pub fn backend_command_buffer_draw_indirect(
   offset : Int32,
   stride : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
     (Some(c), Some(b)) =>
       (c.dev.dfn.vkCmdDrawIndirect)(
         c.cmd,
@@ -350,7 +350,7 @@ pub fn backend_command_buffer_draw_indexed_indirect(
   offset : Int32,
   stride : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
     (Some(c), Some(b)) =>
       (c.dev.dfn.vkCmdDrawIndexedIndirect)(
         c.cmd,
@@ -372,7 +372,7 @@ pub fn backend_command_buffer_draw_indirect_count(
   count_offset : Int32,
   stride : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id), peek_vk_buffer(count_buffer_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_buffer(buffer_id), peek_vk_buffer(count_buffer_id)) {
     (Some(c), Some(b), Some(cb)) =>
       (c.dev.dfn.vkCmdDrawIndirectCount)(
         c.cmd,
@@ -396,7 +396,7 @@ pub fn backend_command_buffer_draw_indexed_indirect_count(
   count_offset : Int32,
   stride : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id), peek_vk_buffer(count_buffer_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_buffer(buffer_id), peek_vk_buffer(count_buffer_id)) {
     (Some(c), Some(b), Some(cb)) =>
       (c.dev.dfn.vkCmdDrawIndexedIndirectCount)(
         c.cmd,
@@ -412,7 +412,7 @@ pub fn backend_command_buffer_draw_indexed_indirect_count(
 }
 
 pub fn backend_command_buffer_dispatch(cmd_id : UInt64, x : Int32, y : Int32, z : Int32) -> Unit {
-  match peek_cmd(cmd_id) {
+  match peek_vk_cmd(cmd_id) {
     Some(c) =>
       (c.dev.dfn.vkCmdDispatch)(
         c.cmd,
@@ -429,7 +429,7 @@ pub fn backend_command_buffer_dispatch_indirect(
   buffer_id : UInt64,
   offset : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
     (Some(c), Some(b)) =>
       (c.dev.dfn.vkCmdDispatchIndirect)(c.cmd, b.buffer, offset.to_uint64())
     _ => set_error("dispatch_indirect: unknown command or buffer id")
@@ -442,7 +442,7 @@ pub fn backend_command_buffer_copy_buffer(
   dst_id : UInt64,
   size : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_buffer(src_id), peek_vk_buffer(dst_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_buffer(src_id), peek_vk_buffer(dst_id)) {
     (Some(c), Some(src), Some(dst)) => {
       let region = @vk.VkBufferCopy::new()
       region.set_size(size.to_uint64())
@@ -454,7 +454,7 @@ pub fn backend_command_buffer_copy_buffer(
 }
 
 pub fn backend_command_buffer_barrier(cmd_id : UInt64) -> Unit {
-  match peek_cmd(cmd_id) {
+  match peek_vk_cmd(cmd_id) {
     Some(c) => {
       let barrier = @vk.VkMemoryBarrier2::new()
       barrier.set_srcStageMask(
@@ -493,7 +493,7 @@ pub fn backend_command_buffer_transition_for_compute(
   cmd_id : UInt64,
   texture_id : UInt64,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_texture(texture_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_texture(texture_id)) {
     (Some(c), Some(t)) => {
       image_barrier_mips(
         c.dev,
@@ -520,7 +520,7 @@ pub fn backend_command_buffer_transition_for_sampling(
   cmd_id : UInt64,
   texture_id : UInt64,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_texture(texture_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_texture(texture_id)) {
     (Some(c), Some(t)) => {
       image_barrier_mips(
         c.dev,
@@ -545,14 +545,14 @@ pub fn backend_command_buffer_transition_for_sampling(
 }
 
 pub fn backend_command_buffer_first_error(cmd_id : UInt64) -> String? {
-  match peek_cmd(cmd_id) {
+  match peek_vk_cmd(cmd_id) {
     Some(_) => None
     None => Some("unknown command id")
   }
 }
 
 pub fn backend_command_buffer_frame_slot(cmd_id : UInt64) -> Int32 {
-  match peek_cmd(cmd_id) {
+  match peek_vk_cmd(cmd_id) {
     Some(c) => c.frame
     None => (-1 : Int32)
   }
@@ -594,7 +594,7 @@ pub fn backend_device_submit_commands(
   cmd_id : UInt64,
   fence_id : UInt64,
 ) -> Int32 {
-  match (peek_vulkan(dev), peek_cmd(cmd_id), peek_fence(fence_id)) {
+  match (peek_vulkan(dev), peek_vk_cmd(cmd_id), peek_fence(fence_id)) {
     (Some(d), Some(c), Some(f)) => {
       let ended = (d.dfn.vkEndCommandBuffer)(c.cmd)
       if ended != 0 {

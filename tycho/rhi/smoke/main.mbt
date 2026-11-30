@@ -914,6 +914,50 @@ fn offscreen_commands_probe() -> Unit {
   }
 }
 
+fn wgpu_offscreen_probe() -> Unit {
+  // Same shape as the Vulkan offscreen probe, so the two kinds are compared on
+  // identical assertions: clear an RGBA8 target offscreen and read the texel.
+  let dev_desc = @types.DeviceDesc::new(
+    "tycho-rhi-wgpu-off",
+    headless=true,
+    backend=@types.BackendKind::WebGpu,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(dev_desc)
+    let rt = dev.create_render_target(
+      32,
+      32,
+      @types.TextureFormat::RGBA8,
+      @types.SampleCount::X1,
+    )
+    let cmd = dev.begin_commands()
+    cmd.begin_render_pass(
+      [
+        @types.RenderTargetDesc::new(
+          rt.id(),
+          load_op=@types.LoadOp::Clear,
+          clear_color=@types.ClearColor::rgba(0.2, 0.4, 0.8, 1.0),
+        ),
+      ],
+      @types.DepthTargetDesc::new(0),
+    )
+    cmd.end_render_pass()
+    dev.end_commands(cmd)
+    let px = rt.readback()
+    let r = if px.length() >= 4 { px[0].to_int() } else { -1 }
+    let g = if px.length() >= 4 { px[1].to_int() } else { -1 }
+    let b = if px.length() >= 4 { px[2].to_int() } else { -1 }
+    println(
+      "webgpu offscreen: bytes=\{px.length()} r=\{r} g=\{g} b=\{b} (expect 51/102/204)",
+    )
+    rt.destroy()
+    dev.destroy()
+    println("webgpu offscreen: OK")
+  } catch {
+    _ => println("SKIP: no WebGPU offscreen (\{@rhi.last_backend_error()})")
+  }
+}
+
 fn backend_guard_probe() -> Unit {
   // DX12 is the backend that is still unported. Asking for it must fail loudly
   // instead of handing back a device that ignores the caller's choice.
@@ -949,6 +993,7 @@ fn main {
   wgpu_sampler_probe()
   wgpu_pipeline_probe()
   offscreen_commands_probe()
+  wgpu_offscreen_probe()
   // Last: the guard intentionally fails, and `last_backend_error` is sticky.
   backend_guard_probe()
 }

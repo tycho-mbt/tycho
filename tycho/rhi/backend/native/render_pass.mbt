@@ -21,7 +21,43 @@ pub fn backend_command_buffer_begin_render_pass(
   colors : Array[@types.RenderTargetDesc],
   depth : @types.DepthTargetDesc,
 ) -> Int32 {
-  let c = match peek_cmd(cmd_id) {
+  match peek_native_cmd(cmd_id) {
+    Some(Wgpu(c)) => {
+      if colors.length() != 1 {
+        set_error("the WebGPU backend binds exactly one colour target so far")
+        return (-1 : Int32)
+      }
+      let color = colors[0]
+      let target = match peek_native_texture(color.texture) {
+        Some(Wgpu(t)) => t.tex
+        _ => {
+          set_error("begin_render_pass: a non-WebGPU texture in a WebGPU pass")
+          return (-1 : Int32)
+        }
+      }
+      let resolve : @wgpu.Texture? = match color.resolve_texture {
+        Some(id) =>
+          match peek_native_texture(id) {
+            Some(Wgpu(t)) => Some(t.tex)
+            _ => None
+          }
+        None => None
+      }
+      // A null handle is how the core spells "this pass has no depth attachment".
+      let depth : (@wgpu.Texture, @types.LoadOp, Float)? = if depth.texture == (0 : UInt64) {
+        None
+      } else {
+        match peek_native_texture(depth.texture) {
+          Some(Wgpu(t)) => Some((t.tex, depth.load_op, depth.clear_depth))
+          _ => None
+        }
+      }
+      wgpu_begin_pass_on(c, target, color.load_op, color.clear_color, depth, resolve)
+      return (0 : Int32)
+    }
+    _ => ()
+  }
+  let c = match peek_vk_cmd(cmd_id) {
     Some(c) => c
     None => {
       set_error("begin_render_pass: unknown command id")
@@ -216,7 +252,14 @@ pub fn backend_command_buffer_begin_render_pass(
 }
 
 pub fn backend_command_buffer_end_render_pass(cmd_id : UInt64) -> Unit {
-  let c = match peek_cmd(cmd_id) {
+  match peek_native_cmd(cmd_id) {
+    Some(Wgpu(c)) => {
+      wgpu_end_pass(c)
+      return
+    }
+    _ => ()
+  }
+  let c = match peek_vk_cmd(cmd_id) {
     Some(c) => c
     None => {
       set_error("end_render_pass: unknown command id")
@@ -386,7 +429,7 @@ pub fn backend_command_buffer_blit_texture(
   dst_id : UInt64,
   filter : @types.Filter,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_texture(src_id), peek_vk_texture(dst_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_texture(src_id), peek_vk_texture(dst_id)) {
     (Some(c), Some(src), Some(dst)) => {
       blit_images(
         c,
@@ -426,7 +469,7 @@ pub fn backend_command_buffer_blit_to_swapchain(
   src_id : UInt64,
   swap_id : UInt64,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_vk_texture(src_id), peek_vk_swap(swap_id)) {
+  match (peek_vk_cmd(cmd_id), peek_vk_texture(src_id), peek_vk_swap(swap_id)) {
     (Some(c), Some(src), Some(s)) => {
       let d = c.dev
       let dst_image = s.images[s.image_index]

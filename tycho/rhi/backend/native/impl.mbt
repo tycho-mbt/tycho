@@ -46,12 +46,13 @@ pub fn backend_command_buffer_write_timestamp(_0 : UInt64, _1 : UInt64, _2 : Int
 // had no representation. With the swapchain optional they are a matter of
 // allocating from the shared pool and submitting once.
 pub fn backend_device_begin_commands(dev : UInt64) -> UInt64 {
-  match peek_vulkan(dev) {
+  match peek_native(dev) {
+    Some(Wgpu(state)) => create_wgpu_commands(state)
     None => {
       set_error("backend_device_begin_commands: unknown device id")
       (0 : UInt64)
     }
-    Some(d) => {
+    Some(Vulkan(d)) => {
       let ai = @vk.VkCommandBufferAllocateInfo::new()
       ai.set_commandPool(d.pool)
       ai.set_level(@vk.VK_COMMAND_BUFFER_LEVEL_PRIMARY)
@@ -211,7 +212,17 @@ pub fn backend_device_create_tlas(_0 : UInt64, _1 : Array[@types.RayInstanceDesc
 }
 
 pub fn backend_device_end_commands(dev : UInt64, cmd_id : UInt64) -> Int32 {
-  let c = match peek_cmd(cmd_id) {
+  match peek_native_cmd(cmd_id) {
+    Some(Wgpu(c)) => {
+      let code = finish_wgpu_commands(c)
+      if code == 0 {
+        g_cmds.val[cmd_id.to_int() - 1] = None
+      }
+      return code
+    }
+    _ => ()
+  }
+  let c = match peek_vk_cmd(cmd_id) {
     Some(c) => c
     None => {
       set_error("backend_device_end_commands: unknown command id")
