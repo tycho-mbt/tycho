@@ -1,6 +1,6 @@
 # Tycho — Pure-MoonBit Native Graphics Stack
 
-> Write Vulkan & RHI graphics code directly in MoonBit with **zero user C**, packaged cleanly for [mooncakes.io](https://mooncakes.io) under the `laplaceliu/*` namespace.
+> Build Vulkan & Direct3D 12 graphics in pure MoonBit — one stack for the RHI, 2D, 3D and UI — with **zero user C**, packaged cleanly for [mooncakes.io](https://mooncakes.io) under the `laplaceliu/*` namespace.
 
 ![Tycho 3D PBR Showcase — Cook-Torrance GGX, Cubemap IBL, PCF Shadows, HDR Bloom & ACES](examples/rhi/pbr-showcase/screenshot.png)
 
@@ -22,9 +22,9 @@
 
 *`laplaceliu/tycho_3d` layer via `examples/3d/iridescence-lamp` (three.js `webgl_loader_gltf_iridescence` port).*
 
-<video src="examples/general/frog-ferry/frog-ferry.mp4" poster="examples/general/frog-ferry/screenshot.png" autoplay loop muted playsinline width="800"></video>
+[![Frog Ferry — autopiloted 30 s gameplay session](examples/general/frog-ferry/screenshot.png)](examples/general/frog-ferry/frog-ferry.mp4)
 
-*`Frog Ferry` — a complete pond game in pure MoonBit (3D world + 2D HUD composition) via `examples/general/frog-ferry`; the clip above is recorded from the example's own headless render path ([README](examples/general/frog-ferry/README.md)).*
+*`Frog Ferry` — a complete pond game in pure MoonBit (3D world + 2D HUD composition) via `examples/general/frog-ferry`. Click the frame to watch the 30 s gameplay clip, recorded from the example's own headless render path ([example README](examples/general/frog-ferry/README.md)).*
 
 ## What's New
 

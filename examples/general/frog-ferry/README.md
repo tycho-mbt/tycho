@@ -25,7 +25,7 @@ Autopiloted 30 s play session (1800 frames rendered at 60 fps, encoded at 30 fps
 captured from the headless
 render path of this example:
 
-<video src="./frog-ferry.mp4" poster="./screenshot.png" autoplay loop muted playsinline width="800"></video>
+[![Frog Ferry gameplay](./screenshot.png)](./frog-ferry.mp4)
 
 ## Screenshot
 
