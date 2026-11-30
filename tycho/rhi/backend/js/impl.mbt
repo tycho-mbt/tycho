@@ -256,14 +256,6 @@ pub fn backend_device_create_cubemap_mipmapped(_0 : UInt64, _1 : Int32, _2 : @ty
   0
 }
 
-pub fn backend_device_create_depth_texture(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : @types.SampleCount) -> UInt64 {
-  0
-}
-
-pub fn backend_device_create_depth_texture_format(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : @types.TextureFormat, _4 : @types.SampleCount) -> UInt64 {
-  0
-}
-
 pub fn backend_device_create_fence(_0 : UInt64, _1 : Bool) -> UInt64 {
   0
 }
@@ -276,39 +268,11 @@ pub fn backend_device_create_mesh_pipeline(_0 : UInt64, _1 : @types.MeshPipeline
   0
 }
 
-pub fn backend_device_create_render_target(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : @types.TextureFormat, _4 : @types.SampleCount) -> UInt64 {
-  0
-}
-
 pub fn backend_device_create_sampler(_0 : UInt64) -> UInt64 {
   0
 }
 
 pub fn backend_device_create_sampler_desc(_0 : UInt64, _1 : @types.SamplerDesc) -> UInt64 {
-  0
-}
-
-pub fn backend_device_create_storage_texture(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : @types.TextureFormat) -> UInt64 {
-  0
-}
-
-pub fn backend_device_create_texture(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : Bytes) -> UInt64 {
-  0
-}
-
-pub fn backend_device_create_texture_array(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : Int32, _4 : @types.TextureFormat, _5 : Bytes) -> UInt64 {
-  0
-}
-
-pub fn backend_device_create_texture_desc(_0 : UInt64, _1 : @types.TextureDesc, _2 : Bytes) -> UInt64 {
-  0
-}
-
-pub fn backend_device_create_texture_format(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : @types.TextureFormat, _4 : Bytes) -> UInt64 {
-  0
-}
-
-pub fn backend_device_create_texture_mipmapped(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : @types.TextureFormat, _4 : Bytes) -> UInt64 {
   0
 }
 
@@ -565,42 +529,6 @@ pub fn backend_swapchain_wait_events(_0 : Int32) -> Unit {
 }
 
 pub fn backend_swapchain_window(_0 : UInt64) -> UInt64 {
-  0
-}
-
-pub fn backend_texture_destroy(_0 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_texture_format(_0 : UInt64) -> @types.TextureFormat {
-  abort("tycho_rhi backend skeleton: backend_texture_format is not implemented")
-}
-
-pub fn backend_texture_height(_0 : UInt64) -> Int32 {
-  0
-}
-
-pub fn backend_texture_layers(_0 : UInt64) -> Int32 {
-  0
-}
-
-pub fn backend_texture_mip_levels(_0 : UInt64) -> Int32 {
-  0
-}
-
-pub fn backend_texture_readback(_0 : UInt64, _1 : FixedArray[FixedArray[Byte]]) -> Int32 {
-  0
-}
-
-pub fn backend_texture_readback_mip(_0 : UInt64, _1 : Int32, _2 : FixedArray[FixedArray[Byte]]) -> Int32 {
-  0
-}
-
-pub fn backend_texture_upload_subregion(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : Int32, _4 : Int32, _5 : Bytes, _6 : Int32, _7 : Int32) -> Int32 {
-  0
-}
-
-pub fn backend_texture_width(_0 : UInt64) -> Int32 {
   0
 }
 
