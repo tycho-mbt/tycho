@@ -78,7 +78,7 @@ fn clamp_scissor(
 // ---------------------------------------------------------------- recording
 
 pub fn backend_command_buffer_bind_pipeline(cmd_id : UInt64, pipe_id : UInt64) -> Unit {
-  match (peek_cmd(cmd_id), peek_pipeline(pipe_id)) {
+  match (peek_cmd(cmd_id), peek_vk_pipeline(pipe_id)) {
     (Some(c), Some(pipe)) => {
       let point = if pipe.compute {
         @vk.VK_PIPELINE_BIND_POINT_COMPUTE
@@ -221,7 +221,7 @@ fn push_constants(
   bytes : Int,
   offset : Int32,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_pipeline(pipe_id)) {
+  match (peek_cmd(cmd_id), peek_vk_pipeline(pipe_id)) {
     (Some(c), Some(pipe)) =>
       (c.s.d.dfn.vkCmdPushConstants)(
         c.cmd,

@@ -835,6 +835,45 @@ fn wgpu_sampler_probe() -> Unit {
   }
 }
 
+fn wgpu_pipeline_probe() -> Unit {
+  // wgpu validates the pipeline at creation, so create + destroy already
+  // exercises the descriptor mapping; drawing needs the command batch.
+  let dev_desc = @types.DeviceDesc::new(
+    "tycho-rhi-wgpu-pipe",
+    headless=true,
+    backend=@types.BackendKind::WebGpu,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(dev_desc)
+    let vert = @shader.compile_shader(PROBE_VERT, @shader.ShaderStage::Vertex)
+    let frag = @shader.compile_shader(PROBE_FRAG, @shader.ShaderStage::Fragment)
+    let pipe = dev.create_graphics_pipeline(
+      @types.PipelineDesc::new(vert, frag),
+    )
+    // Blending is still unsupported on this path and must be refused.
+    let blend_refused = try {
+      let _ = dev.create_graphics_pipeline(
+        @types.PipelineDesc::new(
+          vert,
+          frag,
+          blend=true,
+          blend_mode=@types.BlendMode::Alpha,
+          color_format=@types.TextureFormat::RGBA8,
+        ),
+      )
+      0
+    } catch {
+      _ => 1
+    }
+    println("webgpu pipeline: created blend_refused=\{blend_refused}")
+    pipe.destroy()
+    dev.destroy()
+    println("webgpu pipeline destroyed")
+  } catch {
+    _ => println("SKIP: no WebGPU pipeline (\{@rhi.last_backend_error()})")
+  }
+}
+
 fn backend_guard_probe() -> Unit {
   // DX12 is the backend that is still unported. Asking for it must fail loudly
   // instead of handing back a device that ignores the caller's choice.
@@ -868,6 +907,7 @@ fn main {
   wgpu_texture_probe()
   attachment_probe()
   wgpu_sampler_probe()
+  wgpu_pipeline_probe()
   // Last: the guard intentionally fails, and `last_backend_error` is sticky.
   backend_guard_probe()
 }

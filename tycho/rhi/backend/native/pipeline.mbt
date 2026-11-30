@@ -49,19 +49,42 @@ priv struct VkPipelineState {
   cur_storage_images : FixedArray[UInt64?]
 }
 
-let g_pipelines : Ref[Array[VkPipelineState?]] = Ref([])
+priv enum NativePipeline {
+  Vk(VkPipelineState)
+  Wgpu(WgpuPipelineState)
+}
+
+let g_pipelines : Ref[Array[NativePipeline?]] = Ref([])
 
 fn store_pipeline(state : VkPipelineState) -> UInt64 {
-  g_pipelines.val.push(Some(state))
+  g_pipelines.val.push(Some(NativePipeline::Vk(state)))
   g_pipelines.val.length().to_uint64()
 }
 
-fn peek_pipeline(id : UInt64) -> VkPipelineState? {
+fn store_wgpu_pipeline(state : WgpuPipelineState) -> UInt64 {
+  g_pipelines.val.push(Some(NativePipeline::Wgpu(state)))
+  g_pipelines.val.length().to_uint64()
+}
+
+fn peek_native_pipeline(id : UInt64) -> NativePipeline? {
   let index = id.to_int() - 1
   if index < 0 || index >= g_pipelines.val.length() {
     None
   } else {
     g_pipelines.val[index]
+  }
+}
+
+fn peek_vk_pipeline(id : UInt64) -> VkPipelineState? {
+  match peek_native_pipeline(id) {
+    Some(Vk(state)) => Some(state)
+    Some(Wgpu(_)) => {
+      set_error(
+        "pipeline \{id} belongs to a webgpu device: this entry point is Vulkan-only so far",
+      )
+      None
+    }
+    None => None
   }
 }
 
@@ -1049,8 +1072,9 @@ pub fn backend_device_create_graphics_pipeline(
   dev : UInt64,
   desc : @types.PipelineDesc,
 ) -> UInt64 {
-  match peek_vulkan(dev) {
-    Some(d) => create_graphics_pipeline(d, desc, @vk.VK_FORMAT_R8G8B8A8_UNORM)
+  match peek_native(dev) {
+    Some(Vulkan(d)) => create_graphics_pipeline(d, desc, @vk.VK_FORMAT_R8G8B8A8_UNORM)
+    Some(Wgpu(state)) => create_wgpu_pipeline(state, desc)
     None => {
       set_error("create_graphics_pipeline: unknown device id")
       (0 : UInt64)
@@ -1089,8 +1113,14 @@ pub fn backend_device_create_compute_pipeline(
   accel_slots : Int32,
   push_constant_size : Int32,
 ) -> UInt64 {
-  match peek_vulkan(dev) {
-    Some(d) => {
+  match peek_native(dev) {
+    Some(Wgpu(_)) => {
+      // The legacy backend had no compute path either; saying so beats returning
+      // a zero handle that fails later during bind.
+      set_error("compute pipelines are not implemented on the WebGPU backend yet")
+      (0 : UInt64)
+    }
+    Some(Vulkan(d)) => {
       // The ABI carries slot counts, so bindings are contiguous from zero:
       // uniforms, then storage buffers, then storage images, then accel structs.
       let u_bindings = resolve_slot_bindings(uniform_slots, [], 0)
@@ -1135,8 +1165,12 @@ pub fn backend_device_create_compute_pipeline_auto(
 }
 
 pub fn backend_pipeline_destroy(id : UInt64) -> Unit {
-  match peek_pipeline(id) {
-    Some(state) => destroy_pipeline(state, id)
+  match peek_native_pipeline(id) {
+    Some(Vk(state)) => destroy_pipeline(state, id)
+    Some(Wgpu(state)) => {
+      destroy_wgpu_pipeline(state)
+      g_pipelines.val[id.to_int() - 1] = None
+    }
     None => set_error("pipeline destroy: unknown pipeline id")
   }
 }
