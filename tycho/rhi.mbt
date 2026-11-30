@@ -1947,7 +1947,14 @@ pub fn CommandBuffer::bind_uniform(
         }
         _ => self.fail_later("bind_uniform mixes pipelines/buffers from different backends")
       }
-    WgpuCommands(cmd) => wgpu_unsupported(cmd, "uniform bindings")
+    WgpuCommands(cmd) =>
+      match (pipeline.backend, buffer.backend) {
+        (WgpuPipeline(pipe), WgpuBuffer(state)) =>
+          wgpu_bind_uniform(cmd, pipe, slot, state, offset, size)
+        (WgpuPipeline(_), _) | (_, WgpuBuffer(_)) =>
+          self.fail_later("bind_uniform received a non-WebGPU buffer or pipeline")
+        _ => self.fail_later("bind_uniform received a non-WebGPU buffer or pipeline")
+      }
   }
 }
 

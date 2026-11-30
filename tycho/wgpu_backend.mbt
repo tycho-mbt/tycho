@@ -28,6 +28,8 @@ priv struct WgpuPipelineState {
   /// Vertex stride per input slot, so `bind_vertex` can reject a slot the
   /// pipeline does not declare (WebGPU would fail the draw later instead).
   strides : FixedArray[Int]
+  /// WGSL `@binding` number per RHI uniform slot, from `desc.uniform_bindings`.
+  uniform_bindings : FixedArray[Int]
 }
 
 ///|
@@ -54,6 +56,10 @@ priv struct WgpuCommandState {
   mut list : @wgpu.CommandList?
   mut bound : WgpuPipelineState?
   mut in_pass : Bool
+  /// Uniforms recorded by `bind_uniform`, keyed by WGSL binding number. They are
+  /// turned into a `WGPUBindGroup` lazily, right before the next draw.
+  pending_uniforms : Array[(Int, @wgpu.Buffer, Int, Int)]
+  mut bind_group : @wgpu.BindGroup?
   /// The acquired back buffer, set only for frames driven by a swapchain. It is
   /// borrowed from the surface and released with the frame.
   mut target : @wgpu.Texture?
@@ -324,9 +330,9 @@ fn wgpu_pipeline_create(
       "the WebGPU backend binds no textures, storage buffers or acceleration structures yet",
     )
   }
-  if desc.uniform_slots > 0 || desc.push_constant_size > 0 {
+  if desc.push_constant_size > 0 {
     raise RhiError::BackendUnsupported(
-      "the WebGPU backend has no uniform buffer or push constant path yet",
+      "push constants are not implemented on the WebGPU backend yet (they need the ring UBO)",
     )
   }
   let ds = desc.depth_or_default()
@@ -390,7 +396,11 @@ fn wgpu_pipeline_create(
   for i = 0; i < layouts.length(); i = i + 1 {
     strides[i] = layouts[i].stride
   }
-  { pipe, strides }
+  {
+    pipe,
+    strides,
+    uniform_bindings: resolve_slot_bindings(desc.uniform_slots, desc.uniform_bindings, 0),
+  }
 }
 
 ///|
@@ -467,6 +477,8 @@ fn wgpu_commands_create(state : WgpuDeviceState) -> WgpuCommandState raise RhiEr
     list: Some(list),
     bound: None,
     in_pass: false,
+    pending_uniforms: [],
+    bind_group: None,
     target: None,
     error: None,
   }
@@ -498,6 +510,7 @@ fn wgpu_commands_finish(
       e => raise wgpu_fail("ending the WebGPU render pass", e)
     }
   }
+  wgpu_release_bind_group(cmd)
   match cmd.error {
     Some(message) => {
       list.destroy()
@@ -588,6 +601,7 @@ fn wgpu_end_render_pass(cmd : WgpuCommandState) -> Unit {
     e => wgpu_unsupported(cmd, "ending this render pass (\{e})")
   }
   cmd.in_pass = false
+  wgpu_release_bind_group(cmd)
 }
 
 ///|
@@ -607,6 +621,7 @@ fn wgpu_draw(cmd : WgpuCommandState, vertices : Int, instances : Int) -> Unit {
     wgpu_unsupported(cmd, "a draw without a bound pipeline")
     return
   }
+  wgpu_flush_bindings(cmd)
   match cmd.list {
     Some(list) => list.draw(vertices, instances=instances)
     None => wgpu_unsupported(cmd, "a draw after submission")
@@ -728,6 +743,87 @@ fn wgpu_bind_index(
 }
 
 ///|
+/// Drops the cached bind group, which marks it stale for the next draw.
+fn wgpu_release_bind_group(cmd : WgpuCommandState) -> Unit {
+  match cmd.bind_group {
+    Some(group) => {
+      group.destroy()
+      cmd.bind_group = None
+    }
+    None => ()
+  }
+}
+
+///|
+fn wgpu_bind_uniform(
+  cmd : WgpuCommandState,
+  pipe : WgpuPipelineState,
+  slot : Int,
+  buffer : WgpuBufferState,
+  offset : Int,
+  size : Int,
+) -> Unit {
+  if slot < 0 || slot >= pipe.uniform_bindings.length() {
+    wgpu_unsupported(cmd, "binding a uniform to a slot the pipeline does not declare")
+    return
+  }
+  cmd.pending_uniforms.push((pipe.uniform_bindings[slot], buffer.buffer, offset, size))
+  // WebGPU bind groups are immutable, so a new binding invalidates the cache.
+  wgpu_release_bind_group(cmd)
+}
+
+///|
+/// Turns the recorded uniforms into a bind group and sets it on the pass. Called
+/// right before a draw, which is the last moment before the layout is needed.
+fn wgpu_flush_bindings(cmd : WgpuCommandState) -> Unit {
+  if cmd.pending_uniforms.length() == 0 {
+    return
+  }
+  let pipe = match cmd.bound {
+    Some(pipe) => pipe
+    None => {
+      wgpu_unsupported(cmd, "drawing with uniforms but no bound pipeline")
+      return
+    }
+  }
+  let list = match cmd.list {
+    Some(list) => list
+    None => {
+      wgpu_unsupported(cmd, "drawing with uniforms after submission")
+      return
+    }
+  }
+  let entries : Array[@wgpu.UniformBinding] = []
+  for entry in cmd.pending_uniforms {
+    let (binding, buffer, offset, size) = entry
+    entries.push(
+      @wgpu.UniformBinding::new(
+        binding,
+        buffer,
+        offset=offset,
+        size=if size > 0 { size } else { 0 },
+      ),
+    )
+  }
+  let group = try {
+    pipe.pipe.create_bind_group(entries)
+  } catch {
+    e => {
+      wgpu_unsupported(cmd, "creating this uniform bind group (\{e})")
+      return
+    }
+  }
+  cmd.pending_uniforms.clear()
+  wgpu_release_bind_group(cmd)
+  cmd.bind_group = Some(group)
+  try {
+    list.set_bind_group(0, group)
+  } catch {
+    e => wgpu_unsupported(cmd, "setting this bind group (\{e})")
+  }
+}
+
+///|
 fn wgpu_draw_indexed(
   cmd : WgpuCommandState,
   index_count : Int,
@@ -740,6 +836,7 @@ fn wgpu_draw_indexed(
     wgpu_unsupported(cmd, "an indexed draw without a bound pipeline")
     return
   }
+  wgpu_flush_bindings(cmd)
   match cmd.list {
     Some(list) =>
       list.draw_indexed(
@@ -898,6 +995,8 @@ fn wgpu_begin_frame_commands(sc : WgpuSwapchainState) -> WgpuCommandState raise 
     list: Some(list),
     bound: None,
     in_pass: false,
+    pending_uniforms: [],
+    bind_group: None,
     target: Some(target),
     error: None,
   }
@@ -945,6 +1044,7 @@ fn wgpu_end_frame(sc : WgpuSwapchainState, cmd : WgpuCommandState) -> Unit raise
       e => raise wgpu_fail("ending the WebGPU render pass", e)
     }
   }
+  wgpu_release_bind_group(cmd)
   match cmd.error {
     Some(message) => {
       list.destroy()
