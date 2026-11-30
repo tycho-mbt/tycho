@@ -626,6 +626,19 @@ MOONBIT_FFI_EXPORT uint8_t *tycho_shader_read_file(
   return out;
 }
 
+MOONBIT_FFI_EXPORT int32_t tycho_shader_write_file(
+    const uint8_t *path, int32_t plen, const uint8_t *data, int32_t dlen) {
+  if (plen <= 0 || plen >= 1024 || dlen < 0) return 0;
+  char p[1024];
+  memcpy(p, path, (size_t)plen);
+  p[plen] = '\0';
+  FILE *f = fopen(p, "wb");
+  if (!f) return 0;
+  size_t written = dlen > 0 ? fwrite(data, 1, (size_t)dlen, f) : 0;
+  int closed = fclose(f);
+  return (written == (size_t)dlen && closed == 0) ? 1 : 0;
+}
+
 // Unique path inside the platform temp directory ("TMPDIR", then "TEMP"/"TMP" on
 // Windows, then "/tmp"). White-box tests use this instead of hardcoding "/tmp",
 // which does not exist on Windows.

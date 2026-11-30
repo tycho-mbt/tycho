@@ -20,6 +20,10 @@ pub fn read_file_bytes(String) -> Bytes
 
 pub fn read_file_bytes_checked(String) -> Bytes raise ImageError
 
+pub fn save_hdr_image(String, HdrImage, options? : StbiwOptions) -> Unit raise ImageError
+
+pub fn save_image(String, Image, EncodeFormat, options? : StbiwOptions) -> Unit raise ImageError
+
 pub fn save_png(String, Image, bgra? : Bool) -> Unit raise ImageError
 
 pub fn save_png_rgba(String, Int32, Int32, Bytes, bgra? : Bool) -> Unit raise ImageError
@@ -38,6 +42,18 @@ pub fn stbi_load_gif_from_memory(Bytes, desired_channels? : Int32, options? : St
 
 pub fn stbi_loadf_from_memory(Bytes, desired_channels? : Int32, options? : StbiOptions) -> StbiImageF?
 
+pub fn stbi_write_bmp_to_memory(Int32, Int32, Int32, Bytes, stride_in_bytes? : Int32, options? : StbiwOptions) -> Bytes?
+
+pub fn stbi_write_hdr_to_memory(Int32, Int32, Int32, FixedArray[Float], stride_in_floats? : Int32, options? : StbiwOptions) -> Bytes?
+
+pub fn stbi_write_jpg_to_memory(Int32, Int32, Int32, Bytes, quality? : Int32, stride_in_bytes? : Int32, options? : StbiwOptions) -> Bytes?
+
+pub fn stbi_write_png_to_memory(Int32, Int32, Int32, Bytes, stride_in_bytes? : Int32, options? : StbiwOptions) -> Bytes?
+
+pub fn stbi_write_tga_to_memory(Int32, Int32, Int32, Bytes, stride_in_bytes? : Int32, options? : StbiwOptions) -> Bytes?
+
+pub fn stbi_zlib_compress(Bytes, quality? : Int32) -> Bytes?
+
 pub fn stbi_zlib_decode(Bytes) -> Bytes?
 
 pub fn stbi_zlib_decode_noheader(Bytes) -> Bytes?
@@ -50,11 +66,21 @@ pub suberror ImageError {
 }
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum EncodeFormat {
+  Png
+  Bmp
+  Tga
+  Jpg
+  Hdr
+}
+
 pub(all) struct HdrImage {
   width : Int32
   height : Int32
   pixels : FixedArray[Float]
 }
+pub fn HdrImage::encode(Self, options? : StbiwOptions) -> Bytes raise ImageError
 pub fn HdrImage::is_empty(Self) -> Bool
 
 pub(all) struct Image {
@@ -64,6 +90,7 @@ pub(all) struct Image {
   data : Bytes
 }
 pub fn Image::byte_size(Self) -> Int32
+pub fn Image::encode(Self, EncodeFormat, options? : StbiwOptions) -> Bytes raise ImageError
 pub fn Image::is_empty(Self) -> Bool
 pub fn Image::new(Int32, Int32, ImageFormat, Bytes) -> Self
 pub fn Image::rgba8(Int32, Int32, Bytes) -> Self
@@ -143,6 +170,15 @@ pub(all) struct StbiOptions {
   hdr_to_ldr_scale : Float
 }
 pub fn StbiOptions::default() -> Self
+
+pub(all) struct StbiwOptions {
+  flip_vertically : Bool
+  tga_with_rle : Bool
+  png_compression_level : Int32
+  force_png_filter : Int32
+  jpg_quality : Int32
+}
+pub fn StbiwOptions::default() -> Self
 
 // Type aliases
 

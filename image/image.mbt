@@ -157,11 +157,24 @@ pub fn save_png(
   if image.is_empty() {
     raise ImageError::EncodeFailed("cannot encode an empty image")
   }
-  let rgba : FixedArray[Byte] = FixedArray::make(image.data.length(), (0 : Byte))
-  for i = 0; i < image.data.length(); i = i + 1 {
-    rgba[i] = image.data[i]
+  let src = if bgra {
+    let swapped : FixedArray[Byte] = FixedArray::make(image.data.length(), (0 : Byte))
+    let px = image.data.length() / 4
+    for i = 0; i < px; i = i + 1 {
+      swapped[i * 4] = image.data[i * 4 + 2]
+      swapped[i * 4 + 1] = image.data[i * 4 + 1]
+      swapped[i * 4 + 2] = image.data[i * 4]
+      swapped[i * 4 + 3] = image.data[i * 4 + 3]
+    }
+    Bytes::from_array(swapped[:])
+  } else {
+    image.data
   }
-  if !@shader.save_png(path, image.width, image.height, rgba, bgra~) {
+  let png = match stbi_write_png_to_memory(image.width, image.height, 4, src) {
+    Some(b) => b
+    None => raise ImageError::EncodeFailed(path)
+  }
+  if !@shader.write_file_bytes(path, png) {
     raise ImageError::EncodeFailed(path)
   }
 }
@@ -176,4 +189,104 @@ pub fn save_png_rgba(
   bgra? : Bool = false,
 ) -> Unit raise ImageError {
   save_png(path, Image::rgba8(width, height, data), bgra~)
+}
+
+///|
+/// Container formats the pure MoonBit encoder can write.
+#derive(Eq, Debug)
+pub(all) enum EncodeFormat {
+  Png
+  Bmp
+  Tga
+  Jpg
+  Hdr
+}
+
+///|
+/// Encode an 8-bit RGBA image in memory. `Hdr` needs `HdrImage::encode`
+/// because it consumes linear float pixels.
+pub fn Image::encode(
+  self : Image,
+  format : EncodeFormat,
+  options? : StbiwOptions,
+) -> Bytes raise ImageError {
+  if self.is_empty() {
+    raise ImageError::EncodeFailed("cannot encode an empty image")
+  }
+  let opts = match options {
+    Some(o) => o
+    None => StbiwOptions::default()
+  }
+  let encoded = match format {
+    EncodeFormat::Png =>
+      stbi_write_png_to_memory(self.width, self.height, 4, self.data, options=opts)
+    EncodeFormat::Bmp =>
+      stbi_write_bmp_to_memory(self.width, self.height, 4, self.data, options=opts)
+    EncodeFormat::Tga =>
+      stbi_write_tga_to_memory(self.width, self.height, 4, self.data, options=opts)
+    EncodeFormat::Jpg =>
+      stbi_write_jpg_to_memory(
+        self.width,
+        self.height,
+        4,
+        self.data,
+        quality=opts.jpg_quality,
+        options=opts,
+      )
+    EncodeFormat::Hdr =>
+      raise ImageError::EncodeFailed("HDR encoding needs an HdrImage")
+  }
+  match encoded {
+    Some(b) => b
+    None => raise ImageError::EncodeFailed("encoder rejected the image data")
+  }
+}
+
+///|
+/// Encode a linear Radiance image in memory as `.hdr` (RGBE).
+pub fn HdrImage::encode(
+  self : HdrImage,
+  options? : StbiwOptions,
+) -> Bytes raise ImageError {
+  if self.is_empty() {
+    raise ImageError::EncodeFailed("cannot encode an empty HDR image")
+  }
+  let encoded = stbi_write_hdr_to_memory(
+    self.width,
+    self.height,
+    4,
+    self.pixels,
+    options?,
+  )
+  match encoded {
+    Some(b) => b
+    None => raise ImageError::EncodeFailed("encoder rejected the HDR image data")
+  }
+}
+
+///|
+/// Encode `image` and write it to `path`.
+pub fn save_image(
+  path : String,
+  image : Image,
+  format : EncodeFormat,
+  options? : StbiwOptions,
+) -> Unit raise ImageError {
+  let bytes = image.encode(format, options?)
+  if !@shader.write_file_bytes(path, bytes) {
+    raise ImageError::EncodeFailed(path)
+  }
+}
+
+///|
+/// Encode a linear Radiance image and write it to `path`.
+pub fn save_hdr_image(
+  path : String,
+  image : HdrImage,
+  options? : StbiwOptions,
+) -> Unit raise ImageError {
+  let bytes = image.encode(options?)
+  if !@shader.write_file_bytes(path, bytes) {
+    raise ImageError::EncodeFailed(path)
+  }
 }
