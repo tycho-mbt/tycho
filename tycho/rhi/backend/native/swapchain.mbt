@@ -72,20 +72,45 @@ priv struct VkCmdState {
   mut render_h : Int
 }
 
-let g_swaps : Ref[Array[VkSwapState?]] = Ref([])
+// A swapchain belongs to the device that created it, so the kind is resolved
+// through the same enum the device table uses.
+priv enum NativeSwap {
+  Vk(VkSwapState)
+  Wgpu(WgpuSwapState)
+}
+
+let g_swaps : Ref[Array[NativeSwap?]] = Ref([])
 let g_cmds : Ref[Array[VkCmdState?]] = Ref([])
 
 fn store_swap(state : VkSwapState) -> UInt64 {
-  g_swaps.val.push(Some(state))
+  g_swaps.val.push(Some(NativeSwap::Vk(state)))
   g_swaps.val.length().to_uint64()
 }
 
-fn peek_swap(id : UInt64) -> VkSwapState? {
+fn store_wgpu_swap(state : WgpuSwapState) -> UInt64 {
+  g_swaps.val.push(Some(NativeSwap::Wgpu(state)))
+  g_swaps.val.length().to_uint64()
+}
+
+fn peek_native_swap(id : UInt64) -> NativeSwap? {
   let index = id.to_int() - 1
   if index < 0 || index >= g_swaps.val.length() {
     None
   } else {
     g_swaps.val[index]
+  }
+}
+
+fn peek_vk_swap(id : UInt64) -> VkSwapState? {
+  match peek_native_swap(id) {
+    Some(Vk(state)) => Some(state)
+    Some(Wgpu(_)) => {
+      set_error(
+        "swapchain \{id} belongs to a webgpu device: this entry point is Vulkan-only so far",
+      )
+      None
+    }
+    None => None
   }
 }
 
@@ -1136,8 +1161,9 @@ pub fn backend_device_create_swapchain_desc(
   dev : UInt64,
   desc : @types.SwapchainDesc,
 ) -> UInt64 {
-  match peek_vulkan(dev) {
-    Some(d) => create_swapchain_from_desc(d, desc)
+  match peek_native(dev) {
+    Some(Vulkan(d)) => create_swapchain_from_desc(d, desc)
+    Some(Wgpu(state)) => create_wgpu_swapchain(state, desc)
     None => {
       set_error("backend_device_create_swapchain_desc: unknown device id")
       (0 : UInt64)
@@ -1146,7 +1172,7 @@ pub fn backend_device_create_swapchain_desc(
 }
 
 pub fn backend_swapchain_begin_frame(id : UInt64) -> UInt64 {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => {
       let cmd = acquire_and_begin(s)
       if cmd == (0 : UInt64) {
@@ -1168,7 +1194,7 @@ pub fn backend_swapchain_begin_frame(id : UInt64) -> UInt64 {
 }
 
 pub fn backend_swapchain_begin_frame_commands(id : UInt64) -> UInt64 {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => acquire_and_begin(s)
     None => {
       set_error("backend_swapchain_begin_frame_commands: unknown swapchain id")
@@ -1178,7 +1204,7 @@ pub fn backend_swapchain_begin_frame_commands(id : UInt64) -> UInt64 {
 }
 
 pub fn backend_swapchain_end_frame(id : UInt64, cmd_id : UInt64) -> Int32 {
-  match (peek_swap(id), peek_cmd(cmd_id)) {
+  match (peek_vk_swap(id), peek_cmd(cmd_id)) {
     (Some(s), Some(c)) => submit_and_present(s, c)
     _ => {
       set_error("backend_swapchain_end_frame: unknown swapchain or command id")
@@ -1207,14 +1233,18 @@ pub fn backend_command_buffer_end_swapchain_pass(cmd_id : UInt64) -> Unit {
 }
 
 pub fn backend_swapchain_destroy(id : UInt64) -> Unit {
-  match peek_swap(id) {
-    Some(s) => swapchain_destroy(s, id)
+  match peek_native_swap(id) {
+    Some(Vk(s)) => swapchain_destroy(s, id)
+    Some(Wgpu(s)) => {
+      destroy_wgpu_swapchain(s)
+      g_swaps.val[id.to_int() - 1] = None
+    }
     None => set_error("backend_swapchain_destroy: unknown swapchain id")
   }
 }
 
 pub fn backend_swapchain_sync_size(id : UInt64) -> Int32 {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => swapchain_sync_size(s)
     None => {
       set_error("backend_swapchain_sync_size: unknown swapchain id")
@@ -1224,7 +1254,7 @@ pub fn backend_swapchain_sync_size(id : UInt64) -> Int32 {
 }
 
 pub fn backend_swapchain_readback(id : UInt64) -> FixedArray[Byte] {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => swapchain_readback(s)
     None => {
       set_error("backend_swapchain_readback: unknown swapchain id")
@@ -1234,15 +1264,17 @@ pub fn backend_swapchain_readback(id : UInt64) -> FixedArray[Byte] {
 }
 
 pub fn backend_swapchain_width(id : UInt64) -> Int32 {
-  match peek_swap(id) {
-    Some(s) => s.width
+  match peek_native_swap(id) {
+    Some(Vk(s)) => s.width
+    Some(Wgpu(s)) => s.width
     None => (0 : Int32)
   }
 }
 
 pub fn backend_swapchain_height(id : UInt64) -> Int32 {
-  match peek_swap(id) {
-    Some(s) => s.height
+  match peek_native_swap(id) {
+    Some(Vk(s)) => s.height
+    Some(Wgpu(s)) => s.height
     None => (0 : Int32)
   }
 }
@@ -1256,8 +1288,9 @@ pub fn backend_swapchain_framebuffer_size_b(id : UInt64) -> Int32 {
 }
 
 pub fn backend_swapchain_color_format(id : UInt64) -> @types.TextureFormat {
-  match peek_swap(id) {
-    Some(s) =>
+  match peek_native_swap(id) {
+    Some(Wgpu(s)) => s.format
+    Some(Vk(s)) =>
       if s.format == @vk.VK_FORMAT_B8G8R8A8_UNORM ||
         s.format == @vk.VK_FORMAT_B8G8R8A8_SRGB {
         @types.TextureFormat::BGRA8
@@ -1269,49 +1302,52 @@ pub fn backend_swapchain_color_format(id : UInt64) -> @types.TextureFormat {
 }
 
 pub fn backend_swapchain_depth_format(id : UInt64) -> @types.TextureFormat {
-  match peek_swap(id) {
-    Some(s) => s.depth_format
+  match peek_native_swap(id) {
+    Some(Vk(s)) => s.depth_format
+    Some(Wgpu(s)) => s.depth_format
     None => @types.TextureFormat::Depth32F
   }
 }
 
 pub fn backend_swapchain_has_depth(id : UInt64) -> Bool {
-  match peek_swap(id) {
-    Some(s) => s.has_depth
+  match peek_native_swap(id) {
+    Some(Vk(s)) => s.has_depth
+    Some(Wgpu(s)) => s.has_depth
     None => false
   }
 }
 
 pub fn backend_swapchain_window(id : UInt64) -> UInt64 {
-  match peek_swap(id) {
-    Some(s) => s.window_id
+  match peek_native_swap(id) {
+    Some(Vk(s)) => s.window_id
+    Some(Wgpu(s)) => s.window_id
     None => (0 : UInt64)
   }
 }
 
 pub fn backend_swapchain_content_scale(id : UInt64) -> Double {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => s.win.content_scale()
     None => (1.0 : Double)
   }
 }
 
 pub fn backend_swapchain_should_close(id : UInt64) -> Bool {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => s.win.should_close()
     None => true
   }
 }
 
 pub fn backend_swapchain_set_title(id : UInt64, title : String) -> Unit {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => s.win.set_title(title)
     None => ()
   }
 }
 
 pub fn backend_swapchain_set_fullscreen(id : UInt64, on : Bool) -> Unit {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => {
       s.win.set_fullscreen(on)
       s.fullscreen = on
@@ -1321,21 +1357,21 @@ pub fn backend_swapchain_set_fullscreen(id : UInt64, on : Bool) -> Unit {
 }
 
 pub fn backend_swapchain_is_fullscreen(id : UInt64) -> Bool {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => s.fullscreen
     None => false
   }
 }
 
 pub fn backend_swapchain_mouse_pos_a(id : UInt64) -> Double {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => s.win.mouse_pos().0
     None => (0.0 : Double)
   }
 }
 
 pub fn backend_swapchain_mouse_pos_b(id : UInt64) -> Double {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => s.win.mouse_pos().1
     None => (0.0 : Double)
   }
@@ -1345,14 +1381,14 @@ pub fn backend_swapchain_is_mouse_down(
   id : UInt64,
   button : @tycho_plat.MouseButton,
 ) -> Bool {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => s.win.is_mouse_down(button)
     None => false
   }
 }
 
 pub fn backend_swapchain_poll_events(id : UInt64) -> Array[@tycho_plat.Event] {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => s.win.poll_events()
     None => []
   }
@@ -1362,7 +1398,7 @@ pub fn backend_swapchain_set_cursor_mode(
   id : UInt64,
   mode : @tycho_plat.CursorMode,
 ) -> Unit {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => s.win.set_cursor_mode(mode)
     None => ()
   }
@@ -1372,21 +1408,21 @@ pub fn backend_swapchain_set_cursor_shape(
   id : UInt64,
   shape : @tycho_plat.CursorShape,
 ) -> Unit {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => s.win.set_cursor_shape(shape)
     None => ()
   }
 }
 
 pub fn backend_swapchain_clipboard_text(id : UInt64) -> String {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => s.win.clipboard_text()
     None => ""
   }
 }
 
 pub fn backend_swapchain_set_clipboard_text(id : UInt64, text : String) -> Unit {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => s.win.set_clipboard_text(text)
     None => ()
   }

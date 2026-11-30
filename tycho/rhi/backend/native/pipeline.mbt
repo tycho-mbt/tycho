@@ -1177,7 +1177,7 @@ pub fn backend_swapchain_create_pipeline_desc(
   id : UInt64,
   desc : @types.PipelineDesc,
 ) -> UInt64 {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => create_graphics_pipeline(s.d, desc, s.format)
     None => {
       set_error("swapchain create_pipeline_desc: unknown swapchain id")
@@ -1192,7 +1192,7 @@ pub fn backend_swapchain_create_pipeline(
   frag : FixedArray[UInt32],
   uniform_slots : Int32,
 ) -> UInt64 {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(s) => create_graphics_pipeline(
       s.d,
       @types.PipelineDesc::new(vert, frag, uniform_slots~),
@@ -1209,7 +1209,7 @@ pub fn backend_swapchain_create_mesh_pipeline(
   id : UInt64,
   _desc : @types.MeshPipelineDesc,
 ) -> UInt64 {
-  match peek_swap(id) {
+  match peek_vk_swap(id) {
     Some(_) => {
       set_error("mesh pipelines are not implemented yet")
       (0 : UInt64)

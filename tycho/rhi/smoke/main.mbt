@@ -656,6 +656,30 @@ fn wgpu_probe() -> Unit {
   }
 }
 
+fn wgpu_swapchain_probe() -> Unit {
+  // Surface + metadata only: the frame loop is the next WebGPU batch, so this
+  // asserts that creation, configuration and the format negotiation work.
+  let dev_desc = @types.DeviceDesc::new(
+    "tycho-rhi-wgpu-sc",
+    headless=true,
+    backend=@types.BackendKind::WebGpu,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(dev_desc)
+    let sc = dev.create_swapchain_desc(
+      @types.SwapchainDesc::new("tycho-rhi-wgpu-sc", 128, 128),
+    )
+    println(
+      "webgpu swapchain: \{sc.width()}x\{sc.height()} format=\{format_name(sc.color_format())} depth=\{sc.has_depth()}",
+    )
+    sc.destroy()
+    dev.destroy()
+    println("webgpu swapchain destroyed")
+  } catch {
+    _ => println("SKIP: no WebGPU swapchain (\{@rhi.last_backend_error()})")
+  }
+}
+
 fn backend_guard_probe() -> Unit {
   // DX12 is the backend that is still unported. Asking for it must fail loudly
   // instead of handing back a device that ignores the caller's choice.
@@ -684,6 +708,7 @@ fn main {
   uniform_probe()
   offscreen_probe()
   wgpu_probe()
+  wgpu_swapchain_probe()
   // Last: the guard intentionally fails, and `last_backend_error` is sticky.
   backend_guard_probe()
 }

@@ -425,7 +425,7 @@ pub fn backend_command_buffer_blit_to_swapchain(
   src_id : UInt64,
   swap_id : UInt64,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_texture(src_id), peek_swap(swap_id)) {
+  match (peek_cmd(cmd_id), peek_texture(src_id), peek_vk_swap(swap_id)) {
     (Some(c), Some(src), Some(s)) => {
       let d = c.s.d
       let dst_image = s.images[s.image_index]
