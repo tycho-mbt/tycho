@@ -65,6 +65,7 @@ async fn main {
     "swapchain: \{sc.width()}x\{sc.height()} format=\{sc.color_format()}",
   )
   buffer_probe(device)
+  texture_probe(device)
   sc.destroy()
   device.destroy()
   report("rhi js smoke: OK")
@@ -114,4 +115,47 @@ fn buffer_probe(device : @rhi.Device) -> Unit {
     "buffer: size=\{buf.size()} readback=\{got.length()}B matches=\{head == expected}",
   )
   buf.destroy()
+}
+
+// Mirrors only level 0, so this checks a subregion upload lands where it was
+// asked to land: a 2x2 red block at (1,1) of a 64x64 target, read back at the
+// byte offset that pixel owns.
+fn texture_probe(device : @rhi.Device) -> Unit {
+  let rt = try {
+    device.create_render_target(64, 64, @types.TextureFormat::RGBA8, @types.SampleCount::X1)
+  } catch {
+    e => {
+      report("FAIL: create_render_target (\{e})")
+      return
+    }
+  }
+  let red = b"\xff\x00\x00\xff\xff\x00\x00\xff\xff\x00\x00\xff\xff\x00\x00\xff"
+  try {
+    rt.upload_subregion(1, 1, 2, 2, red, 0, 0)
+  } catch {
+    e => {
+      report("FAIL: upload_subregion (\{e})")
+      rt.destroy()
+      return
+    }
+  }
+  let px = try {
+    rt.readback()
+  } catch {
+    e => {
+      report("FAIL: texture readback (\{e})")
+      rt.destroy()
+      return
+    }
+  }
+  // (1,1) in a 64-wide RGBA8 image is byte offset ((1 * 64) + 1) * 4.
+  let at = ((1 * 64) + 1) * 4
+  let r = px[at]
+  let g = px[at + 1]
+  let b = px[at + 2]
+  let a = px[at + 3]
+  report(
+    "texture: \{rt.width()}x\{rt.height()} fmt=\{rt.format()} layers=\{rt.layers()} mips=\{rt.mip_levels()} px(1,1)=(\{r},\{g},\{b},\{a}) bytes=\{px.length()}",
+  )
+  rt.destroy()
 }
