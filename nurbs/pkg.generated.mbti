@@ -36,6 +36,7 @@ pub(all) struct KnotVector {
   knots : FixedArray[Double]
 }
 pub fn KnotVector::basis_funs(Self, Int32, Int32, Double) -> FixedArray[Double]
+pub fn KnotVector::basis_one(Self, Int32, Int32, Int32, Double) -> Double
 pub fn KnotVector::ders_basis_funs(Self, Int32, Int32, Double, Int32) -> FixedArray[FixedArray[Double]]
 pub fn KnotVector::domain_end(Self, Int32) -> Double
 pub fn KnotVector::domain_start(Self, Int32) -> Double
@@ -55,6 +56,7 @@ pub fn NurbsCurve3::degree_elevate(Self) -> Self?
 pub fn NurbsCurve3::degree_reduce(Self, tol? : Double) -> Self?
 pub fn NurbsCurve3::derivatives(Self, Double, Int32) -> Array[@f64.DVec3]?
 pub fn NurbsCurve3::evaluate_many(Self, FixedArray[Double]) -> FixedArray[@f64.DVec3]?
+pub fn NurbsCurve3::fit(FixedArray[@f64.DVec3], Int32, num_cpts? : Int32, param? : ParamMethod) -> Self?
 pub fn NurbsCurve3::from_points(Int32, KnotVector, FixedArray[@f64.DVec3]) -> Self?
 pub fn NurbsCurve3::from_points_weights(Int32, KnotVector, FixedArray[@f64.DVec3], FixedArray[Double]) -> Self?
 pub fn NurbsCurve3::insert_knot(Self, Double, r? : Int32) -> Self?
@@ -74,6 +76,7 @@ pub(all) struct NurbsSurface3 {
   ctrlpts : FixedArray[@f64.DVec4]
 }
 pub fn NurbsSurface3::extrude(NurbsCurve3, @f64.DVec3) -> Self?
+pub fn NurbsSurface3::fit(FixedArray[@f64.DVec3], Int32, Int32, Int32, Int32, num_cpts_u? : Int32, num_cpts_v? : Int32) -> Self?
 pub fn NurbsSurface3::from_points(Int32, Int32, KnotVector, KnotVector, FixedArray[@f64.DVec3]) -> Self?
 pub fn NurbsSurface3::from_points_weights(Int32, Int32, KnotVector, KnotVector, FixedArray[@f64.DVec3], FixedArray[Double]) -> Self?
 pub fn NurbsSurface3::loft(Array[NurbsCurve3], degree_v? : Int32) -> Self?

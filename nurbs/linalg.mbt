@@ -83,3 +83,81 @@ fn lu_solve(a : DMat, b : FixedArray[Double]) -> FixedArray[Double]? {
   }
   Some(x)
 }
+
+///|
+/// Least-squares solve of an overdetermined m x n system (m >= n) via Householder
+/// QR: minimizes ||A x - b||. Preferred over normal equations (N^T N) because it
+/// does not square the condition number (design D4). None if rank-deficient.
+fn qr_solve(a : DMat, b : FixedArray[Double]) -> FixedArray[Double]? {
+  let m = a.rows
+  let n = a.cols
+  if m < n || b.length() != m {
+    return None
+  }
+  let r : FixedArray[Double] = FixedArray::make(m * n, 0.0)
+  for i = 0; i < m * n; i = i + 1 {
+    r[i] = a.data[i]
+  }
+  let qty : FixedArray[Double] = FixedArray::make(m, 0.0)
+  for i = 0; i < m; i = i + 1 {
+    qty[i] = b[i]
+  }
+  for k = 0; k < n; k = k + 1 {
+    let mut norm = 0.0
+    for i = k; i < m; i = i + 1 {
+      norm = norm + r[i * n + k] * r[i * n + k]
+    }
+    norm = norm.sqrt()
+    if norm < 1.0e-14 {
+      return None
+    }
+    let alpha = if r[k * n + k] > 0.0 { -norm } else { norm }
+    let v : FixedArray[Double] = FixedArray::make(m, 0.0)
+    for i = k; i < m; i = i + 1 {
+      v[i] = r[i * n + k]
+    }
+    v[k] = v[k] - alpha
+    let mut vnorm2 = 0.0
+    for i = k; i < m; i = i + 1 {
+      vnorm2 = vnorm2 + v[i] * v[i]
+    }
+    if vnorm2 > 1.0e-28 {
+      for j = k; j < n; j = j + 1 {
+        let mut dot = 0.0
+        for i = k; i < m; i = i + 1 {
+          dot = dot + v[i] * r[i * n + j]
+        }
+        let f = 2.0 * dot / vnorm2
+        for i = k; i < m; i = i + 1 {
+          r[i * n + j] = r[i * n + j] - f * v[i]
+        }
+      }
+      let mut dot = 0.0
+      for i = k; i < m; i = i + 1 {
+        dot = dot + v[i] * qty[i]
+      }
+      let f = 2.0 * dot / vnorm2
+      for i = k; i < m; i = i + 1 {
+        qty[i] = qty[i] - f * v[i]
+      }
+    }
+    r[k * n + k] = alpha
+    for i = k + 1; i < m; i = i + 1 {
+      r[i * n + k] = 0.0
+    }
+  }
+  let x : FixedArray[Double] = FixedArray::make(n, 0.0)
+  let mut i = n - 1
+  while i >= 0 {
+    let mut sum = qty[i]
+    for j = i + 1; j < n; j = j + 1 {
+      sum = sum - r[i * n + j] * x[j]
+    }
+    if r[i * n + i].abs() < 1.0e-14 {
+      return None
+    }
+    x[i] = sum / r[i * n + i]
+    i = i - 1
+  }
+  Some(x)
+}

@@ -304,12 +304,12 @@ fn transport_frame(
 ///|
 /// A reference unit normal perpendicular to unit tangent `t`.
 fn reference_normal(t : @f64.DVec3) -> @f64.DVec3 {
-  let ref = if t.z.abs() < 0.9 {
+  let ref_vec = if t.z.abs() < 0.9 {
     @f64.DVec3::unit_z()
   } else {
     @f64.DVec3::unit_x()
   }
-  ref.cross(t).normalize()
+  ref_vec.cross(t).normalize()
 }
 
 ///|

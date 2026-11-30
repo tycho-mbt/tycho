@@ -106,6 +106,30 @@ pub fn KnotVector::basis_funs(
 }
 
 ///|
+/// Evaluate a single basis function N_{j,degree}(u). `n` is the last control
+/// point index. Returns 0 outside the support or domain.
+pub fn KnotVector::basis_one(
+  self : KnotVector,
+  degree : Int,
+  n : Int,
+  j : Int,
+  u : Double,
+) -> Double {
+  if j < 0 || j > n {
+    return 0.0
+  }
+  if u < self.knots[degree] || u > self.knots[n + 1] {
+    return 0.0
+  }
+  let span = self.find_span(degree, n, u)
+  if j < span - degree || j > span {
+    return 0.0
+  }
+  let basis = self.basis_funs(span, degree, u)
+  basis[j - (span - degree)]
+}
+
+///|
 /// Algorithm A2.3: derivatives of the nonzero basis functions up to order `d`
 /// (d <= degree). Returns a (d+1) x (degree+1) row-major table: ders[k][j] is
 /// the k-th derivative of N_{span-degree+j}. Row 0 equals `basis_funs`.
