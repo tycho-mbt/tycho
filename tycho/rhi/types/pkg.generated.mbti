@@ -430,6 +430,7 @@ pub(all) enum TextureFormat {
   Depth32F
   Depth24Stencil8
 }
+pub impl Show for TextureFormat
 
 pub(all) struct TextureUsage {
   // private fields
