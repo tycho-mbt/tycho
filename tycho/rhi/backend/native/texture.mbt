@@ -37,7 +37,12 @@ priv enum NativeTexture {
 }
 
 let g_textures : Ref[Array[NativeTexture?]] = Ref([])
-let g_samplers : Ref[Array[VkSamplerState?]] = Ref([])
+priv enum NativeSampler {
+  Vk(VkSamplerState)
+  Wgpu(WgpuSamplerState)
+}
+
+let g_samplers : Ref[Array[NativeSampler?]] = Ref([])
 
 fn store_texture(state : VkTextureState) -> UInt64 {
   g_textures.val.push(Some(NativeTexture::Vk(state)))
@@ -72,16 +77,34 @@ fn peek_vk_texture(id : UInt64) -> VkTextureState? {
 }
 
 fn store_sampler(state : VkSamplerState) -> UInt64 {
-  g_samplers.val.push(Some(state))
+  g_samplers.val.push(Some(NativeSampler::Vk(state)))
   g_samplers.val.length().to_uint64()
 }
 
-fn peek_sampler(id : UInt64) -> VkSamplerState? {
+fn store_wgpu_sampler(state : WgpuSamplerState) -> UInt64 {
+  g_samplers.val.push(Some(NativeSampler::Wgpu(state)))
+  g_samplers.val.length().to_uint64()
+}
+
+fn peek_native_sampler(id : UInt64) -> NativeSampler? {
   let index = id.to_int() - 1
   if index < 0 || index >= g_samplers.val.length() {
     None
   } else {
     g_samplers.val[index]
+  }
+}
+
+fn peek_vk_sampler(id : UInt64) -> VkSamplerState? {
+  match peek_native_sampler(id) {
+    Some(Vk(state)) => Some(state)
+    Some(Wgpu(_)) => {
+      set_error(
+        "sampler \{id} belongs to a webgpu device: this entry point is Vulkan-only so far",
+      )
+      None
+    }
+    None => None
   }
 }
 
@@ -1184,21 +1207,16 @@ pub fn backend_texture_destroy(id : UInt64) -> Unit {
 }
 
 pub fn backend_device_create_sampler(dev : UInt64) -> UInt64 {
-  match peek_vulkan(dev) {
-    Some(d) => create_sampler(d, @types.SamplerDesc::new())
-    None => {
-      set_error("create_sampler: unknown device id")
-      (0 : UInt64)
-    }
-  }
+  backend_device_create_sampler_desc(dev, @types.SamplerDesc::new())
 }
 
 pub fn backend_device_create_sampler_desc(
   dev : UInt64,
   desc : @types.SamplerDesc,
 ) -> UInt64 {
-  match peek_vulkan(dev) {
-    Some(d) => create_sampler(d, desc)
+  match peek_native(dev) {
+    Some(Vulkan(d)) => create_sampler(d, desc)
+    Some(Wgpu(state)) => create_wgpu_sampler(state, desc)
     None => {
       set_error("create_sampler_desc: unknown device id")
       (0 : UInt64)
@@ -1207,7 +1225,15 @@ pub fn backend_device_create_sampler_desc(
 }
 
 pub fn backend_sampler_destroy(id : UInt64) -> Unit {
-  match peek_sampler(id) {
+  match peek_native_sampler(id) {
+    Some(Wgpu(s)) => {
+      destroy_wgpu_sampler(s)
+      g_samplers.val[id.to_int() - 1] = None
+      return
+    }
+    _ => ()
+  }
+  match peek_vk_sampler(id) {
     None => set_error("sampler destroy: unknown sampler id")
     Some(s) => {
       (s.d.dfn.vkDestroySampler)(

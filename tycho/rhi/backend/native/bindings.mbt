@@ -56,7 +56,7 @@ fn write_image_descriptor(
     Some(t) => {
       let info = @vk.VkDescriptorImageInfo::new()
       if sampler_id != (0 : UInt64) {
-        match peek_sampler(sampler_id) {
+        match peek_vk_sampler(sampler_id) {
           Some(s) => info.set_sampler(s.sampler)
           None => set_error("descriptor write: unknown sampler id")
         }

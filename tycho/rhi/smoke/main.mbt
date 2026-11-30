@@ -804,6 +804,37 @@ fn attachment_probe() -> Unit {
   }
 }
 
+fn wgpu_sampler_probe() -> Unit {
+  let dev_desc = @types.DeviceDesc::new(
+    "tycho-rhi-wgpu-smp",
+    headless=true,
+    backend=@types.BackendKind::WebGpu,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(dev_desc)
+    let plain = dev.create_sampler()
+    let repeat = dev.create_sampler_desc(
+      @types.SamplerDesc::new(address=@types.AddressMode::Repeat),
+    )
+    // Border addressing has no WebGPU equivalent and must be refused.
+    let border_refused = try {
+      let _ = dev.create_sampler_desc(
+        @types.SamplerDesc::new(address=@types.AddressMode::ClampToBorder),
+      )
+      0
+    } catch {
+      _ => 1
+    }
+    println("webgpu sampler: border_refused=\{border_refused}")
+    plain.destroy()
+    repeat.destroy()
+    dev.destroy()
+    println("webgpu sampler destroyed")
+  } catch {
+    _ => println("SKIP: no WebGPU sampler (\{@rhi.last_backend_error()})")
+  }
+}
+
 fn backend_guard_probe() -> Unit {
   // DX12 is the backend that is still unported. Asking for it must fail loudly
   // instead of handing back a device that ignores the caller's choice.
@@ -836,6 +867,7 @@ fn main {
   wgpu_buffer_probe()
   wgpu_texture_probe()
   attachment_probe()
+  wgpu_sampler_probe()
   // Last: the guard intentionally fails, and `last_backend_error` is sticky.
   backend_guard_probe()
 }
