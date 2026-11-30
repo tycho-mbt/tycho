@@ -142,6 +142,7 @@ priv enum SamplerBackend {
   VkSampler(VkSamplerState)
   /// A slot in the DX12 device's shader-visible sampler heap.
   Dx12Sampler(@dx12.Sampler)
+  WgpuSampler(@wgpu.Sampler)
 }
 
 ///|
@@ -155,6 +156,8 @@ fn Sampler::vk(self : Sampler) -> VkSamplerState raise RhiError {
     VkSampler(state) => state
     Dx12Sampler(_) =>
       raise RhiError::BackendUnsupported("expected a Vulkan sampler, found a DX12 one")
+    WgpuSampler(_) =>
+      raise RhiError::BackendUnsupported("expected a Vulkan sampler, found a WebGPU one")
   }
 }
 
@@ -1651,7 +1654,7 @@ pub fn Device::create_sampler_desc(
       }
     }
     VkDevice(_) => { backend: VkSampler(vk_sampler_create(self.vk(), desc)) }
-    WgpuDevice(_) => raise RhiError::BackendUnsupported("the WebGPU backend creates no samplers yet")
+    WgpuDevice(state) => { backend: WgpuSampler(wgpu_sampler_create(state, desc)) }
   }
 }
 
@@ -1660,6 +1663,7 @@ pub fn Sampler::destroy(self : Sampler) -> Unit {
   match self.backend {
     VkSampler(s) => enqueue_delete(s.device, DeleteSampler(s.sampler))
     Dx12Sampler(sampler) => sampler.destroy()
+    WgpuSampler(sampler) => sampler.destroy()
   }
 }
 
@@ -1981,7 +1985,7 @@ pub fn CommandBuffer::bind_texture(
           // the sampler table right after that; both are bound here.
           let dx12_sampler = match sampler.backend {
             Dx12Sampler(sampler) => Some(sampler)
-            VkSampler(_) => None
+            VkSampler(_) | WgpuSampler(_) => None
           }
           // Slot i owns the root table right after the root CBVs; the sampler
           // table follows every texture slot.
@@ -1994,7 +1998,13 @@ pub fn CommandBuffer::bind_texture(
         }
         _ => self.fail_later("bind_texture mixes pipelines/textures from different backends")
       }
-    WgpuCommands(cmd) => wgpu_unsupported(cmd, "texture bindings")
+    WgpuCommands(cmd) =>
+      match (pipeline.backend, texture.backend, sampler.backend) {
+        (WgpuPipeline(pipe), WgpuTexture(tex), WgpuSampler(samp)) =>
+          wgpu_bind_texture(cmd, pipe, slot, tex, samp)
+        _ =>
+          self.fail_later("bind_texture received non-WebGPU objects on a WebGPU command buffer")
+      }
   }
 }
 

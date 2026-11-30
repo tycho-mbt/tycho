@@ -30,6 +30,10 @@ priv struct WgpuPipelineState {
   strides : FixedArray[Int]
   /// WGSL `@binding` number per RHI uniform slot, from `desc.uniform_bindings`.
   uniform_bindings : FixedArray[Int]
+  /// WGSL `@binding` number per RHI texture slot. WebGPU separates textures and
+  /// samplers, so slot `k`'s sampler lives at `texture_bindings[k] + texture_slots`.
+  texture_bindings : FixedArray[Int]
+  texture_slots : Int
 }
 
 ///|
@@ -59,6 +63,9 @@ priv struct WgpuCommandState {
   /// Uniforms recorded by `bind_uniform`, keyed by WGSL binding number. They are
   /// turned into a `WGPUBindGroup` lazily, right before the next draw.
   pending_uniforms : Array[(Int, @wgpu.Buffer, Int, Int)]
+  /// Textures recorded by `bind_texture` as (texture binding, texture, sampler
+  /// binding, sampler).
+  pending_textures : Array[(Int, @wgpu.Texture, Int, @wgpu.Sampler)]
   mut bind_group : @wgpu.BindGroup?
   /// The acquired back buffer, set only for frames driven by a swapchain. It is
   /// borrowed from the surface and released with the frame.
@@ -322,12 +329,9 @@ fn wgpu_pipeline_create(
   state : WgpuDeviceState,
   desc : PipelineDesc,
 ) -> WgpuPipelineState raise RhiError {
-  if desc.texture_slots > 0 ||
-    desc.storage_slots > 0 ||
-    desc.storage_image_slots > 0 ||
-    desc.accel_slots > 0 {
+  if desc.storage_slots > 0 || desc.storage_image_slots > 0 || desc.accel_slots > 0 {
     raise RhiError::BackendUnsupported(
-      "the WebGPU backend binds no textures, storage buffers or acceleration structures yet",
+      "the WebGPU backend binds no storage buffers, storage images or acceleration structures yet",
     )
   }
   if desc.push_constant_size > 0 {
@@ -400,6 +404,12 @@ fn wgpu_pipeline_create(
     pipe,
     strides,
     uniform_bindings: resolve_slot_bindings(desc.uniform_slots, desc.uniform_bindings, 0),
+    texture_bindings: resolve_slot_bindings(
+      desc.texture_slots,
+      desc.texture_bindings,
+      desc.uniform_slots,
+    ),
+    texture_slots: desc.texture_slots,
   }
 }
 
@@ -428,18 +438,23 @@ fn wgpu_texture_create(
   if is_depth && desc.format != TextureFormat::Depth32F {
     raise RhiError::BackendUnsupported("the WebGPU depth path only allocates Depth32F so far")
   }
-  if data.length() > 0 {
-    raise RhiError::BackendUnsupported(
-      "texture uploads are not implemented on the WebGPU backend yet",
-    )
-  }
   let tex = try {
-    state.device.create_texture(
-      desc.width,
-      desc.height,
-      format=wgpu_texture_format(desc.format),
-      usage=wgpu_texture_usage(desc.usage),
-    )
+    if data.length() > 0 {
+      state.device.create_texture_with_data(
+        desc.width,
+        desc.height,
+        format=wgpu_texture_format(desc.format),
+        usage=wgpu_texture_usage(desc.usage),
+        data~,
+      )
+    } else {
+      state.device.create_texture(
+        desc.width,
+        desc.height,
+        format=wgpu_texture_format(desc.format),
+        usage=wgpu_texture_usage(desc.usage),
+      )
+    }
   } catch {
     e => raise wgpu_fail("creating the WebGPU texture", e)
   }
@@ -478,6 +493,7 @@ fn wgpu_commands_create(state : WgpuDeviceState) -> WgpuCommandState raise RhiEr
     bound: None,
     in_pass: false,
     pending_uniforms: [],
+    pending_textures: [],
     bind_group: None,
     target: None,
     error: None,
@@ -721,6 +737,79 @@ fn wgpu_bind_vertex(
 }
 
 ///|
+fn wgpu_filter(filter : Filter) -> @wgpu.Filter {
+  match filter {
+    Filter::Nearest => @wgpu.Filter::Nearest
+    Filter::Linear => @wgpu.Filter::Linear
+  }
+}
+
+///|
+fn wgpu_compare_op(op : CompareOp) -> @wgpu.CompareOp {
+  match op {
+    CompareOp::Never => @wgpu.CompareOp::Never
+    CompareOp::Less => @wgpu.CompareOp::Less
+    CompareOp::Equal => @wgpu.CompareOp::Equal
+    CompareOp::LessEqual => @wgpu.CompareOp::LessEqual
+    CompareOp::Greater => @wgpu.CompareOp::Greater
+    CompareOp::NotEqual => @wgpu.CompareOp::NotEqual
+    CompareOp::GreaterEqual => @wgpu.CompareOp::GreaterEqual
+    CompareOp::Always => @wgpu.CompareOp::Always
+  }
+}
+
+///|
+fn wgpu_sampler_create(
+  state : WgpuDeviceState,
+  desc : SamplerDesc,
+) -> @wgpu.Sampler raise RhiError {
+  let address = match desc.address {
+    AddressMode::Repeat => @wgpu.AddressMode::Repeat
+    AddressMode::ClampToEdge => @wgpu.AddressMode::ClampToEdge
+    AddressMode::ClampToBorder =>
+      raise RhiError::BackendUnsupported("WebGPU has no border address mode")
+  }
+  let webgpu_desc : @wgpu.SamplerDesc = {
+    mag: wgpu_filter(desc.mag),
+    min: wgpu_filter(desc.min),
+    mipmap: wgpu_filter(desc.mipmap),
+    address,
+    min_lod: desc.min_lod,
+    max_lod: desc.max_lod,
+    anisotropy: desc.anisotropy,
+    compare: match desc.compare_op {
+      Some(op) => Some(wgpu_compare_op(op))
+      None => None
+    },
+  }
+  try {
+    state.device.create_sampler(desc=webgpu_desc)
+  } catch {
+    e => raise wgpu_fail("creating the WebGPU sampler", e)
+  }
+}
+
+///|
+fn wgpu_bind_texture(
+  cmd : WgpuCommandState,
+  pipe : WgpuPipelineState,
+  slot : Int,
+  texture : WgpuTextureState,
+  sampler : @wgpu.Sampler,
+) -> Unit {
+  if slot < 0 || slot >= pipe.texture_bindings.length() {
+    wgpu_unsupported(cmd, "binding a texture to a slot the pipeline does not declare")
+    return
+  }
+  let texture_binding = pipe.texture_bindings[slot]
+  // Textures and samplers are separate bindings in WGSL; the RHI pairs them per
+  // slot, so the sampler table starts after the texture table.
+  let sampler_binding = texture_binding + pipe.texture_slots
+  cmd.pending_textures.push((texture_binding, texture.tex, sampler_binding, sampler))
+  wgpu_release_bind_group(cmd)
+}
+
+///|
 fn wgpu_bind_index(
   cmd : WgpuCommandState,
   buffer : WgpuBufferState,
@@ -776,7 +865,7 @@ fn wgpu_bind_uniform(
 /// Turns the recorded uniforms into a bind group and sets it on the pass. Called
 /// right before a draw, which is the last moment before the layout is needed.
 fn wgpu_flush_bindings(cmd : WgpuCommandState) -> Unit {
-  if cmd.pending_uniforms.length() == 0 {
+  if cmd.pending_uniforms.length() == 0 && cmd.pending_textures.length() == 0 {
     return
   }
   let pipe = match cmd.bound {
@@ -793,17 +882,22 @@ fn wgpu_flush_bindings(cmd : WgpuCommandState) -> Unit {
       return
     }
   }
-  let entries : Array[@wgpu.UniformBinding] = []
+  let entries : Array[@wgpu.BindEntry] = []
   for entry in cmd.pending_uniforms {
     let (binding, buffer, offset, size) = entry
     entries.push(
-      @wgpu.UniformBinding::new(
+      @wgpu.BindEntry::uniform(
         binding,
         buffer,
         offset=offset,
         size=if size > 0 { size } else { 0 },
       ),
     )
+  }
+  for entry in cmd.pending_textures {
+    let (texture_binding, texture, sampler_binding, sampler) = entry
+    entries.push(@wgpu.BindEntry::texture(texture_binding, texture))
+    entries.push(@wgpu.BindEntry::sampler(sampler_binding, sampler))
   }
   let group = try {
     pipe.pipe.create_bind_group(entries)
@@ -814,6 +908,7 @@ fn wgpu_flush_bindings(cmd : WgpuCommandState) -> Unit {
     }
   }
   cmd.pending_uniforms.clear()
+  cmd.pending_textures.clear()
   wgpu_release_bind_group(cmd)
   cmd.bind_group = Some(group)
   try {
@@ -996,6 +1091,7 @@ fn wgpu_begin_frame_commands(sc : WgpuSwapchainState) -> WgpuCommandState raise 
     bound: None,
     in_pass: false,
     pending_uniforms: [],
+    pending_textures: [],
     bind_group: None,
     target: Some(target),
     error: None,
