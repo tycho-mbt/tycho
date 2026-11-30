@@ -6,7 +6,7 @@ license = "Apache-2.0"
 
 readme = "README.md"
 
-repository = "https://github.com/tycho-mbt/tycho"
+repository = "https://github.com/tycho-mbt/math"
 
 description = "Tycho Math — zero-dependency pure-MoonBit fixed-dimension graphics & geometry math (glam/GLM-inspired, column-major, clip-space aware)"
 

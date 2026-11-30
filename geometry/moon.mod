@@ -6,7 +6,7 @@ license = "Apache-2.0"
 
 readme = "README.md"
 
-repository = "https://github.com/tycho-mbt/tycho"
+repository = "https://github.com/tycho-mbt/geometry"
 
 description = "Tycho Geometry — zero-dependency pure-MoonBit mesh data, parametric primitive generators, and geometry-only format IO (OBJ)"
 

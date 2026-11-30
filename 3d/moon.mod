@@ -8,7 +8,7 @@ preferred_target = "native"
 
 readme = "README.md"
 
-repository = "https://github.com/tycho-mbt/tycho"
+repository = "https://github.com/tycho-mbt/3d"
 
 description = "Tycho 3D — three.js-inspired pure-MoonBit scene graph, cameras, materials, lights, shadows, and forward PBR renderer over laplaceliu/tycho"
 

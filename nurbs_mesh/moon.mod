@@ -6,7 +6,7 @@ license = "Apache-2.0"
 
 readme = "README.md"
 
-repository = "https://github.com/tycho-mbt/tycho"
+repository = "https://github.com/tycho-mbt/nurbs_mesh"
 
 description = "Tycho NURBS Mesh — optional adapter converting tycho_nurbs tessellation to tycho_geometry MeshData (ports & adapters)"
 
