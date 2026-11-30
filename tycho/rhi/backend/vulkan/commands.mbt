@@ -34,7 +34,7 @@ fn peek_fence(id : UInt64) -> VkFenceState? {
 // ---------------------------------------------------------------- state
 
 fn render_extent(c : VkCmdState) -> (Int, Int) {
-  (c.s.width, c.s.height)
+  (c.render_w, c.render_h)
 }
 
 fn clamp_scissor(

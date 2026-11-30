@@ -64,6 +64,12 @@ priv struct VkCmdState {
   // Monotonic per-frame generation used to decide when descriptor sets need a
   // rewrite (one set per recorded frame).
   gen : UInt64
+  // Offscreen render pass state. Empty for the swapchain pass, which clears and
+  // stores its own image.
+  mut active_colors : Array[@types.RenderTargetDesc]
+  mut active_depth : @types.DepthTargetDesc?
+  mut render_w : Int
+  mut render_h : Int
 }
 
 let g_swaps : Ref[Array[VkSwapState?]] = Ref([])
@@ -907,6 +913,10 @@ fn acquire_and_begin(s : VkSwapState) -> UInt64 {
       image_initialized: false,
       bound: None,
       gen: s.frame_gen,
+      active_colors: [],
+      active_depth: None,
+      render_w: s.width,
+      render_h: s.height,
     },
   )
 }

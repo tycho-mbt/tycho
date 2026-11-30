@@ -545,6 +545,90 @@ fn uniform_probe() -> Unit {
   println("uniform backend last error: \"\{@rhi.last_backend_error()}\"")
 }
 
+
+fn offscreen_probe() -> Unit {
+  let dev_desc = @types.DeviceDesc::new("tycho-rhi-offscreen")
+  let sc_desc = @types.SwapchainDesc::new(
+    "tycho-rhi-offscreen",
+    256,
+    256,
+    clear_color=@types.ClearColor::rgba(0.0, 0.0, 0.0, 1.0),
+    enable_readback=true,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(dev_desc)
+    let sc = dev.create_swapchain_desc(sc_desc)
+    let vert = @shader.compile_shader(TRIANGLE_VERT, @shader.ShaderStage::Vertex)
+    let frag = @shader.compile_shader(
+      TRIANGLE_FRAG,
+      @shader.ShaderStage::Fragment,
+    )
+    let pipe = sc.create_pipeline_desc(
+      @types.PipelineDesc::new(
+        vert,
+        frag,
+        vertex_formats=[@types.VertexFormat::Float2],
+      ),
+    )
+    let vb = dev.create_buffer(24, @types.BufferKind::Vertex)
+    vb.upload_floats(
+      [(-0.5 : Float), (-0.5 : Float), (0.5 : Float), (-0.5 : Float), (0.0 : Float), (0.5 : Float)],
+      0,
+      6,
+    )
+    // Offscreen target: renderable, sampleable and readable.
+    let target = dev.create_texture_desc(
+      @types.TextureDesc::new(
+        128,
+        128,
+        @types.TextureFormat::RGBA8,
+        usage=@types.TextureUsage::render_attachment()
+          .combine(@types.TextureUsage::sampled())
+          .combine(@types.TextureUsage::copy_src()),
+      ),
+      b"",
+    )
+    let cmd = sc.begin_frame_commands()
+    cmd.begin_render_pass(
+      [@types.RenderTargetDesc::new(target.id())],
+      @types.DepthTargetDesc::new(0),
+    )
+    println("offscreen begin_render_pass: ok")
+    cmd.bind_pipeline(pipe)
+    cmd.bind_vertex(0, vb, 0)
+    cmd.draw(3, 1)
+    cmd.end_render_pass()
+    cmd.blit_to_swapchain(target, sc)
+    sc.end_frame(cmd)
+    // The offscreen texture should hold the triangle after the pass.
+    let offscreen = target.readback()
+    let off_pixels = offscreen.length()
+    // The offscreen target is RGBA8, so byte 0 is red and byte 2 is blue; the
+    // swapchain is BGRA8, hence the opposite mapping below.
+    let or = if off_pixels >= 4 { offscreen[((64 * 128) + 64) * 4].to_int() } else { -1 }
+    let ob = if off_pixels >= 4 { offscreen[((64 * 128) + 64) * 4 + 2].to_int() } else { -1 }
+    println("offscreen centre: r=\{or} b=\{ob} (expect 64/191), bytes=\{off_pixels}")
+    // The swapchain should show the blitted copy.
+    let presented = sc.readback()
+    let pb = presented[((128 * 256) + 128) * 4].to_int()
+    let pr = presented[((128 * 256) + 128) * 4 + 2].to_int()
+    println("blit centre: b=\{pb} r=\{pr} (expect 191/64)")
+    if ob == 191 && or == 64 && pb == 191 && pr == 64 {
+      println("offscreen + blit: OK")
+    } else {
+      println("offscreen + blit: MISMATCH")
+    }
+    target.destroy()
+    vb.destroy()
+    pipe.destroy()
+    sc.destroy()
+    dev.destroy()
+  } catch {
+    _ => println("SKIP: offscreen probe needs a display and a Vulkan 1.3 device")
+  }
+  println("offscreen backend last error: \"\{@rhi.last_backend_error()}\"")
+}
+
 fn main {
   device_probe()
   swapchain_probe()
@@ -554,4 +638,5 @@ fn main {
   pipeline_probe()
   triangle_probe()
   uniform_probe()
+  offscreen_probe()
 }

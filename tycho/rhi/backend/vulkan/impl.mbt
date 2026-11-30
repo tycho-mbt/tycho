@@ -25,27 +25,11 @@ pub fn backend_bindless_heap_unregister_texture(_0 : UInt64, _1 : Int32) -> Unit
   ()
 }
 
-pub fn backend_command_buffer_begin_render_pass(_0 : UInt64, _1 : Array[@types.RenderTargetDesc], _2 : @types.DepthTargetDesc) -> Int32 {
-  0
-}
-
-pub fn backend_command_buffer_blit_texture(_0 : UInt64, _1 : UInt64, _2 : UInt64, _3 : @types.Filter) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_blit_to_swapchain(_0 : UInt64, _1 : UInt64, _2 : UInt64) -> Unit {
-  ()
-}
-
 pub fn backend_command_buffer_draw_mesh_tasks(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : Int32) -> Unit {
   ()
 }
 
 pub fn backend_command_buffer_draw_mesh_tasks_indirect(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : Int32, _4 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_end_render_pass(_0 : UInt64) -> Unit {
   ()
 }
 
@@ -255,10 +239,6 @@ pub fn backend_render_pass_set_viewport(_0 : UInt64, _1 : Float, _2 : Float, _3 
 
 pub fn backend_render_pass_transition_for_sampling(_0 : UInt64, _1 : UInt64) -> Unit {
   ()
-}
-
-pub fn backend_swapchain_present_texture(_0 : UInt64, _1 : UInt64) -> Int32 {
-  0
 }
 
 pub fn backend_timestamp_pool_destroy(_0 : UInt64) -> Unit {
