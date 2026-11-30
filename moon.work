@@ -8,6 +8,7 @@ members = [
   "math",
   "geometry",
   "nurbs",
+  "nurbs_mesh",
   "3d",
   "2d",
   "ui",

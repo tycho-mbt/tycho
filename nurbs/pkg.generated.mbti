@@ -65,10 +65,33 @@ pub fn NurbsCurve3::remove_knot(Self, Double, tol? : Double, r? : Int32) -> Self
 pub fn NurbsCurve3::split(Self, Double) -> (Self, Self)?
 pub fn NurbsCurve3::weights(Self) -> FixedArray[Double]
 
+pub(all) struct NurbsSurface3 {
+  degree_u : Int32
+  degree_v : Int32
+  knots_u : KnotVector
+  knots_v : KnotVector
+  ctrlpts : FixedArray[@f64.DVec4]
+}
+pub fn NurbsSurface3::from_points(Int32, Int32, KnotVector, KnotVector, FixedArray[@f64.DVec3]) -> Self?
+pub fn NurbsSurface3::from_points_weights(Int32, Int32, KnotVector, KnotVector, FixedArray[@f64.DVec3], FixedArray[Double]) -> Self?
+pub fn NurbsSurface3::new(Int32, Int32, KnotVector, KnotVector, FixedArray[@f64.DVec4]) -> Self?
+pub fn NurbsSurface3::normal_at(Self, Double, Double) -> @f64.DVec3?
+pub fn NurbsSurface3::num_u(Self) -> Int32
+pub fn NurbsSurface3::num_v(Self) -> Int32
+pub fn NurbsSurface3::point_at(Self, Double, Double) -> @f64.DVec3?
+pub fn NurbsSurface3::tessellate(Self, Int32, Int32) -> Tessellation?
+
 pub enum ParamMethod {
   Uniform
   ChordLength
   Centripetal
+}
+
+pub(all) struct Tessellation {
+  positions : FixedArray[@f64.DVec3]
+  normals : FixedArray[@f64.DVec3]
+  uvs : FixedArray[@f64.DVec2]
+  indices : FixedArray[UInt32]
 }
 
 // Type aliases

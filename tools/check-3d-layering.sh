@@ -25,6 +25,9 @@ check_imports "geometry" "$ROOT/geometry/moon.pkg" '^(laplaceliu/tycho_math$|moo
 # nurbs core is math-only (root + f64 subpackage); the optional mesh adapter
 # lives in a separate module so the kernel never depends on geometry.
 check_imports "nurbs" "$ROOT/nurbs/moon.pkg" '^(laplaceliu/tycho_math|moonbitlang/core/)'
+# nurbs_mesh adapter may depend on nurbs + geometry + math only (no RHI/2d/ui).
+check_imports "nurbs_mesh" "$ROOT/nurbs_mesh/moon.pkg" \
+  '^(laplaceliu/tycho_nurbs$|laplaceliu/tycho_geometry$|laplaceliu/tycho_math|moonbitlang/core/)'
 check_imports "3d" "$ROOT/3d/moon.pkg" \
   '^(laplaceliu/tycho$|laplaceliu/tycho_math$|laplaceliu/tycho_geometry$|laplaceliu/tycho_image$|laplaceliu/tycho/pool$|moonbitlang/core/)'
 

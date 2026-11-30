@@ -13,9 +13,9 @@ meta-repo), not the ADR-004 organization-constrained variant.
 | **D3 — exact / approximate split** | `knot.mbt`, `bspline.mbt`, `curve.mbt`, `operations.mbt` are the **exact** layer: polynomial/rational identities with **no tolerance parameter**. `removal.mbt` (knot removal) is the first **approximate** operation: tolerance-driven, tested by residuals. Future `fit`/`intersect`/`closest` join this layer. |
 | **D4 — batch hot path** | `BSpline::evaluate_many` / `NurbsCurve3::evaluate_many` walk sorted parameters with a monotonically advancing knot span, amortizing span search for tessellation and arc-length sweeps. |
 
-## Current status — M0 complete
+## Current status — M0 complete · M1 in progress
 
-Implemented and tested (41 tests, green on `native` / `wasm` / `js`):
+Implemented and tested (52 tests, green on `native` / `wasm` / `js`):
 
 - `KnotVector` — validated non-decreasing knot vector; `find_span` (A2.1),
   `basis_funs` (A2.2), `ders_basis_funs` (A2.3), `multiplicity`.
@@ -33,6 +33,11 @@ Implemented and tested (41 tests, green on `native` / `wasm` / `js`):
 - **Degree reduction** (`reduction.mbt`): `degree_reduce` (Eqs 5.41/5.42), approximate.
 - **Internal linalg** (`linalg.mbt`, private): dense `DMat` + LU solve with partial
   pivoting — not a public general-purpose library.
+- **M1 — `NurbsSurface3`** (`surface.mbt`): tensor-product homogeneous grid,
+  `point_at` (A4.3) and analytic `normal_at` (A4.4 first partials).
+- **M1 — tessellation** (`tessellate.mbt`): neutral Double-precision `Tessellation`
+  output (uniform parameter grid, CCW winding, analytic normals). The optional
+  [`tycho_nurbs_mesh`](../nurbs_mesh/README.md) adapter converts it to `MeshData`.
 
 Verified invariants: basis partition of unity & non-negativity, span correctness,
 the **exact rational quarter circle**, batch == single-point equivalence,
@@ -40,12 +45,14 @@ weight-scale invariance, tangent direction, out-of-domain rejection;
 insert/split/decompose/degree-elevate **preserve the curve pointwise**;
 insert→remove and elevate→reduce round-trips; Bézier segment structure;
 arc length closed forms (quarter circle = π/2, line = endpoint distance) and
-additivity; interpolation passes through every input point.
+additivity; interpolation passes through every input point; surface closed forms
+(bilinear plane, rational cylinder patch x²+y²=1) and radial normals;
+tessellation grid counts, CCW winding consistent with the normal.
 
 ### Not yet implemented (later milestones)
 
-- M1: least-squares fitting (QR/SVD), surface constructors, `NurbsSurface3`,
-  tessellation + the optional mesh adapter.
+- M1 remainder: least-squares fitting (QR/SVD), surface constructors
+  (extrude / revolve / sweep / loft), curvature-adaptive tessellation.
 - M2: BFGS minimizer, closest-point projection, curve/surface intersection, BVH.
 - M3 (on-demand): `NurbsCurve2`, 2D offset/boolean/fillet, trimmed entities + CDT.
 
@@ -63,6 +70,8 @@ nurbs/
 ├── interpolation.mbt # EXACT: global interpolation (A9.1, 3 parameterizations)
 ├── reduction.mbt  # APPROX: degree_reduce (Eqs 5.41/5.42)
 ├── linalg.mbt     # INTERNAL (private): DMat + LU solve, not public API
+├── surface.mbt    # EXACT: NurbsSurface3 tensor product, point_at / normal_at
+├── tessellate.mbt # EXACT: neutral Tessellation output (math-only)
 ├── *_wbtest.mbt   # invariant + closed-form tests
 └── moon.mod       # deps: tycho_math only
 ```
