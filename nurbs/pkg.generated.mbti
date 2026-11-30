@@ -59,6 +59,23 @@ pub fn KnotVector::find_span(Self, Int32, Int32, Double) -> Int32
 pub fn KnotVector::multiplicity(Self, Double) -> Int32
 pub fn KnotVector::new(FixedArray[Double]) -> Self?
 
+pub(all) struct NurbsCurve2 {
+  bspline : BSpline[@f64.DVec3]
+}
+pub fn NurbsCurve2::control_points(Self) -> FixedArray[@f64.DVec2]
+pub fn NurbsCurve2::degree(Self) -> Int32
+pub fn NurbsCurve2::derivatives(Self, Double, Int32) -> Array[@f64.DVec2]?
+pub fn NurbsCurve2::fit(FixedArray[@f64.DVec2], Int32, num_cpts? : Int32) -> Self?
+pub fn NurbsCurve2::from_points(Int32, KnotVector, FixedArray[@f64.DVec2]) -> Self?
+pub fn NurbsCurve2::from_points_weights(Int32, KnotVector, FixedArray[@f64.DVec2], FixedArray[Double]) -> Self?
+pub fn NurbsCurve2::insert_knot(Self, Double, r? : Int32) -> Self?
+pub fn NurbsCurve2::new_homogeneous(Int32, KnotVector, FixedArray[@f64.DVec3]) -> Self?
+pub fn NurbsCurve2::num_ctrlpts(Self) -> Int32
+pub fn NurbsCurve2::offset(Self, Double, samples? : Int32, degree? : Int32, num_cpts? : Int32) -> Self?
+pub fn NurbsCurve2::point_at(Self, Double) -> @f64.DVec2?
+pub fn NurbsCurve2::split(Self, Double) -> (Self, Self)?
+pub fn NurbsCurve2::weights(Self) -> FixedArray[Double]
+
 pub(all) struct NurbsCurve3 {
   bspline : BSpline[@f64.DVec4]
 }
@@ -122,6 +139,15 @@ pub(all) struct Tessellation {
   uvs : FixedArray[@f64.DVec2]
   indices : FixedArray[UInt32]
 }
+
+pub(all) struct TrimmedCurve2 {
+  curve : NurbsCurve2
+  intervals : Array[(Double, Double)]
+}
+pub fn TrimmedCurve2::contains(Self, Double) -> Bool
+pub fn TrimmedCurve2::flatten(Self, samples? : Int32) -> Array[Array[@f64.DVec2]]
+pub fn TrimmedCurve2::new(NurbsCurve2, Array[(Double, Double)]) -> Self?
+pub fn TrimmedCurve2::point_at(Self, Double) -> @f64.DVec2?
 
 // Type aliases
 
