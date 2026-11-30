@@ -78,6 +78,13 @@ fn clamp_scissor(
 // ---------------------------------------------------------------- recording
 
 pub fn backend_command_buffer_bind_pipeline(cmd_id : UInt64, pipe_id : UInt64) -> Unit {
+  match peek_native_cmd(cmd_id) {
+    Some(Wgpu(c)) => {
+      wgpu_bind_pipeline(c, pipe_id)
+      return
+    }
+    _ => ()
+  }
   match (peek_vk_cmd(cmd_id), peek_vk_pipeline(pipe_id)) {
     (Some(c), Some(pipe)) => {
       let point = if pipe.compute {
@@ -108,6 +115,13 @@ pub fn backend_command_buffer_bind_vertex(
   buffer_id : UInt64,
   offset : Int32,
 ) -> Unit {
+  match peek_native_cmd(cmd_id) {
+    Some(Wgpu(c)) => {
+      wgpu_bind_vertex(c, slot, buffer_id, offset)
+      return
+    }
+    _ => ()
+  }
   match (peek_vk_cmd(cmd_id), peek_vk_buffer(buffer_id)) {
     (Some(c), Some(b)) => {
       let buffers = FixedArray::make(1, b.buffer)
@@ -264,6 +278,13 @@ pub fn backend_command_buffer_push_constants_mat4(
 }
 
 pub fn backend_command_buffer_draw(cmd_id : UInt64, vertices : Int32, instances : Int32) -> Unit {
+  match peek_native_cmd(cmd_id) {
+    Some(Wgpu(c)) => {
+      wgpu_draw(c, vertices, instances)
+      return
+    }
+    _ => ()
+  }
   match peek_vk_cmd(cmd_id) {
     Some(c) =>
       (c.dev.dfn.vkCmdDraw)(

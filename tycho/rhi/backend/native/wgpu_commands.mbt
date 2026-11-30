@@ -16,6 +16,9 @@ priv struct WgpuCmdState {
   mut error : String?
   // Set for swapchain frames: the acquired back buffer, handed over on submit.
   mut target : @wgpu.Texture?
+  // Pipeline bound by `bind_pipeline`, plus how many bind-group slots it wants.
+  mut bound : UInt64?
+  mut bound_slots : Int
 }
 
 fn wgpu_cmd_error(c : WgpuCmdState, what : String) -> Unit {
@@ -34,7 +37,15 @@ fn create_wgpu_commands(state : WgpuDeviceState) -> UInt64 {
     }
   }
   store_wgpu_cmd(
-    { device: state.device, list: Some(list), in_pass: false, error: None, target: None },
+    {
+      device: state.device,
+      list: Some(list),
+      in_pass: false,
+      error: None,
+      target: None,
+      bound: None,
+      bound_slots: 0,
+    },
   )
 }
 
@@ -160,6 +171,8 @@ fn store_wgpu_frame_cmd(
       in_pass: false,
       error: None,
       target: Some(target),
+      bound: None,
+      bound_slots: 0,
     },
   )
 }
