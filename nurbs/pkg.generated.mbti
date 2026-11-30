@@ -59,6 +59,7 @@ pub fn NurbsCurve3::from_points(Int32, KnotVector, FixedArray[@f64.DVec3]) -> Se
 pub fn NurbsCurve3::from_points_weights(Int32, KnotVector, FixedArray[@f64.DVec3], FixedArray[Double]) -> Self?
 pub fn NurbsCurve3::insert_knot(Self, Double, r? : Int32) -> Self?
 pub fn NurbsCurve3::interpolate(FixedArray[@f64.DVec3], Int32, param? : ParamMethod) -> Self?
+pub fn NurbsCurve3::new_homogeneous(Int32, KnotVector, FixedArray[@f64.DVec4]) -> Self?
 pub fn NurbsCurve3::num_ctrlpts(Self) -> Int32
 pub fn NurbsCurve3::point_at(Self, Double) -> @f64.DVec3?
 pub fn NurbsCurve3::remove_knot(Self, Double, tol? : Double, r? : Int32) -> Self?
@@ -72,13 +73,17 @@ pub(all) struct NurbsSurface3 {
   knots_v : KnotVector
   ctrlpts : FixedArray[@f64.DVec4]
 }
+pub fn NurbsSurface3::extrude(NurbsCurve3, @f64.DVec3) -> Self?
 pub fn NurbsSurface3::from_points(Int32, Int32, KnotVector, KnotVector, FixedArray[@f64.DVec3]) -> Self?
 pub fn NurbsSurface3::from_points_weights(Int32, Int32, KnotVector, KnotVector, FixedArray[@f64.DVec3], FixedArray[Double]) -> Self?
+pub fn NurbsSurface3::loft(Array[NurbsCurve3], degree_v? : Int32) -> Self?
 pub fn NurbsSurface3::new(Int32, Int32, KnotVector, KnotVector, FixedArray[@f64.DVec4]) -> Self?
 pub fn NurbsSurface3::normal_at(Self, Double, Double) -> @f64.DVec3?
 pub fn NurbsSurface3::num_u(Self) -> Int32
 pub fn NurbsSurface3::num_v(Self) -> Int32
 pub fn NurbsSurface3::point_at(Self, Double, Double) -> @f64.DVec3?
+pub fn NurbsSurface3::revolve(NurbsCurve3, @f64.DVec3, @f64.DVec3, Double) -> Self?
+pub fn NurbsSurface3::sweep(NurbsCurve3, NurbsCurve3, samples? : Int32) -> Self?
 pub fn NurbsSurface3::tessellate(Self, Int32, Int32) -> Tessellation?
 
 pub enum ParamMethod {

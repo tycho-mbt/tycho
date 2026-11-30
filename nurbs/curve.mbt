@@ -56,6 +56,20 @@ pub fn NurbsCurve3::from_points(
 }
 
 ///|
+/// Build directly from homogeneous (DVec4) control points (x*w, y*w, z*w, w).
+/// Used by constructors that transform control points in homogeneous space.
+pub fn NurbsCurve3::new_homogeneous(
+  degree : Int,
+  knots : KnotVector,
+  ctrlpts : FixedArray[@f64.DVec4],
+) -> NurbsCurve3? {
+  match BSpline::new(degree, knots, ctrlpts) {
+    None => None
+    Some(b) => Some({ bspline: b })
+  }
+}
+
+///|
 pub fn NurbsCurve3::degree(self : NurbsCurve3) -> Int {
   self.bspline.degree
 }
