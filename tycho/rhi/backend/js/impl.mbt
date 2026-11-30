@@ -20,38 +20,6 @@ pub fn backend_bindless_heap_unregister_texture(_0 : UInt64, _1 : Int32) -> Unit
   ()
 }
 
-pub fn backend_buffer_destroy(_0 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_buffer_download(_0 : UInt64, _1 : FixedArray[Bytes]) -> Int32 {
-  0
-}
-
-pub fn backend_buffer_size(_0 : UInt64) -> Int32 {
-  0
-}
-
-pub fn backend_buffer_upload_bytes(_0 : UInt64, _1 : Bytes, _2 : Int32, _3 : Int32) -> Int32 {
-  0
-}
-
-pub fn backend_buffer_upload_floats(_0 : UInt64, _1 : FixedArray[Float], _2 : Int32, _3 : Int32) -> Int32 {
-  0
-}
-
-pub fn backend_buffer_upload_mat4(_0 : UInt64, _1 : @tycho_math.Mat4, _2 : Int32) -> Int32 {
-  0
-}
-
-pub fn backend_buffer_upload_uint16(_0 : UInt64, _1 : FixedArray[UInt16], _2 : Int32, _3 : Int32) -> Int32 {
-  0
-}
-
-pub fn backend_buffer_upload_uint32(_0 : UInt64, _1 : FixedArray[UInt32], _2 : Int32, _3 : Int32) -> Int32 {
-  0
-}
-
 pub fn backend_command_buffer_barrier(_0 : UInt64) -> Unit {
   ()
 }
@@ -269,18 +237,6 @@ pub fn backend_device_create_bindless_heap(_0 : UInt64, _1 : Int32) -> UInt64 {
 }
 
 pub fn backend_device_create_blas(_0 : UInt64, _1 : Array[@types.RayGeometryDesc]) -> UInt64 {
-  0
-}
-
-pub fn backend_device_create_buffer(_0 : UInt64, _1 : Int32, _2 : @types.BufferKind) -> UInt64 {
-  0
-}
-
-pub fn backend_device_create_buffer_usage(_0 : UInt64, _1 : Int32, _2 : @types.BufferUsage, _3 : @types.MemoryLocation) -> UInt64 {
-  0
-}
-
-pub fn backend_device_create_buffer_with(_0 : UInt64, _1 : Int32, _2 : @types.BufferKind, _3 : @types.MemoryLocation) -> UInt64 {
   0
 }
 
