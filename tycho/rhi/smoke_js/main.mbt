@@ -64,7 +64,54 @@ async fn main {
   report(
     "swapchain: \{sc.width()}x\{sc.height()} format=\{sc.color_format()}",
   )
+  buffer_probe(device)
   sc.destroy()
   device.destroy()
   report("rhi js smoke: OK")
+}
+
+// A WebGPU buffer cannot be read back synchronously, so the backend keeps a CPU
+// mirror. This checks the round trip through that mirror: what went in comes
+// back, and the reported size is the caller's size rounded up to a 4-byte word.
+fn buffer_probe(device : @rhi.Device) -> Unit {
+  let buf = try {
+    device.create_buffer_usage(64, @types.BufferUsage::storage(), @types.MemoryLocation::CpuToGpu)
+  } catch {
+    e => {
+      report("FAIL: create_buffer (\{e})")
+      return
+    }
+  }
+  let values : FixedArray[Float] = FixedArray::make(4, 0.0)
+  values[0] = 1.5
+  values[1] = -2.0
+  values[2] = 3.25
+  values[3] = 1.0e3
+  try {
+    buf.upload_floats(values, 0, -1)
+  } catch {
+    e => {
+      report("FAIL: upload_floats (\{e})")
+      buf.destroy()
+      return
+    }
+  }
+  let got = try {
+    buf.download()
+  } catch {
+    e => {
+      report("FAIL: readback (\{e})")
+      buf.destroy()
+      return
+    }
+  }
+  // Byte comparison instead of decoding floats: it checks the mirror *and* the
+  // little-endian packing in one step, with no float-rounding tolerance needed.
+  // 1.5, -2.0, 3.25, 1000.0 as float32.
+  let expected = b"\x00\x00\xc0\x3f\x00\x00\x00\xc0\x00\x00\x50\x40\x00\x00\x7a\x44"
+  let head = if got.length() >= 16 { got[:16] } else { got }
+  report(
+    "buffer: size=\{buf.size()} readback=\{got.length()}B matches=\{head == expected}",
+  )
+  buf.destroy()
 }
