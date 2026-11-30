@@ -493,7 +493,7 @@ pub fn backend_command_buffer_transition_for_compute(
   cmd_id : UInt64,
   texture_id : UInt64,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_texture(texture_id)) {
+  match (peek_cmd(cmd_id), peek_vk_texture(texture_id)) {
     (Some(c), Some(t)) => {
       image_barrier_mips(
         c.s.d,
@@ -520,7 +520,7 @@ pub fn backend_command_buffer_transition_for_sampling(
   cmd_id : UInt64,
   texture_id : UInt64,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_texture(texture_id)) {
+  match (peek_cmd(cmd_id), peek_vk_texture(texture_id)) {
     (Some(c), Some(t)) => {
       image_barrier_mips(
         c.s.d,

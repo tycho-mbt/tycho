@@ -727,6 +727,48 @@ fn wgpu_buffer_probe() -> Unit {
   }
 }
 
+fn wgpu_texture_probe() -> Unit {
+  // A texture created *with* data can be read back without a render pass, which
+  // makes this the first byte-exact WebGPU assertion -- the command batch is not
+  // ported yet, so nothing can be cleared into a texture.
+  let dev_desc = @types.DeviceDesc::new(
+    "tycho-rhi-wgpu-tex",
+    headless=true,
+    backend=@types.BackendKind::WebGpu,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(dev_desc)
+    // 2x2 RGBA8, distinct per pixel and channel.
+    let pixels : FixedArray[Byte] = [
+      10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255, 100, 110, 120, 255,
+    ]
+    let tex = dev.create_texture_format(
+      2,
+      2,
+      @types.TextureFormat::RGBA8,
+      Bytes::from_array(pixels[:]),
+    )
+    let readback = tex.readback()
+    let mat_ok = readback.length() == 16
+    let mut same = 0
+    if mat_ok {
+      for i = 0; i < 16; i = i + 1 {
+        if readback[i] == pixels[i] {
+          same = same + 1
+        }
+      }
+    }
+    println(
+      "webgpu texture: \{tex.width()}x\{tex.height()} format=\{format_name(tex.format())} bytes=\{readback.length()} matching=\{same}/16",
+    )
+    tex.destroy()
+    dev.destroy()
+    println("webgpu texture destroyed")
+  } catch {
+    _ => println("SKIP: no WebGPU texture (\{@rhi.last_backend_error()})")
+  }
+}
+
 fn backend_guard_probe() -> Unit {
   // DX12 is the backend that is still unported. Asking for it must fail loudly
   // instead of handing back a device that ignores the caller's choice.
@@ -757,6 +799,7 @@ fn main {
   wgpu_probe()
   wgpu_swapchain_probe()
   wgpu_buffer_probe()
+  wgpu_texture_probe()
   // Last: the guard intentionally fails, and `last_backend_error` is sticky.
   backend_guard_probe()
 }

@@ -52,7 +52,7 @@ fn write_image_descriptor(
   sampler_id : UInt64,
   layout : UInt32,
 ) -> Unit {
-  match peek_texture(texture_id) {
+  match peek_vk_texture(texture_id) {
     Some(t) => {
       let info = @vk.VkDescriptorImageInfo::new()
       if sampler_id != (0 : UInt64) {

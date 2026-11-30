@@ -29,20 +29,45 @@ priv struct VkSamplerState {
   sampler : @vk.VkSampler
 }
 
-let g_textures : Ref[Array[VkTextureState?]] = Ref([])
+// Textures follow the same kind-carrying table as devices, swapchains and
+// buffers.
+priv enum NativeTexture {
+  Vk(VkTextureState)
+  Wgpu(WgpuTextureState)
+}
+
+let g_textures : Ref[Array[NativeTexture?]] = Ref([])
 let g_samplers : Ref[Array[VkSamplerState?]] = Ref([])
 
 fn store_texture(state : VkTextureState) -> UInt64 {
-  g_textures.val.push(Some(state))
+  g_textures.val.push(Some(NativeTexture::Vk(state)))
   g_textures.val.length().to_uint64()
 }
 
-fn peek_texture(id : UInt64) -> VkTextureState? {
+fn store_wgpu_texture(state : WgpuTextureState) -> UInt64 {
+  g_textures.val.push(Some(NativeTexture::Wgpu(state)))
+  g_textures.val.length().to_uint64()
+}
+
+fn peek_native_texture(id : UInt64) -> NativeTexture? {
   let index = id.to_int() - 1
   if index < 0 || index >= g_textures.val.length() {
     None
   } else {
     g_textures.val[index]
+  }
+}
+
+fn peek_vk_texture(id : UInt64) -> VkTextureState? {
+  match peek_native_texture(id) {
+    Some(Vk(state)) => Some(state)
+    Some(Wgpu(_)) => {
+      set_error(
+        "texture \{id} belongs to a webgpu device: this entry point is Vulkan-only so far",
+      )
+      None
+    }
+    None => None
   }
 }
 
@@ -950,23 +975,15 @@ pub fn backend_device_create_texture_format(
   format : @types.TextureFormat,
   pixels : Bytes,
 ) -> UInt64 {
-  match peek_vulkan(dev) {
-    Some(d) => {
-      let desc = @types.TextureDesc::new(
-        width,
-        height,
-        format,
-        usage=@types.TextureUsage::sampled()
-          .combine(@types.TextureUsage::copy_src())
-          .combine(@types.TextureUsage::copy_dst()),
-      )
-      create_texture_from_desc(d, desc, pixels)
-    }
-    None => {
-      set_error("create_texture: unknown device id")
-      (0 : UInt64)
-    }
-  }
+  let desc = @types.TextureDesc::new(
+    width,
+    height,
+    format,
+    usage=@types.TextureUsage::sampled()
+      .combine(@types.TextureUsage::copy_src())
+      .combine(@types.TextureUsage::copy_dst()),
+  )
+  backend_device_create_texture_desc(dev, desc, pixels)
 }
 
 pub fn backend_device_create_texture_desc(
@@ -974,8 +991,9 @@ pub fn backend_device_create_texture_desc(
   desc : @types.TextureDesc,
   data : Bytes,
 ) -> UInt64 {
-  match peek_vulkan(dev) {
-    Some(d) => create_texture_from_desc(d, desc, data)
+  match peek_native(dev) {
+    Some(Vulkan(d)) => create_texture_from_desc(d, desc, data)
+    Some(Wgpu(state)) => create_wgpu_texture(state, desc, data)
     None => {
       set_error("create_texture_desc: unknown device id")
       (0 : UInt64)
@@ -1037,7 +1055,7 @@ pub fn backend_texture_upload_subregion(
   layer : Int32,
   mip_level : Int32,
 ) -> Int32 {
-  match peek_texture(id) {
+  match peek_vk_texture(id) {
     None => {
       set_error("texture upload: unknown texture id")
       (-1 : Int32)
@@ -1073,12 +1091,27 @@ pub fn backend_texture_readback_mip(
   level : Int32,
   out : FixedArray[FixedArray[Byte]],
 ) -> Int32 {
-  match peek_texture(id) {
+  match peek_native_texture(id) {
+    Some(Wgpu(t)) => {
+      // Only level 0 exists on the WebGPU path; anything else is a caller bug.
+      if level != (0 : Int32) {
+        set_error("the WebGPU backend has no mip levels to read back")
+        return (-1 : Int32)
+      }
+      let bytes = readback_wgpu_texture(t)
+      if bytes.length() == 0 {
+        return (-1 : Int32)
+      }
+      if out.length() > 0 {
+        out[0] = bytes
+      }
+      (0 : Int32)
+    }
     None => {
       set_error("texture readback: unknown texture id")
       (-1 : Int32)
     }
-    Some(t) =>
+    Some(Vk(t)) =>
       match readback_mip(t, level) {
         Some(bytes) => {
           if out.length() > 0 {
@@ -1092,42 +1125,53 @@ pub fn backend_texture_readback_mip(
 }
 
 pub fn backend_texture_width(id : UInt64) -> Int32 {
-  match peek_texture(id) {
-    Some(t) => t.width
+  match peek_native_texture(id) {
+    Some(Vk(t)) => t.width
+    Some(Wgpu(t)) => t.width
     None => (0 : Int32)
   }
 }
 
 pub fn backend_texture_height(id : UInt64) -> Int32 {
-  match peek_texture(id) {
-    Some(t) => t.height
+  match peek_native_texture(id) {
+    Some(Vk(t)) => t.height
+    Some(Wgpu(t)) => t.height
     None => (0 : Int32)
   }
 }
 
 pub fn backend_texture_layers(id : UInt64) -> Int32 {
-  match peek_texture(id) {
+  match peek_vk_texture(id) {
     Some(t) => t.layers
     None => (0 : Int32)
   }
 }
 
 pub fn backend_texture_mip_levels(id : UInt64) -> Int32 {
-  match peek_texture(id) {
+  match peek_vk_texture(id) {
     Some(t) => t.mip_levels
     None => (0 : Int32)
   }
 }
 
 pub fn backend_texture_format(id : UInt64) -> @types.TextureFormat {
-  match peek_texture(id) {
-    Some(t) => t.format
+  match peek_native_texture(id) {
+    Some(Vk(t)) => t.format
+    Some(Wgpu(t)) => t.format
     None => @types.TextureFormat::RGBA8
   }
 }
 
 pub fn backend_texture_destroy(id : UInt64) -> Unit {
-  match peek_texture(id) {
+  match peek_native_texture(id) {
+    Some(Wgpu(t)) => {
+      destroy_wgpu_texture(t)
+      g_textures.val[id.to_int() - 1] = None
+      return
+    }
+    _ => ()
+  }
+  match peek_vk_texture(id) {
     None => set_error("texture destroy: unknown texture id")
     Some(t) => {
       let na = @vk.VkAllocationCallbacks::null()

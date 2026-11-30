@@ -37,7 +37,7 @@ pub fn backend_command_buffer_begin_render_pass(
   let mut width = 1
   let mut height = 1
   for target in colors {
-    match peek_texture(target.texture) {
+    match peek_vk_texture(target.texture) {
       Some(t) => {
         width = t.width
         height = t.height
@@ -61,7 +61,7 @@ pub fn backend_command_buffer_begin_render_pass(
         t.layout = @vk.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
         match target.resolve_texture {
           Some(resolve_id) =>
-            match peek_texture(resolve_id) {
+            match peek_vk_texture(resolve_id) {
               Some(r) => {
                 image_barrier_mips(
                   d,
@@ -91,7 +91,7 @@ pub fn backend_command_buffer_begin_render_pass(
   }
   let mut depth_texture : VkTextureState? = None
   if has_depth {
-    match peek_texture(depth.texture) {
+    match peek_vk_texture(depth.texture) {
       Some(t) => {
         if colors.length() == 0 {
           width = t.width
@@ -132,7 +132,7 @@ pub fn backend_command_buffer_begin_render_pass(
       target.clear_color.b,
       target.clear_color.a,
     )
-    match peek_texture(target.texture) {
+    match peek_vk_texture(target.texture) {
       Some(t) => {
         attachments.set_imageView_at(i, t.view)
         attachments.set_imageLayout_at(i, @vk.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
@@ -141,7 +141,7 @@ pub fn backend_command_buffer_begin_render_pass(
         attachments.set_clearValue_at(i, clear_value)
         match target.resolve_texture {
           Some(resolve_id) =>
-            match peek_texture(resolve_id) {
+            match peek_vk_texture(resolve_id) {
               Some(r) => {
                 attachments.set_resolveMode_at(i, @vk.VK_RESOLVE_MODE_AVERAGE_BIT)
                 attachments.set_resolveImageView_at(i, r.view)
@@ -226,7 +226,7 @@ pub fn backend_command_buffer_end_render_pass(cmd_id : UInt64) -> Unit {
   let d = c.s.d
   (d.dfn.vkCmdEndRendering)(c.cmd)
   for target in c.active_colors {
-    match peek_texture(target.texture) {
+    match peek_vk_texture(target.texture) {
       Some(t) => {
         if t.samples == @types.SampleCount::X1 {
           image_barrier_mips(
@@ -255,7 +255,7 @@ pub fn backend_command_buffer_end_render_pass(cmd_id : UInt64) -> Unit {
   match c.active_depth {
     Some(depth) =>
       if depth.store_op == @types.StoreOp::Store {
-        match peek_texture(depth.texture) {
+        match peek_vk_texture(depth.texture) {
           Some(t) => {
             image_barrier_mips(
               d,
@@ -385,7 +385,7 @@ pub fn backend_command_buffer_blit_texture(
   dst_id : UInt64,
   filter : @types.Filter,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_texture(src_id), peek_texture(dst_id)) {
+  match (peek_cmd(cmd_id), peek_vk_texture(src_id), peek_vk_texture(dst_id)) {
     (Some(c), Some(src), Some(dst)) => {
       blit_images(
         c,
@@ -425,7 +425,7 @@ pub fn backend_command_buffer_blit_to_swapchain(
   src_id : UInt64,
   swap_id : UInt64,
 ) -> Unit {
-  match (peek_cmd(cmd_id), peek_texture(src_id), peek_vk_swap(swap_id)) {
+  match (peek_cmd(cmd_id), peek_vk_texture(src_id), peek_vk_swap(swap_id)) {
     (Some(c), Some(src), Some(s)) => {
       let d = c.s.d
       let dst_image = s.images[s.image_index]
