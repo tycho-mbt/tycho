@@ -61,3 +61,26 @@ pub struct RenderPass {
 pub struct Fence {
   priv id : UInt64
 }
+
+///|
+/// Raw handle id. Needed by descriptors that traffic in ids (`RenderTargetDesc`,
+/// `DepthTargetDesc`, `PipelineDesc::bindless_heap`), which the core resolves
+/// before the backend sees them.
+pub fn Texture::id(self : Texture) -> UInt64 {
+  self.id
+}
+
+///|
+pub fn Buffer::id(self : Buffer) -> UInt64 {
+  self.id
+}
+
+///|
+pub fn Pipeline::id(self : Pipeline) -> UInt64 {
+  self.id
+}
+
+///|
+pub fn Swapchain::id(self : Swapchain) -> UInt64 {
+  self.id
+}

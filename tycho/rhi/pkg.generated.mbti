@@ -37,6 +37,7 @@ pub struct Buffer {
 }
 pub fn Buffer::destroy(Self) -> Unit
 pub fn Buffer::download(Self) -> Bytes raise RhiError
+pub fn Buffer::id(Self) -> UInt64
 pub fn Buffer::size(Self) -> Int32
 pub fn Buffer::upload_bytes(Self, Bytes, Int32, Int32) -> Unit raise RhiError
 pub fn Buffer::upload_floats(Self, FixedArray[Float], Int32, Int32) -> Unit raise RhiError
@@ -160,6 +161,7 @@ pub struct Pipeline {
   // private fields
 }
 pub fn Pipeline::destroy(Self) -> Unit
+pub fn Pipeline::id(Self) -> UInt64
 
 pub struct RenderPass {
   // private fields
@@ -211,6 +213,7 @@ pub fn Swapchain::end_frame(Self, CommandBuffer) -> Unit raise RhiError
 pub fn Swapchain::framebuffer_size(Self) -> (Int32, Int32)
 pub fn Swapchain::has_depth(Self) -> Bool
 pub fn Swapchain::height(Self) -> Int32
+pub fn Swapchain::id(Self) -> UInt64
 pub fn Swapchain::is_fullscreen(Self) -> Bool
 pub fn Swapchain::is_mouse_down(Self, @plat.MouseButton) -> Bool
 pub fn Swapchain::mouse_pos(Self) -> (Double, Double)
@@ -234,6 +237,7 @@ pub struct Texture {
 pub fn Texture::destroy(Self) -> Unit
 pub fn Texture::format(Self) -> @types.TextureFormat
 pub fn Texture::height(Self) -> Int32
+pub fn Texture::id(Self) -> UInt64
 pub fn Texture::layers(Self) -> Int32
 pub fn Texture::mip_levels(Self) -> Int32
 pub fn Texture::readback(Self) -> FixedArray[Byte] raise RhiError
