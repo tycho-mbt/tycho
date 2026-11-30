@@ -33,7 +33,7 @@ pub fn backend_command_buffer_begin_render_pass(
     set_error("begin_render_pass needs at least one color or depth target")
     return (-1 : Int32)
   }
-  let d = c.s.d
+  let d = c.dev
   let mut width = 1
   let mut height = 1
   for target in colors {
@@ -223,7 +223,7 @@ pub fn backend_command_buffer_end_render_pass(cmd_id : UInt64) -> Unit {
       return
     }
   }
-  let d = c.s.d
+  let d = c.dev
   (d.dfn.vkCmdEndRendering)(c.cmd)
   for target in c.active_colors {
     match peek_vk_texture(target.texture) {
@@ -283,8 +283,9 @@ pub fn backend_command_buffer_end_render_pass(cmd_id : UInt64) -> Unit {
   }
   c.active_colors = []
   c.active_depth = None
-  c.render_w = c.s.width
-  c.render_h = c.s.height
+  // The pass is over: nothing sizes itself from it until the next begin.
+  c.render_w = 0
+  c.render_h = 0
 }
 
 fn blit_images(
@@ -297,7 +298,7 @@ fn blit_images(
   dst_layout_before : UInt32,
   filter : @types.Filter,
 ) -> Unit {
-  let d = c.s.d
+  let d = c.dev
   image_barrier_mips(
     d,
     c.cmd,
@@ -397,7 +398,7 @@ pub fn backend_command_buffer_blit_texture(
         dst.layout,
         filter,
       )
-      let d = c.s.d
+      let d = c.dev
       image_barrier_mips(
         d,
         c.cmd,
@@ -427,7 +428,7 @@ pub fn backend_command_buffer_blit_to_swapchain(
 ) -> Unit {
   match (peek_cmd(cmd_id), peek_vk_texture(src_id), peek_vk_swap(swap_id)) {
     (Some(c), Some(src), Some(s)) => {
-      let d = c.s.d
+      let d = c.dev
       let dst_image = s.images[s.image_index]
       blit_images(
         c,

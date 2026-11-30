@@ -100,7 +100,7 @@ fn flush_bindings(c : VkCmdState) -> Unit {
   if total == 0 {
     return
   }
-  let d = c.s.d
+  let d = c.dev
   let f = c.frame % MAX_FRAMES
   if pipe.last_gen[f] != c.gen {
     pipe.last_gen[f] = c.gen

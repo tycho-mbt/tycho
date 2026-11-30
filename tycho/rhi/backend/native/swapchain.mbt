@@ -53,7 +53,11 @@ priv struct VkSwapState {
 
 // Command buffer handed to the caller by `backend_swapchain_begin_frame`.
 priv struct VkCmdState {
-  s : VkSwapState
+  // A command buffer recorded against a swapchain carries it; an offscreen one
+  // (from `Device::begin_commands`) has `None` and sizes itself from the render
+  // targets instead.
+  s : VkSwapState?
+  dev : VkDeviceState
   cmd : @vk.VkCommandBuffer
   frame : Int
   image_index : Int
@@ -770,8 +774,14 @@ fn begin_swapchain_pass(
   load_op : @types.LoadOp,
   clear_color : @types.ClearColor?,
 ) -> Unit {
-  let s = c.s
-  let d = s.d
+  let s = match c.s {
+    Some(s) => s
+    None => {
+      set_error("begin_swapchain_pass: this command buffer has no swapchain")
+      return
+    }
+  }
+  let d = c.dev
   image_barrier2(
     d,
     c.cmd,
@@ -860,7 +870,7 @@ fn begin_swapchain_pass(
 
 fn end_swapchain_pass(c : VkCmdState) -> Unit {
   if c.in_pass {
-    (c.s.d.dfn.vkCmdEndRendering)(c.cmd)
+    (c.dev.dfn.vkCmdEndRendering)(c.cmd)
     c.in_pass = false
   }
 }
@@ -930,8 +940,8 @@ fn acquire_and_begin(s : VkSwapState) -> UInt64 {
   s.frame_gen = s.frame_gen + (1 : UInt64)
   store_cmd(
     {
-      s,
-      cmd,
+      s: Some(s),
+      cmd, dev: s.d,
       frame: fi,
       image_index: s.image_index,
       in_pass: false,
