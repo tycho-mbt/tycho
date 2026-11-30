@@ -40,3 +40,6 @@
 [submodule "examples"]
 	path = examples
 	url = git@github.com:tycho-mbt/examples.git
+[submodule "webgpu"]
+	path = webgpu
+	url = git@github.com:tycho-mbt/webgpu.git
