@@ -116,19 +116,31 @@ def check() -> int:
     ).returncode:
         dirty = True
 
-    # Dual-target shader artifacts need slangc; skip (loudly) where it is absent.
-    if tool_available("slangc") or os.environ.get("TYCHO_SLANGC"):
-        if subprocess.run(
-            [sys.executable, str(ROOT / "tools/gen-slang-shaders.py"), "--check"],
-            cwd=ROOT,
-            stdout=subprocess.DEVNULL,
-        ).returncode:
-            dirty = True
-    else:
-        print(
-            "WARNING: slangc not found, skipping the dual-artifact shader check",
-            file=sys.stderr,
+    # Committed shader bytecode. Each generator needs its compiler; skip (loudly)
+    # where it is absent. A compiler-version mismatch is reported but is not
+    # drift: the generators compare a source digest, not raw bytes.
+    for label, script, tool, env_flag in (
+        ("DXIL", "gen-hlsl-shaders.py", "dxc", "TYCHO_DXC"),
+        ("dual-target (SPIR-V + DXIL)", "gen-slang-shaders.py", "slangc", "TYCHO_SLANGC"),
+    ):
+        if not (tool_available(tool) or os.environ.get(env_flag)):
+            print(
+                f"WARNING: {tool} not found, skipping the {label} shader check",
+                file=sys.stderr,
+            )
+            continue
+        run = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / script), "--check"],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
         )
+        for line in run.stdout.splitlines():
+            if line.startswith("WARN"):
+                print(line)
+        if run.returncode != 0:
+            sys.stderr.write(run.stderr)
+            dirty = True
 
     if untracked:
         dirty = True
