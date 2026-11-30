@@ -12,6 +12,8 @@ as `tycho_math/f64`).
 - Render consumers (`tycho_3d`) depend on this adapter.
 - Pure CAD / analysis / CNC / SVG consumers depend only on the math-only core.
 
+Used by [`examples/nurbs/cad`](../examples/nurbs/cad/README.md).
+
 ## API
 
 ```moonbit

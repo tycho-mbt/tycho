@@ -1,4 +1,4 @@
-# geometry/nurbs-cad
+# nurbs/cad
 
 Headless end-to-end validation of the [`tycho_nurbs`](../../../nurbs/README.md)
 kernel and the [`tycho_nurbs_mesh`](../../../nurbs_mesh/README.md) adapter. It
@@ -21,9 +21,9 @@ It runs on `native`, `wasm` and `js`.
 ## Run
 
 ```bash
-moon run --target native examples/geometry/nurbs-cad
-moon run --target wasm   examples/geometry/nurbs-cad
-moon run --target js     examples/geometry/nurbs-cad
+moon run --target native examples/nurbs/cad
+moon run --target wasm   examples/nurbs/cad
+moon run --target js     examples/nurbs/cad
 ```
 
 ## Expected output
@@ -31,7 +31,7 @@ moon run --target js     examples/geometry/nurbs-cad
 Per-check `[ok]` lines, then exactly one result line:
 
 ```text
-[geometry/nurbs-cad] OK — 21/21 geometric checks: 2D offset/fillet/boolean/trim, circle arc length, extrude/revolve/sweep/loft, projection/intersection/BVH, tessellation + OBJ round-trip, CDT
+[nurbs/cad] OK — 21/21 geometric checks: 2D offset/fillet/boolean/trim, circle arc length, extrude/revolve/sweep/loft, projection/intersection/BVH, tessellation + OBJ round-trip, CDT
 ```
 
-A failed check prints `[geometry/nurbs-cad] FAIL — …` and exits non-zero.
+A failed check prints `[nurbs/cad] FAIL — …` and exits non-zero.

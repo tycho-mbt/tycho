@@ -85,6 +85,12 @@ All planned milestones (M0–M3) are complete. Possible future refinements:
 surface-surface intersection curve tracing (marching), surface BVH, rational
 fitting/interpolation, trimmed-surface tessellation wiring CDT to the mesh adapter.
 
+## Example
+
+A headless end-to-end CAD validation lives in
+[`examples/nurbs/cad`](../examples/nurbs/cad/README.md)
+(`moon run --target native examples/nurbs/cad`).
+
 ## Performance & D2 validation
 
 The generic `VecSpace[V]` kernel (design D2) was benchmarked against a hand-written

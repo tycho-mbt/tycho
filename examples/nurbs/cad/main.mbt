@@ -1,11 +1,11 @@
-// geometry/nurbs-cad — headless end-to-end validation of the Tycho NURBS library.
+// nurbs/cad — headless end-to-end validation of the Tycho NURBS library.
 //
 // Builds a small CAD workflow (2D profile design -> 3D construction -> analysis
 // -> meshing -> OBJ round-trip -> CDT) and asserts geometric invariants at each
 // stage. No GPU and no window: a pure-computation coverage example (takes no
 // flags, per examples/README.md section 1). Prints one result line (section 3).
 //
-// Run: moon run --target native examples/geometry/nurbs-cad
+// Run: moon run --target native examples/nurbs/cad
 
 ///|
 priv struct Stats {
@@ -267,10 +267,10 @@ fn main {
   let e = section_cdt(st)
   if a && b && c && d && e {
     println(
-      "[geometry/nurbs-cad] OK — \{st.passed}/\{st.total} geometric checks: 2D offset/fillet/boolean/trim, circle arc length, extrude/revolve/sweep/loft, projection/intersection/BVH, tessellation + OBJ round-trip, CDT",
+      "[nurbs/cad] OK — \{st.passed}/\{st.total} geometric checks: 2D offset/fillet/boolean/trim, circle arc length, extrude/revolve/sweep/loft, projection/intersection/BVH, tessellation + OBJ round-trip, CDT",
     )
   } else {
-    println("[geometry/nurbs-cad] FAIL — \{st.passed}/\{st.total} geometric checks passed")
+    println("[nurbs/cad] FAIL — \{st.passed}/\{st.total} geometric checks passed")
     panic()
   }
 }
