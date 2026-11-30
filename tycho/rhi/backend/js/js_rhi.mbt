@@ -1,0 +1,212 @@
+// Browser RHI backend — device and swapchain batches.
+//
+// WebGPU creates devices asynchronously (`requestAdapter` / `requestDevice` both
+// return Promises) while the virtual ABI is synchronous, so a handle is handed
+// out immediately and the device starts its life *pending*:
+//
+//   backend_device_new_desc -> id, with the request kicked off in JS
+//   backend_device_capabilities / create_swapchain while pending -> empty / 0
+//                                 without setting an error, so a caller can tell
+//                                 "not ready yet" from "failed"
+//
+// A caller loops on `capabilities().device_name` being non-empty. The alternative
+// -- blocking the main thread on `Atomics.wait` -- deadlocks a browser tab and
+// was rejected in roadmap/spikes/m3-plat-js-backend.md.
+
+let g_last_error : Ref[String] = Ref("")
+
+fn set_error(msg : String) -> Unit {
+  g_last_error.val = msg
+}
+
+///|
+pub fn backend_last_error() -> String {
+  g_last_error.val
+}
+
+extern "js" fn js_gpu_available() -> Bool =
+  "() => (typeof navigator !== 'undefined' && !!navigator.gpu)"
+
+extern "js" fn js_device_begin(app : String) -> Int =
+  "(app) => { const g = globalThis; if (!g.__tycho_rhi) { g.__tycho_rhi = { devs: [], scs: [] }; } if (typeof navigator === 'undefined' || !navigator.gpu) return 0; const d = { app, state: 0, dev: null, name: '', max2d: 0, align: 0 }; g.__tycho_rhi.devs.push(d); const i = g.__tycho_rhi.devs.length - 1; navigator.gpu.requestAdapter().then((a) => { if (!a) { d.state = 2; return null; } return a.requestDevice().then((dev) => { d.dev = dev; d.state = 1; d.max2d = 2048; d.align = 256; dev.limits && (d.max2d = dev.limits.maxTextureDimension2D || 2048); d.name = (a.info && a.info.device) ? (a.info.device + ' ' + (a.info.description || '')).trim() : 'webgpu-adapter'; }); }).catch(() => { d.state = 2; }); return i + 1; }"
+
+extern "js" fn js_device_state(id : Int) -> Int =
+  "(id) => { const d = globalThis.__tycho_rhi.devs[id - 1]; return d ? d.state : 2; }"
+
+extern "js" fn js_device_name(id : Int) -> String =
+  "(id) => { const d = globalThis.__tycho_rhi.devs[id - 1]; return d ? d.name : ''; }"
+
+extern "js" fn js_device_max2d(id : Int) -> Int =
+  "(id) => { const d = globalThis.__tycho_rhi.devs[id - 1]; return d ? d.max2d : 0; }"
+
+extern "js" fn js_device_align(id : Int) -> Int =
+  "(id) => { const d = globalThis.__tycho_rhi.devs[id - 1]; return d ? d.align : 0; }"
+
+extern "js" fn js_device_destroy(id : Int) -> Unit =
+  "(id) => { const d = globalThis.__tycho_rhi.devs[id - 1]; if (!d) return; if (d.dev && d.dev.destroy) d.dev.destroy(); d.state = 2; }"
+
+extern "js" fn js_swapchain_create(dev : Int, title : String, w : Int, h : Int) -> Int =
+  "(dev, title, w, h) => { const g = globalThis; if (typeof document === 'undefined') return -1; const d = g.__tycho_rhi.devs[dev - 1]; if (!d || d.state !== 1) return -1; const c = document.createElement('canvas'); c.width = w; c.height = h; document.body.appendChild(c); if (title) document.title = title; const ctx = c.getContext('webgpu'); if (!ctx) return -1; const fmt = navigator.gpu.getPreferredCanvasFormat(); ctx.configure({ device: d.dev, format: fmt, alphaMode: 'opaque' }); g.__tycho_rhi.scs.push({ c, ctx, w, h, fmt }); return g.__tycho_rhi.scs.length - 1; }"
+
+extern "js" fn js_swapchain_destroy(id : Int) -> Unit =
+  "(id) => { const s = globalThis.__tycho_rhi.scs[id]; if (!s) return; if (s.ctx && s.ctx.unconfigure) s.ctx.unconfigure(); s.c.remove(); globalThis.__tycho_rhi.scs[id] = null; }"
+
+extern "js" fn js_swapchain_w(id : Int) -> Int =
+  "(id) => { const s = globalThis.__tycho_rhi.scs[id]; return s ? s.w : 0; }"
+
+extern "js" fn js_swapchain_h(id : Int) -> Int =
+  "(id) => { const s = globalThis.__tycho_rhi.scs[id]; return s ? s.h : 0; }"
+
+extern "js" fn js_swapchain_bgra(id : Int) -> Bool =
+  "(id) => { const s = globalThis.__tycho_rhi.scs[id]; return s ? (s.fmt === 'bgra8unorm') : false; }"
+
+fn empty_caps() -> @types.DeviceCapabilities {
+  {
+    device_name: "",
+    is_discrete: false,
+    api_version: (0 : UInt32),
+    driver_version: (0 : UInt32),
+    max_image_dimension_2d: 0,
+    max_framebuffer_samples: 1,
+    max_sampler_anisotropy: (1.0 : Float),
+    min_uniform_buffer_offset_alignment: 256,
+    supports_anisotropy: false,
+    supports_indirect_draw: false,
+    supports_bindless: false,
+    supports_mesh_shader: false,
+    supports_ray_query: false,
+  }
+}
+
+///|
+pub fn backend_device_new(app_name : String, _validation : Bool) -> UInt64 {
+  backend_device_new_desc(@types.DeviceDesc::new(app_name))
+}
+
+///|
+pub fn backend_device_new_desc(desc : @types.DeviceDesc) -> UInt64 {
+  if !js_gpu_available() {
+    set_error("this browser has no navigator.gpu")
+    return (0 : UInt64)
+  }
+  let id = js_device_begin(desc.app_name)
+  if id <= 0 {
+    set_error("could not start the WebGPU device request")
+    return (0 : UInt64)
+  }
+  id.to_uint64()
+}
+
+///|
+pub fn backend_device_destroy(id : UInt64) -> Unit {
+  js_device_destroy(id.to_int())
+}
+
+///|
+pub fn backend_device_backend(_id : UInt64) -> @types.BackendKind {
+  @types.BackendKind::WebGpu
+}
+
+///|
+/// Empty capabilities mean "still initialising" rather than "failed": the caller
+/// polls until `device_name` is non-empty.
+pub fn backend_device_capabilities(id : UInt64) -> @types.DeviceCapabilities {
+  if js_device_state(id.to_int()) != 1 {
+    return empty_caps()
+  }
+  {
+    device_name: js_device_name(id.to_int()),
+    is_discrete: false,
+    api_version: (0 : UInt32),
+    driver_version: (0 : UInt32),
+    max_image_dimension_2d: js_device_max2d(id.to_int()),
+    max_framebuffer_samples: 1,
+    max_sampler_anisotropy: (16.0 : Float),
+    min_uniform_buffer_offset_alignment: js_device_align(id.to_int()),
+    supports_anisotropy: true,
+    supports_indirect_draw: false,
+    supports_bindless: false,
+    supports_mesh_shader: false,
+    supports_ray_query: false,
+  }
+}
+
+///|
+/// wgpu owns the memory, so the browser has no blocks to report.
+pub fn backend_device_allocator_stats_a(_id : UInt64) -> Int32 {
+  (0 : Int32)
+}
+
+///|
+pub fn backend_device_allocator_stats_b(_id : UInt64) -> Int32 {
+  (0 : Int32)
+}
+
+///|
+pub fn backend_device_allocator_used_bytes(_id : UInt64) -> UInt64 {
+  (0 : UInt64)
+}
+
+///|
+pub fn backend_device_create_swapchain(
+  dev : UInt64,
+  title : String,
+  width : Int32,
+  height : Int32,
+) -> UInt64 {
+  backend_device_create_swapchain_desc(
+    dev,
+    @types.SwapchainDesc::new(title, width, height),
+  )
+}
+
+///|
+pub fn backend_device_create_swapchain_desc(
+  dev : UInt64,
+  desc : @types.SwapchainDesc,
+) -> UInt64 {
+  if js_device_state(dev.to_int()) != 1 {
+    // Not an error: the device may still be initialising.
+    return (0 : UInt64)
+  }
+  let id = js_swapchain_create(dev.to_int(), desc.title, desc.width, desc.height)
+  if id < 0 {
+    set_error("could not configure a WebGPU canvas context")
+    return (0 : UInt64)
+  }
+  (id + 1).to_uint64()
+}
+
+///|
+pub fn backend_swapchain_destroy(id : UInt64) -> Unit {
+  js_swapchain_destroy(id.to_int() - 1)
+}
+
+///|
+pub fn backend_swapchain_width(id : UInt64) -> Int32 {
+  js_swapchain_w(id.to_int() - 1)
+}
+
+///|
+pub fn backend_swapchain_height(id : UInt64) -> Int32 {
+  js_swapchain_h(id.to_int() - 1)
+}
+
+///|
+pub fn backend_swapchain_color_format(id : UInt64) -> @types.TextureFormat {
+  if js_swapchain_bgra(id.to_int() - 1) {
+    @types.TextureFormat::BGRA8
+  } else {
+    @types.TextureFormat::RGBA8
+  }
+}
+
+///|
+pub fn backend_swapchain_depth_format(_id : UInt64) -> @types.TextureFormat {
+  @types.TextureFormat::Depth32F
+}
+
+///|
+pub fn backend_swapchain_has_depth(_id : UInt64) -> Bool {
+  false
+}

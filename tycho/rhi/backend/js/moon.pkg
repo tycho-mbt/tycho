@@ -1,0 +1,8 @@
+import {
+  "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho/plat" @tycho_plat,
+  "laplaceliu/tycho_math" @tycho_math,
+}
+
+virtual(implement: "laplaceliu/tycho/rhi/backend")
+supported_targets = "js"
