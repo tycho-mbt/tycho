@@ -2,33 +2,33 @@
 
 > Build Vulkan & Direct3D 12 graphics in pure MoonBit — one stack for the RHI, 2D, 3D and UI — with **zero user C**, packaged cleanly for [mooncakes.io](https://mooncakes.io) under the `laplaceliu/*` namespace.
 
-![Tycho 3D PBR Showcase — Cook-Torrance GGX, Cubemap IBL, PCF Shadows, HDR Bloom & ACES](examples/rhi/pbr-showcase/screenshot.png)
+![Tycho 3D PBR Showcase — Cook-Torrance GGX, Cubemap IBL, PCF Shadows, HDR Bloom & ACES](https://raw.githubusercontent.com/tycho-mbt/examples/main/rhi/pbr-showcase/screenshot.png)
 
 *Rendered in pure MoonBit via `examples/rhi/pbr-showcase`.*
 
-![Tycho 2D SDF UI Batcher — Per-Corner Rounded Rects, Analytical Shadows, Texture Atlas & Hardware Scissor](examples/rhi/2d-sdf-batch/screenshot.png)
+![Tycho 2D SDF UI Batcher — Per-Corner Rounded Rects, Analytical Shadows, Texture Atlas & Hardware Scissor](https://raw.githubusercontent.com/tycho-mbt/examples/main/rhi/2d-sdf-batch/screenshot.png)
 
 *2D SDF UI batching & high-frequency `CpuToGpu` ring-SSBO benchmark via `examples/rhi/2d-sdf-batch`.*
 
-![Tycho 2D Engine Showcase — Stencil-then-Cover Paths, Gradients, TrueType Text & Frosted Backdrop Blur](examples/2d/showcase/screenshot.png)
+![Tycho 2D Engine Showcase — Stencil-then-Cover Paths, Gradients, TrueType Text & Frosted Backdrop Blur](https://raw.githubusercontent.com/tycho-mbt/examples/main/2d/showcase/screenshot.png)
 
 *`laplaceliu/tycho_2d` showcase via `examples/2d/showcase`.*
 
-![Tycho UI Declarative Gallery — Three-Tree Widgets, Signals, Controls & 100K Virtual ListView](examples/ui/gallery/screenshot.png)
+![Tycho UI Declarative Gallery — Three-Tree Widgets, Signals, Controls & 100K Virtual ListView](https://raw.githubusercontent.com/tycho-mbt/examples/main/ui/gallery/screenshot.png)
 
 *`laplaceliu/tycho_ui` declarative gallery via `examples/ui/gallery`.*
 
-![Tycho 3D Layer — binary glTF, physical glass, thin-film iridescence, HDR sky & spot shadows](examples/3d/iridescence-lamp/screenshot.png)
+![Tycho 3D Layer — binary glTF, physical glass, thin-film iridescence, HDR sky & spot shadows](https://raw.githubusercontent.com/tycho-mbt/examples/main/3d/iridescence-lamp/screenshot.png)
 
 *`laplaceliu/tycho_3d` layer via `examples/3d/iridescence-lamp` (three.js `webgl_loader_gltf_iridescence` port).*
 
-![Tycho NURBS CAD Gallery — extrude, revolve, sweep, loft and a bored beveled gear rendered through tycho_3d](examples/nurbs/surfaces/screenshot.png)
+![Tycho NURBS CAD Gallery — extrude, revolve, sweep, loft and a bored beveled gear rendered through tycho_3d](https://raw.githubusercontent.com/tycho-mbt/examples/main/nurbs/surfaces/screenshot.png)
 
 *`laplaceliu/tycho_nurbs` CAD gallery via `examples/nurbs/surfaces`: four tensor-product surfaces plus a gear from a 2D NURBS profile, tessellated onto the R3D pipeline.*
 
-[![Frog Ferry — autopiloted 30 s gameplay session](examples/general/frog-ferry/screenshot.png)](examples/general/frog-ferry/frog-ferry.mp4)
+[![Frog Ferry — autopiloted 30 s gameplay session](https://raw.githubusercontent.com/tycho-mbt/examples/main/general/frog-ferry/screenshot.png)](https://raw.githubusercontent.com/tycho-mbt/examples/main/general/frog-ferry/frog-ferry.mp4)
 
-*`Frog Ferry` — a complete pond game in pure MoonBit (3D world + 2D HUD composition) via `examples/general/frog-ferry`. Click the frame to watch the 30 s gameplay clip, recorded from the example's own headless render path ([example README](examples/general/frog-ferry/README.md)).*
+*`Frog Ferry` — a complete pond game in pure MoonBit (3D world + 2D HUD composition) via `examples/general/frog-ferry`. Click the frame to watch the 30 s gameplay clip, recorded from the example's own headless render path ([example README](https://github.com/tycho-mbt/examples/blob/main/general/frog-ferry/README.md)).*
 
 ## What's New
 
@@ -61,6 +61,51 @@
 - **`Frog Ferry`** — a full game example (pond, rowboat physics, frog tower, day cycle, HUD) that
   cross-checks gameplay state, ships a screenshot and a recorded gameplay video.
 
+## Repository Layout
+
+The RHI core lives in this repository; every other module is its own repository
+under the [`tycho-mbt`](https://github.com/tycho-mbt) organisation, mounted as a
+git submodule exactly where `moon.work` expects it. One `python3 tools/build.py`
+still builds the whole stack.
+
+| Directory | Repository | Module |
+|---|---|---|
+| `tycho/` | **this repository** | `laplaceliu/tycho` (RHI) |
+| `vulkan/` | [`tycho-mbt/vulkan`](https://github.com/tycho-mbt/vulkan) | `laplaceliu/tycho_vulkan` |
+| `dx12/` | [`tycho-mbt/dx12`](https://github.com/tycho-mbt/dx12) | `laplaceliu/tycho_dx12` |
+| `window/` | [`tycho-mbt/window`](https://github.com/tycho-mbt/window) | `laplaceliu/tycho_window` |
+| `shader/` | [`tycho-mbt/shader`](https://github.com/tycho-mbt/shader) | `laplaceliu/tycho_shader` |
+| `image/` | [`tycho-mbt/image`](https://github.com/tycho-mbt/image) | `laplaceliu/tycho_image` |
+| `math/` | [`tycho-mbt/math`](https://github.com/tycho-mbt/math) | `laplaceliu/tycho_math` |
+| `geometry/` | [`tycho-mbt/geometry`](https://github.com/tycho-mbt/geometry) | `laplaceliu/tycho_geometry` |
+| `nurbs/` | [`tycho-mbt/nurbs`](https://github.com/tycho-mbt/nurbs) | `laplaceliu/tycho_nurbs` |
+| `nurbs_mesh/` | [`tycho-mbt/nurbs_mesh`](https://github.com/tycho-mbt/nurbs_mesh) | `laplaceliu/tycho_nurbs_mesh` |
+| `3d/` | [`tycho-mbt/3d`](https://github.com/tycho-mbt/3d) | `laplaceliu/tycho_3d` |
+| `2d/` | [`tycho-mbt/2d`](https://github.com/tycho-mbt/2d) | `laplaceliu/tycho_2d` |
+| `ui/` | [`tycho-mbt/ui`](https://github.com/tycho-mbt/ui) | `laplaceliu/tycho_ui` |
+| `codegen/` | [`tycho-mbt/codegen`](https://github.com/tycho-mbt/codegen) | `laplaceliu/tycho_codegen` *(not published)* |
+| `examples/` | [`tycho-mbt/examples`](https://github.com/tycho-mbt/examples) | `laplaceliu/tycho_vulkan_examples` *(not published)* |
+
+```bash
+# First checkout
+git clone --recurse-submodules git@github.com:tycho-mbt/tycho.git
+
+# Existing checkout that predates the split
+git submodule update --init --recursive
+```
+
+A change that spans modules lands in the module repository first; the commit here
+then only moves the recorded pointer, so a partial push leaves the tree
+referring to commits nobody else can fetch:
+
+```bash
+git -C math commit -am "feat(math): ..." && git -C math push
+git add math && git commit -m "chore: bump math"      # records the new SHA
+```
+
+`tycho/` is the only module whose sources live next to this README, so it never
+needs a pointer bump.
+
 ## Architecture (Multi-Module Workspace)
 
 | Module (`mooncakes.io`) | Directory | Purpose | Native Link Deps |
@@ -78,15 +123,15 @@
 | `laplaceliu/tycho_2d` | `2d/` | Skia/Impeller-inspired pure-MoonBit 2D engine: `Canvas`/`DisplayList`, AOT embedded SPIR-V pipelines, Tier-1 SDF/gradient/atlas batcher, pure-MoonBit TrueType + built-in font & `Paragraph` layout, Tier-2 Stencil-then-Cover paths & strokes, `save_layer`, and Gaussian `BackdropFilter` blur | *(none)* |
 | `laplaceliu/tycho_3d` | `3d/` | three.js-inspired 3D layer over the RHI: arena scene graph with generation-checked `NodeId`, dirty-flag transforms, frustum culling and reparenting; `AnimationClip` / `AnimationMixer`; `Renderer3D` forward PBR (metallic-roughness, clearcoat, sheen, thin-film iridescence, screen-space transmission), shadow atlas with PCF, point cube shadows, split-sum IBL + PMREM, TAA, SSAO, MSAA, bloom + ACES; glTF/GLB instances with physical extensions; skinning, morph targets, distance LOD, automatic instancing, GPU-driven culling, BVH picking, fog, debug/line nodes, `OrbitCamera`/`FlyCamera`, and 2D HUD composition | *(none)* |
 | `laplaceliu/tycho_ui` | `ui/` | Flutter-inspired declarative UI framework: Widget/Element/RenderObject/Layer trees, fine-grained `Signal[T]`, single-pass `BoxConstraints` (`Row`/`Column`/`Stack`/`Wrap`), `GestureArena`, `TextField`, `ThemeData`, virtualized `ListView`, `AppRunner` & headless `WidgetTester` | *(none)* |
-| `laplaceliu/tycho_codegen` *(private)* | `codegen/` | Khronos `vk.xml` → MoonBit + C shim generator | *(none)* |
-| `laplaceliu/tycho_vulkan_examples` *(private)* | `examples/` | 120 pure-MoonBit examples grouped by the module they teach: `examples/vulkan/` (32 low-level `tycho_vulkan` API suites), `examples/rhi/` (21 unified `@tycho` RHI demos), `examples/dx12/` (23 DX12 binding + backend demos), `examples/3d/` (29 `tycho_3d` scenes), `examples/2d/` (7), `examples/window/` (2), `examples/geometry/`, `examples/nurbs/` (2: headless CAD validation + a rendered NURBS gallery), `examples/ui/`, and `examples/general/` (2 cross-module compositions: `frog-ferry`, `3d-hud`); the shared window/CLI policy lives in `examples/exwin`, `examples/exwin_rhi`, `examples/exwin_native` and `examples/exwin_2d` | *(none)* |
+| `laplaceliu/tycho_codegen` *(not published)* | `codegen/` | Khronos `vk.xml` → MoonBit + C shim generator | *(none)* |
+| `laplaceliu/tycho_vulkan_examples` *(not published)* | `examples/` | 120 pure-MoonBit examples grouped by the module they teach: `examples/vulkan/` (32 low-level `tycho_vulkan` API suites), `examples/rhi/` (21 unified `@tycho` RHI demos), `examples/dx12/` (23 DX12 binding + backend demos), `examples/3d/` (29 `tycho_3d` scenes), `examples/2d/` (7), `examples/window/` (2), `examples/geometry/`, `examples/nurbs/` (2: headless CAD validation + a rendered NURBS gallery), `examples/ui/`, and `examples/general/` (2 cross-module compositions: `frog-ferry`, `3d-hud`); the shared window/CLI policy lives in `examples/exwin`, `examples/exwin_rhi`, `examples/exwin_native` and `examples/exwin_2d` | *(none)* |
 
 Documentation:
 - [Architecture Overview](docs/architecture.md)
 - [RHI Programming Guide](docs/rhi-guide.md)
-- [`laplaceliu/tycho_3d` guide and three.js mapping](3d/README.md)
-- [`laplaceliu/tycho_geometry`](geometry/README.md) · [`laplaceliu/tycho_image`](image/README.md) · [`laplaceliu/tycho_nurbs`](nurbs/README.md) · [`laplaceliu/tycho_nurbs_mesh`](nurbs_mesh/README.md)
-- [Example conventions (CLI, headless-first, 800x600 screenshots)](examples/README.md)
+- [`laplaceliu/tycho_3d` guide and three.js mapping](https://github.com/tycho-mbt/3d)
+- [`laplaceliu/tycho_geometry`](https://github.com/tycho-mbt/geometry) · [`laplaceliu/tycho_image`](https://github.com/tycho-mbt/image) · [`laplaceliu/tycho_nurbs`](https://github.com/tycho-mbt/nurbs) · [`laplaceliu/tycho_nurbs_mesh`](https://github.com/tycho-mbt/nurbs_mesh)
+- [Example conventions (CLI, headless-first, 800x600 screenshots)](https://github.com/tycho-mbt/examples/blob/main/README.md)
 
 Roadmap:
 - `laplaceliu/tycho_metal` (macOS/iOS) on the same RHI surface, plus cross-platform shader
