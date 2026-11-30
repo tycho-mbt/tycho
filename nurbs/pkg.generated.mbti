@@ -88,6 +88,7 @@ pub fn NurbsSurface3::point_at(Self, Double, Double) -> @f64.DVec3?
 pub fn NurbsSurface3::revolve(NurbsCurve3, @f64.DVec3, @f64.DVec3, Double) -> Self?
 pub fn NurbsSurface3::sweep(NurbsCurve3, NurbsCurve3, samples? : Int32) -> Self?
 pub fn NurbsSurface3::tessellate(Self, Int32, Int32) -> Tessellation?
+pub fn NurbsSurface3::tessellate_adaptive(Self, chord_tol? : Double, max_depth? : Int32) -> Tessellation?
 
 pub enum ParamMethod {
   Uniform
