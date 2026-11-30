@@ -1,0 +1,146 @@
+// Browser RHI backend — command recording and the swapchain frame.
+//
+// WebGPU records into a `GPUCommandEncoder` and submits once; the virtual ABI
+// reaches the backend one call at a time. A command buffer id therefore owns one
+// encoder plus the render pass currently open on it, which is enough for the
+// linear recording the ABI describes (pass, binds, draws, end pass, submit).
+//
+// Drawing is recorded, not executed: WebGPU validates on submit, so failures from
+// this batch arrive through the error scope and land in `last_backend_error`.
+
+extern "js" fn js_frame_begin(dev : Int, sc : Int) -> Int =
+  "(devId, scId) => { const r = globalThis.__tycho_rhi; const d = r && r.devs ? r.devs[devId - 1] : null; if (!d || d.state !== 1) return 0; if (!r.cmds) r.cmds = []; let encoder; try { encoder = d.dev.createCommandEncoder(); } catch (e) { r.err = 'createCommandEncoder failed: ' + (e && e.message ? e.message : String(e)); return 0; } r.cmds.push({ dev: d, encoder, sc: scId > 0 ? r.scs[scId - 1] : null, pass: null, pipe: null }); return r.cmds.length; }"
+
+extern "js" fn js_cmd_begin_swapchain_pass(
+  cmd : Int,
+  clear_mode : Int,
+  red : Float,
+  green : Float,
+  blue : Float,
+  alpha : Float,
+) -> Int =
+  "(id, mode, red, green, blue, alpha) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) return -2; if (!c.sc) return -3; let view; try { view = c.sc.ctx.getCurrentTexture().createView(); } catch (e) { r.err = 'getCurrentTexture failed: ' + (e && e.message ? e.message : String(e)); return -4; } const loadOp = mode === 0 ? 'clear' : 'load'; const clearValue = mode === 0 ? { r: red, g: green, b: blue, a: alpha } : undefined; try { c.pass = c.encoder.beginRenderPass({ colorAttachments: [{ view, loadOp, storeOp: 'store', clearValue }] }); } catch (e) { r.err = 'beginRenderPass failed: ' + (e && e.message ? e.message : String(e)); return -5; } return 0; }"
+
+extern "js" fn js_cmd_bind_pipeline(cmd : Int, pipe : Int) -> Int =
+  "(id, pipeId) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass || !p.pipe) return -1; c.pass.setPipeline(p.pipe); c.pipe = p; return 0; }"
+
+extern "js" fn js_cmd_draw(cmd : Int, vertices : Int, instances : Int) -> Int =
+  "(id, vertices, instances) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c || !c.pass) return -1; if (!c.pipe) return -2; c.pass.draw(vertices, instances, 0, 0); return 0; }"
+
+extern "js" fn js_cmd_end_pass(cmd : Int) -> Int =
+  "(id) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (!c.pass) return 0; try { c.pass.end(); } catch (e) { r.err = 'endPass failed: ' + (e && e.message ? e.message : String(e)); return -2; } c.pass = null; return 0; }"
+
+extern "js" fn js_frame_end(cmd : Int) -> Int =
+  "(id) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) { try { c.pass.end(); } catch (e) {} c.pass = null; } let buffer; try { buffer = c.encoder.finish(); } catch (e) { r.err = 'encoder.finish failed: ' + (e && e.message ? e.message : String(e)); return -2; } try { c.dev.dev.queue.submit([buffer]); } catch (e) { r.err = 'queue.submit failed: ' + (e && e.message ? e.message : String(e)); return -3; } r.cmds[id - 1] = null; return 0; }"
+
+extern "js" fn js_cmds_err() -> String =
+  "() => { const r = globalThis.__tycho_rhi; const e = r && r.err ? r.err : ''; if (r) r.err = ''; return e; }"
+
+fn report_rc(what : String, rc : Int) -> Unit {
+  if rc != 0 {
+    let why = js_cmds_err()
+    set_error(
+      if why == "" { what + " failed with code " + rc.to_string() } else { what + ": " + why },
+    )
+  }
+}
+
+///|
+pub fn backend_device_begin_commands(dev : UInt64) -> UInt64 {
+  let id = js_frame_begin(dev.to_int(), 0)
+  if id == 0 {
+    let why = js_cmds_err()
+    set_error(
+      if why == "" { "begin_commands: the device is not ready yet" } else { why },
+    )
+    return (0 : UInt64)
+  }
+  id.to_uint64()
+}
+
+///|
+pub fn backend_swapchain_begin_frame(sc : UInt64) -> UInt64 {
+  backend_swapchain_begin_frame_commands(sc)
+}
+
+///|
+pub fn backend_swapchain_begin_frame_commands(sc : UInt64) -> UInt64 {
+  let dev = js_swapchain_dev(sc.to_int() - 1)
+  if dev == 0 {
+    set_error("begin_frame: unknown swapchain id")
+    return (0 : UInt64)
+  }
+  let id = js_frame_begin(dev, sc.to_int())
+  if id == 0 {
+    let why = js_cmds_err()
+    set_error(
+      if why == "" { "begin_frame: the device is not ready yet" } else { why },
+    )
+    return (0 : UInt64)
+  }
+  id.to_uint64()
+}
+
+extern "js" fn js_swapchain_dev(sc : Int) -> Int =
+  "(scId) => { const r = globalThis.__tycho_rhi; const s = r && r.scs ? r.scs[scId] : null; if (!s || !s.dev) return 0; const i = r.devs.indexOf(s.dev); return i < 0 ? 0 : i + 1; }"
+
+///|
+pub fn backend_command_buffer_begin_swapchain_pass(
+  cmd : UInt64,
+  _sc : UInt64,
+  load_op : @types.LoadOp,
+  clear : @types.ClearColor,
+) -> Unit {
+  let mode = match load_op {
+    Clear => 0
+    Load => 1
+    DontCare => 1
+  }
+  report_rc(
+    "begin_swapchain_pass",
+    js_cmd_begin_swapchain_pass(
+      cmd.to_int(),
+      mode,
+      clear.r,
+      clear.g,
+      clear.b,
+      clear.a,
+    ),
+  )
+}
+
+///|
+pub fn backend_command_buffer_end_swapchain_pass(cmd : UInt64) -> Unit {
+  report_rc("end_swapchain_pass", js_cmd_end_pass(cmd.to_int()))
+}
+
+///|
+pub fn backend_command_buffer_bind_pipeline(cmd : UInt64, pipe : UInt64) -> Unit {
+  report_rc("bind_pipeline", js_cmd_bind_pipeline(cmd.to_int(), pipe.to_int()))
+}
+
+///|
+pub fn backend_command_buffer_draw(cmd : UInt64, vertices : Int32, instances : Int32) -> Unit {
+  report_rc("draw", js_cmd_draw(cmd.to_int(), vertices, instances))
+}
+
+///|
+pub fn backend_swapchain_end_frame(_sc : UInt64, cmd : UInt64) -> Int32 {
+  let rc = js_frame_end(cmd.to_int())
+  report_rc("end_frame", rc)
+  rc
+}
+
+///|
+pub fn backend_swapchain_present_texture(_sc : UInt64, _tex : UInt64) -> Int32 {
+  // A canvas presents itself when the frame's commands are submitted, so there is
+  // nothing left to do; a real present would double-present.
+  (0 : Int32)
+}
+
+///|
+pub fn backend_device_submit_commands(_dev : UInt64, cmd : UInt64, _fence : UInt64) -> Int32 {
+  let rc = js_frame_end(cmd.to_int())
+  report_rc("submit_commands", rc)
+  rc
+}

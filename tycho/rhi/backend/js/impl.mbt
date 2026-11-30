@@ -28,10 +28,6 @@ pub fn backend_command_buffer_begin_render_pass(_0 : UInt64, _1 : Array[@types.R
   0
 }
 
-pub fn backend_command_buffer_begin_swapchain_pass(_0 : UInt64, _1 : UInt64, _2 : @types.LoadOp, _3 : @types.ClearColor) -> Unit {
-  ()
-}
-
 pub fn backend_command_buffer_bind_accel_struct(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64) -> Unit {
   ()
 }
@@ -41,10 +37,6 @@ pub fn backend_command_buffer_bind_bindless_heap(_0 : UInt64, _1 : UInt64, _2 : 
 }
 
 pub fn backend_command_buffer_bind_index(_0 : UInt64, _1 : UInt64, _2 : @types.IndexType, _3 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_bind_pipeline(_0 : UInt64, _1 : UInt64) -> Unit {
   ()
 }
 
@@ -88,10 +80,6 @@ pub fn backend_command_buffer_dispatch_indirect(_0 : UInt64, _1 : UInt64, _2 : I
   ()
 }
 
-pub fn backend_command_buffer_draw(_0 : UInt64, _1 : Int32, _2 : Int32) -> Unit {
-  ()
-}
-
 pub fn backend_command_buffer_draw_indexed(_0 : UInt64, _1 : Int32, _2 : Int32) -> Unit {
   ()
 }
@@ -129,10 +117,6 @@ pub fn backend_command_buffer_draw_mesh_tasks_indirect(_0 : UInt64, _1 : UInt64,
 }
 
 pub fn backend_command_buffer_end_render_pass(_0 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_end_swapchain_pass(_0 : UInt64) -> Unit {
   ()
 }
 
@@ -228,10 +212,6 @@ pub fn backend_compute_pass_write_timestamp(_0 : UInt64, _1 : UInt64, _2 : Int32
   ()
 }
 
-pub fn backend_device_begin_commands(_0 : UInt64) -> UInt64 {
-  0
-}
-
 pub fn backend_device_create_bindless_heap(_0 : UInt64, _1 : Int32) -> UInt64 {
   0
 }
@@ -289,10 +269,6 @@ pub fn backend_device_pipeline_cache_data(_0 : UInt64) -> Bytes {
 }
 
 pub fn backend_device_raytracing_tier(_0 : UInt64) -> Int32 {
-  0
-}
-
-pub fn backend_device_submit_commands(_0 : UInt64, _1 : UInt64, _2 : UInt64) -> Int32 {
   0
 }
 
@@ -416,14 +392,6 @@ pub fn backend_sampler_destroy(_0 : UInt64) -> Unit {
   ()
 }
 
-pub fn backend_swapchain_begin_frame(_0 : UInt64) -> UInt64 {
-  0
-}
-
-pub fn backend_swapchain_begin_frame_commands(_0 : UInt64) -> UInt64 {
-  0
-}
-
 pub fn backend_swapchain_clipboard_text(_0 : UInt64) -> String {
   ""
 }
@@ -441,10 +409,6 @@ pub fn backend_swapchain_create_pipeline(_0 : UInt64, _1 : FixedArray[UInt32], _
 }
 
 pub fn backend_swapchain_create_pipeline_desc(_0 : UInt64, _1 : @types.PipelineDesc) -> UInt64 {
-  0
-}
-
-pub fn backend_swapchain_end_frame(_0 : UInt64, _1 : UInt64) -> Int32 {
   0
 }
 
@@ -474,10 +438,6 @@ pub fn backend_swapchain_mouse_pos_b(_0 : UInt64) -> Double {
 
 pub fn backend_swapchain_poll_events(_0 : UInt64) -> Array[@tycho_plat.Event] {
   abort("tycho_rhi backend skeleton: backend_swapchain_poll_events is not implemented")
-}
-
-pub fn backend_swapchain_present_texture(_0 : UInt64, _1 : UInt64) -> Int32 {
-  0
 }
 
 pub fn backend_swapchain_readback(_0 : UInt64) -> FixedArray[Byte] {
