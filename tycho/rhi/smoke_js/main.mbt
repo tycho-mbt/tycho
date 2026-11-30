@@ -6,21 +6,21 @@
 // <script src> has no other channel a test runner can read.
 
 extern "js" fn js_report(line : String) -> Unit =
-  "(line) => { console.log(line); document.title = line; const el = document.getElementById('out'); if (el) { el.textContent += line + '\\n'; } }"
+  "(line) => { console.log(line); document.title = line; const el = document.getElementById('out'); if (el) { el.textContent += line + '\n'; } }"
 
 fn report(line : String) -> Unit {
   js_report(line)
 }
 
-fn wait_frames(frames : Int) -> Unit {
-  for i = 0; i < frames; i = i + 1 {
-    let _ = i
-    sleep_ms(16)
-  }
-}
+// The wait has to yield to the JS event loop: requestAdapter/requestDevice are
+// promises, and a busy-wait keeps them from ever running -- the device would then
+// look "pending" forever even though the adapter is available.
+extern "js" fn js_sleep(ms : Int) -> @jsasync.Promise[Unit] =
+  "(ms) => new Promise((resolve) => setTimeout(resolve, ms))"
 
-extern "js" fn sleep_ms(ms : Int) -> Unit =
-  "(ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) {} }"
+async fn pause(ms : Int) -> Unit {
+  js_sleep(ms).wait()
+}
 
 async fn main {
   report("rhi js smoke: start")
@@ -32,7 +32,7 @@ async fn main {
     @rhi.Device::new_desc(dev_desc)
   } catch {
     e => {
-      report("FAIL: device request (\\{e})")
+      report("FAIL: device request (\{e})")
       return
     }
   }
@@ -40,16 +40,16 @@ async fn main {
   let mut caps = device.capabilities()
   let mut waited = 0
   while caps.device_name == "" && waited < 120 {
-    sleep_ms(16)
+    pause(16)
     caps = device.capabilities()
     waited = waited + 1
   }
   if caps.device_name == "" {
-    report("FAIL: device never became ready (\\{@rhi.last_backend_error()})")
+    report("FAIL: device never became ready (\{@rhi.last_backend_error()})")
     return
   }
   report(
-    "device: \\{caps.device_name} max2d=\\{caps.max_image_dimension_2d} align=\\{caps.min_uniform_buffer_offset_alignment}",
+    "device: \{caps.device_name} max2d=\{caps.max_image_dimension_2d} align=\{caps.min_uniform_buffer_offset_alignment}",
   )
   let sc = try {
     device.create_swapchain_desc(
@@ -57,12 +57,12 @@ async fn main {
     )
   } catch {
     e => {
-      report("FAIL: swapchain (\\{e})")
+      report("FAIL: swapchain (\{e})")
       return
     }
   }
   report(
-    "swapchain: \\{sc.width()}x\\{sc.height()} format=\\{sc.color_format()}",
+    "swapchain: \{sc.width()}x\{sc.height()} format=\{sc.color_format()}",
   )
   sc.destroy()
   device.destroy()

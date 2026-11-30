@@ -1,6 +1,7 @@
 import {
   "laplaceliu/tycho/rhi" @rhi,
   "laplaceliu/tycho/rhi/types" @types,
+  "moonbitlang/core/async/js_async" @jsasync,
 }
 
 pkgtype(kind: "executable")
