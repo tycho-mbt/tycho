@@ -9,6 +9,15 @@ pub suberror RhiError {
 }
 
 ///|
+/// Errors end up in `println("\{err}")` in every consumer that reports a failed
+/// draw or pipeline build, so the message has to survive formatting.
+pub impl Show for RhiError with output(self, logger) {
+  match self {
+    RhiError::BackendFailed(msg) => logger.write_string("RhiError: " + msg)
+  }
+}
+
+///|
 /// Wrap the message recorded by the last failing backend call.
 pub fn backend_error() -> RhiError {
   RhiError::BackendFailed(@be.backend_last_error())

@@ -18,6 +18,7 @@ pub fn last_backend_error() -> String
 pub suberror RhiError {
   BackendFailed(String)
 }
+pub impl Show for RhiError
 
 // Types and methods
 pub struct AccelStruct {
