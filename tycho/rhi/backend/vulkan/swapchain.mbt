@@ -33,11 +33,10 @@ priv struct VkSwapState {
   depth_format : @types.TextureFormat
   mut depth_image : @vk.VkImage
   mut depth_view : @vk.VkImageView
-  mut depth_mem : @vk.VkDeviceMemory
+  mut depth_alloc : MemAlloc?
   has_readback : Bool
   readback_buf : @vk.VkBuffer
-  readback_mem : @vk.VkDeviceMemory
-  readback_ptr : UInt64
+  readback_alloc : MemAlloc?
   pool : @vk.VkCommandPool
   cmds : FixedArray[@vk.VkCommandBuffer]
   mut render_finished : Array[@vk.VkSemaphore]
@@ -94,79 +93,12 @@ fn peek_cmd(id : UInt64) -> VkCmdState? {
 
 // ---------------------------------------------------------------- memory
 
-fn mem_type_index(d : VkDeviceState, type_bits : UInt32, want : UInt32) -> UInt32? {
-  let props = @vk.VkPhysicalDeviceMemoryProperties::new()
-  (d.ifn.vkGetPhysicalDeviceMemoryProperties)(d.phys, props)
-  let count = props.get_memoryTypeCount().reinterpret_as_int()
-  let mut found : UInt32? = None
-  for i = 0; i < count; i = i + 1 {
-    let bit = (1 : UInt32) << i
-    if (type_bits & bit) != (0 : UInt32) {
-      let flags = props.get_memoryTypes_at(i).get_propertyFlags()
-      if (flags & want) == want {
-        found = Some(i.reinterpret_as_uint())
-        break
-      }
-    }
-  }
-  props.free()
-  found
-}
-
-fn alloc_memory(d : VkDeviceState, size : UInt64, type_index : UInt32) -> @vk.VkDeviceMemory? {
-  let na = @vk.VkAllocationCallbacks::null()
-  let mai = @vk.VkMemoryAllocateInfo::new()
-  mai.set_allocationSize(size)
-  mai.set_memoryTypeIndex(type_index)
-  let out = FixedArray::make(1, @vk.VkDeviceMemory::null())
-  let r = (d.dfn.vkAllocateMemory)(d.dev, mai, na, out)
-  mai.free()
-  if r != 0 {
-    set_error("vkAllocateMemory failed with code \{r}")
-    None
-  } else {
-    Some(out[0])
-  }
-}
-
-fn alloc_image_memory(
-  d : VkDeviceState,
-  image : @vk.VkImage,
-  want : UInt32,
-) -> @vk.VkDeviceMemory? {
-  let req = @vk.VkMemoryRequirements::new()
-  (d.dfn.vkGetImageMemoryRequirements)(d.dev, image, req)
-  let bits = req.get_memoryTypeBits()
-  let size = req.get_size()
-  req.free()
-  match mem_type_index(d, bits, want) {
-    Some(idx) =>
-      match alloc_memory(d, size, idx) {
-        Some(mem) => {
-          let br = (d.dfn.vkBindImageMemory)(d.dev, image, mem, (0 : UInt64))
-          if br != 0 {
-            set_error("vkBindImageMemory failed with code \{br}")
-            (d.dfn.vkFreeMemory)(d.dev, mem, @vk.VkAllocationCallbacks::null())
-            None
-          } else {
-            Some(mem)
-          }
-        }
-        None => None
-      }
-    None => {
-      set_error("no memory type for image (want flag \{want})")
-      None
-    }
-  }
-}
-
 fn create_depth_resources(
   d : VkDeviceState,
   width : Int,
   height : Int,
   format : @types.TextureFormat,
-) -> (@vk.VkImage, @vk.VkImageView, @vk.VkDeviceMemory)? {
+) -> (@vk.VkImage, @vk.VkImageView, MemAlloc)? {
   let na = @vk.VkAllocationCallbacks::null()
   let vk_format = if format == @types.TextureFormat::Depth24Stencil8 {
     @vk.VK_FORMAT_D24_UNORM_S8_UINT
@@ -202,12 +134,28 @@ fn create_depth_resources(
     return None
   }
   let image = img_out[0]
-  let mem = match alloc_image_memory(d, image, @vk.VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) {
-    Some(m) => m
+  let req = @vk.VkMemoryRequirements::new()
+  (d.dfn.vkGetImageMemoryRequirements)(d.dev, image, req)
+  let alloc = match d.alloc.alloc(
+    req,
+    @vk.VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+    false,
+    true,
+  ) {
+    Some(a) => a
     None => {
+      req.free()
       (d.dfn.vkDestroyImage)(d.dev, image, na)
       return None
     }
+  }
+  req.free()
+  let bind = (d.dfn.vkBindImageMemory)(d.dev, image, alloc.memory, alloc.offset)
+  if bind != 0 {
+    set_error("vkBindImageMemory(depth) failed with code \{bind}")
+    d.alloc.free(alloc)
+    (d.dfn.vkDestroyImage)(d.dev, image, na)
+    return None
   }
   let range = @vk.VkImageSubresourceRange::new()
   range.set_aspectMask(aspect)
@@ -224,17 +172,17 @@ fn create_depth_resources(
   range.free()
   if vr != 0 {
     set_error("vkCreateImageView(depth) failed with code \{vr}")
-    (d.dfn.vkFreeMemory)(d.dev, mem, na)
+    d.alloc.free(alloc)
     (d.dfn.vkDestroyImage)(d.dev, image, na)
     return None
   }
-  Some((image, view_out[0], mem))
+  Some((image, view_out[0], alloc))
 }
 
 fn create_readback_buffer(
   d : VkDeviceState,
   bytes : Int,
-) -> (@vk.VkBuffer, @vk.VkDeviceMemory, UInt64)? {
+) -> (@vk.VkBuffer, MemAlloc)? {
   let na = @vk.VkAllocationCallbacks::null()
   let bci = @vk.VkBufferCreateInfo::new()
   bci.set_size(bytes.to_uint64())
@@ -250,49 +198,25 @@ fn create_readback_buffer(
   let buf = buf_out[0]
   let req = @vk.VkMemoryRequirements::new()
   (d.dfn.vkGetBufferMemoryRequirements)(d.dev, buf, req)
-  let bits = req.get_memoryTypeBits()
-  let size = req.get_size()
-  req.free()
   let want = @vk.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
     @vk.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
-  let mem = match mem_type_index(d, bits, want) {
-    Some(idx) =>
-      match alloc_memory(d, size, idx) {
-        Some(m) => m
-        None => {
-          (d.dfn.vkDestroyBuffer)(d.dev, buf, na)
-          return None
-        }
-      }
+  let alloc = match d.alloc.alloc(req, want, true, false) {
+    Some(a) => a
     None => {
-      set_error("no host-visible memory type for the readback buffer")
+      req.free()
       (d.dfn.vkDestroyBuffer)(d.dev, buf, na)
       return None
     }
   }
-  let bind = (d.dfn.vkBindBufferMemory)(d.dev, buf, mem, (0 : UInt64))
+  req.free()
+  let bind = (d.dfn.vkBindBufferMemory)(d.dev, buf, alloc.memory, alloc.offset)
   if bind != 0 {
     set_error("vkBindBufferMemory(readback) failed with code \{bind}")
-    (d.dfn.vkFreeMemory)(d.dev, mem, na)
+    d.alloc.free(alloc)
     (d.dfn.vkDestroyBuffer)(d.dev, buf, na)
     return None
   }
-  let ptr = FixedArray::make(1, (0 : UInt64))
-  let mr = (d.dfn.vkMapMemory)(
-    d.dev,
-    mem,
-    (0 : UInt64),
-    size,
-    (0 : UInt32),
-    ptr,
-  )
-  if mr != 0 {
-    set_error("vkMapMemory(readback) failed with code \{mr}")
-    (d.dfn.vkFreeMemory)(d.dev, mem, na)
-    (d.dfn.vkDestroyBuffer)(d.dev, buf, na)
-    return None
-  }
-  Some((buf, mem, ptr[0]))
+  Some((buf, alloc))
 }
 
 // ---------------------------------------------------------------- barriers
@@ -418,7 +342,7 @@ fn build_swapchain(
   Array[@vk.VkSemaphore],
   @vk.VkImage,
   @vk.VkImageView,
-  @vk.VkDeviceMemory,
+  MemAlloc?,
 )? {
   let na = @vk.VkAllocationCallbacks::null()
   let support = FixedArray::make(1, (0 : UInt32))
@@ -583,13 +507,13 @@ fn build_swapchain(
 
   let mut depth_image = @vk.VkImage::null()
   let mut depth_view = @vk.VkImageView::null()
-  let mut depth_mem = @vk.VkDeviceMemory::null()
+  let mut depth_alloc : MemAlloc? = None
   if has_depth {
     match create_depth_resources(d, width, height, depth_format) {
-      Some((img, view, mem)) => {
+      Some((img, view, alloc)) => {
         depth_image = img
         depth_view = view
-        depth_mem = mem
+        depth_alloc = Some(alloc)
       }
       None => {
         for i = 0; i < nimg; i = i + 1 {
@@ -614,7 +538,7 @@ fn build_swapchain(
       render_finished,
       depth_image,
       depth_view,
-      depth_mem,
+      depth_alloc,
     ),
   )
 }
@@ -628,7 +552,7 @@ fn recreate_swapchain(s : VkSwapState) -> Bool {
   let old_sems = s.render_finished
   let old_depth_image = s.depth_image
   let old_depth_view = s.depth_view
-  let old_depth_mem = s.depth_mem
+  let old_depth_alloc = s.depth_alloc
   match build_swapchain(
     d,
     s.surface,
@@ -640,7 +564,7 @@ fn recreate_swapchain(s : VkSwapState) -> Bool {
     s.depth_format,
     @types.PresentMode::Fifo,
   ) {
-    Some((new_sw, fmt, w, h, imgs, views, sems, dimg, dview, dmem)) => {
+    Some((new_sw, fmt, w, h, imgs, views, sems, dimg, dview, dalloc)) => {
       for i = 0; i < old_views.length(); i = i + 1 {
         (d.dfn.vkDestroyImageView)(d.dev, old_views[i], na)
       }
@@ -650,7 +574,10 @@ fn recreate_swapchain(s : VkSwapState) -> Bool {
       if s.has_depth {
         (d.dfn.vkDestroyImageView)(d.dev, old_depth_view, na)
         (d.dfn.vkDestroyImage)(d.dev, old_depth_image, na)
-        (d.dfn.vkFreeMemory)(d.dev, old_depth_mem, na)
+        match old_depth_alloc {
+          Some(alloc) => d.alloc.free(alloc)
+          None => ()
+        }
       }
       (d.dfn.vkDestroySwapchainKHR)(d.dev, old_swapchain, na)
       s.swapchain = new_sw
@@ -662,7 +589,7 @@ fn recreate_swapchain(s : VkSwapState) -> Bool {
       s.render_finished = sems
       s.depth_image = dimg
       s.depth_view = dview
-      s.depth_mem = dmem
+      s.depth_alloc = dalloc
       s.needs_recreate = false
       true
     }
@@ -701,7 +628,7 @@ fn create_swapchain_from_desc(d : VkDeviceState, desc : @types.SwapchainDesc) ->
     desc.depth_format,
     desc.present_mode,
   )
-  let (swapchain, format, width, height, images, views, sems, dimg, dview, dmem) =
+  let (swapchain, format, width, height, images, views, sems, dimg, dview, dalloc) =
     match built {
       Some(v) => v
       None => {
@@ -743,14 +670,12 @@ fn create_swapchain_from_desc(d : VkDeviceState, desc : @types.SwapchainDesc) ->
   fci.free()
 
   let mut readback_buf = @vk.VkBuffer::null()
-  let mut readback_mem = @vk.VkDeviceMemory::null()
-  let mut readback_ptr = (0 : UInt64)
+  let mut readback_alloc : MemAlloc? = None
   if desc.enable_readback {
     match create_readback_buffer(d, width * height * 4) {
-      Some((buf, mem, ptr)) => {
+      Some((buf, alloc)) => {
         readback_buf = buf
-        readback_mem = mem
-        readback_ptr = ptr
+        readback_alloc = Some(alloc)
       }
       // Readback is a debug aid; fall back to a present-only swapchain and
       // keep the allocation error in `last_error` for the caller to inspect.
@@ -773,11 +698,10 @@ fn create_swapchain_from_desc(d : VkDeviceState, desc : @types.SwapchainDesc) ->
       depth_format: desc.depth_format,
       depth_image: dimg,
       depth_view: dview,
-      depth_mem: dmem,
-      has_readback: readback_ptr != (0 : UInt64),
+      depth_alloc: dalloc,
+      has_readback: readback_alloc is Some(_),
       readback_buf,
-      readback_mem,
-      readback_ptr,
+      readback_alloc,
       pool,
       cmds,
       render_finished: sems,
@@ -1111,8 +1035,12 @@ fn swapchain_readback(s : VkSwapState) -> FixedArray[Byte] {
   )
   let bytes = s.width * s.height * 4
   let out = FixedArray::make(bytes, (0 : Byte))
-  if bytes > 0 {
-    @vk.memcpy_ptr(@vk.byte_ptr(out), s.readback_ptr, bytes)
+  match s.readback_alloc {
+    Some(alloc) =>
+      if bytes > 0 && alloc.mapped != (0 : UInt64) {
+        @vk.memcpy_ptr(@vk.byte_ptr(out), alloc.mapped, bytes)
+      }
+    None => ()
   }
   out
 }
@@ -1146,12 +1074,17 @@ fn swapchain_destroy(s : VkSwapState, id : UInt64) -> Unit {
   if s.has_depth {
     (d.dfn.vkDestroyImageView)(d.dev, s.depth_view, na)
     (d.dfn.vkDestroyImage)(d.dev, s.depth_image, na)
-    (d.dfn.vkFreeMemory)(d.dev, s.depth_mem, na)
+    match s.depth_alloc {
+      Some(alloc) => d.alloc.free(alloc)
+      None => ()
+    }
   }
   if s.has_readback {
-    (d.dfn.vkUnmapMemory)(d.dev, s.readback_mem)
     (d.dfn.vkDestroyBuffer)(d.dev, s.readback_buf, na)
-    (d.dfn.vkFreeMemory)(d.dev, s.readback_mem, na)
+    match s.readback_alloc {
+      Some(alloc) => d.alloc.free(alloc)
+      None => ()
+    }
   }
   (d.dfn.vkDestroySwapchainKHR)(d.dev, s.swapchain, na)
   (d.ifn.vkDestroySurfaceKHR)(d.inst, s.surface, na)
