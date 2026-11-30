@@ -1,5 +1,0 @@
-import {
-  "laplaceliu/tycho_vulkan" @vk,
-}
-
-pkgtype(kind: "executable")
