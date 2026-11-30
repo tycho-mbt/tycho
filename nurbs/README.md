@@ -85,11 +85,14 @@ All planned milestones (M0–M3) are complete. Possible future refinements:
 surface-surface intersection curve tracing (marching), surface BVH, rational
 fitting/interpolation, trimmed-surface tessellation wiring CDT to the mesh adapter.
 
-## Example
+## Examples
 
-A headless end-to-end CAD validation lives in
-[`examples/nurbs/cad`](../examples/nurbs/cad/README.md)
-(`moon run --target native examples/nurbs/cad`).
+- [`examples/nurbs/cad`](../examples/nurbs/cad/README.md) — headless end-to-end
+  CAD validation of the kernel and mesh adapter
+  (`moon run --target native examples/nurbs/cad`).
+- [`examples/nurbs/surfaces`](../examples/nurbs/surfaces/README.md) — a rendered
+  NURBS CAD gallery (extrude / revolve / sweep / loft) with an interactive
+  `OrbitCamera` (`moon run --target native examples/nurbs/surfaces -- --window`).
 
 ## Performance & D2 validation
 
