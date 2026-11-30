@@ -1,0 +1,5 @@
+import {
+}
+
+virtual(implement: "laplaceliu/tycho/plat/backend")
+supported_targets = "js"
