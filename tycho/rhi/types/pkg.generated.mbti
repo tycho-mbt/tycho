@@ -3,7 +3,6 @@ package "laplaceliu/tycho/rhi/types"
 
 import {
   "laplaceliu/tycho_math",
-  "moonbitlang/core/buffer",
   "moonbitlang/core/debug",
 }
 
@@ -306,15 +305,15 @@ pub(all) struct RasterState {
 pub fn RasterState::new(topology? : PrimitiveTopology, cull_mode? : CullMode, front_face? : FrontFace, samples? : SampleCount) -> Self
 
 pub(all) struct RayGeometryDesc {
-  vertex_buffer : @buffer.Buffer
+  vertex_buffer : UInt64
   vertex_count : Int32
   vertex_stride : Int32
-  index_buffer : @buffer.Buffer?
+  index_buffer : UInt64?
   index_count : Int32
   index_type : IndexType
   is_opaque : Bool
 }
-pub fn RayGeometryDesc::new(@buffer.Buffer, Int32, vertex_stride? : Int32, index_buffer? : @buffer.Buffer, index_count? : Int32, index_type? : IndexType, is_opaque? : Bool) -> Self
+pub fn RayGeometryDesc::new(UInt64, Int32, vertex_stride? : Int32, index_buffer? : UInt64, index_count? : Int32, index_type? : IndexType, is_opaque? : Bool) -> Self
 
 pub(all) struct RayInstanceDesc {
   blas : UInt64

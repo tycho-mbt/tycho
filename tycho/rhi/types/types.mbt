@@ -658,10 +658,11 @@ pub fn StencilState::new(
 
 ///|
 pub(all) struct RayGeometryDesc {
-  vertex_buffer : Buffer
+  // Opaque handles: this package stays free of RHI types.
+  vertex_buffer : UInt64
   vertex_count : Int
   vertex_stride : Int
-  index_buffer : Buffer?
+  index_buffer : UInt64?
   index_count : Int
   index_type : IndexType
   is_opaque : Bool
@@ -669,10 +670,10 @@ pub(all) struct RayGeometryDesc {
 
 ///|
 pub fn RayGeometryDesc::new(
-  vertex_buffer : Buffer,
+  vertex_buffer : UInt64,
   vertex_count : Int,
   vertex_stride? : Int = 12,
-  index_buffer? : Buffer,
+  index_buffer? : UInt64,
   index_count? : Int = 0,
   index_type? : IndexType = IndexType::Uint32,
   is_opaque? : Bool = true,
