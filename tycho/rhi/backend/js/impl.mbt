@@ -260,10 +260,6 @@ pub fn backend_device_create_fence(_0 : UInt64, _1 : Bool) -> UInt64 {
   0
 }
 
-pub fn backend_device_create_graphics_pipeline(_0 : UInt64, _1 : @types.PipelineDesc) -> UInt64 {
-  0
-}
-
 pub fn backend_device_create_mesh_pipeline(_0 : UInt64, _1 : @types.MeshPipelineDesc) -> UInt64 {
   0
 }
@@ -317,10 +313,6 @@ pub fn backend_fence_reset(_0 : UInt64) -> Unit {
 }
 
 pub fn backend_fence_wait(_0 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_pipeline_destroy(_0 : UInt64) -> Unit {
   ()
 }
 

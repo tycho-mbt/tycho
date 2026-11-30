@@ -19,9 +19,19 @@ fn set_error(msg : String) -> Unit {
   g_last_error.val = msg
 }
 
+extern "js" fn js_sticky_error() -> String =
+  "() => { const r = globalThis.__tycho_rhi; const e = r && r.err ? r.err : ''; if (r) r.err = ''; return e; }"
+
 ///|
 pub fn backend_last_error() -> String {
-  g_last_error.val
+  // Some failures are only known to JS: WebGPU validates pipelines and shaders on
+  // its own schedule, so the error arrives through an error scope rather than a
+  // return code. Reporting it here keeps one channel for "why did that fail".
+  let own = g_last_error.val
+  if own != "" {
+    return own
+  }
+  js_sticky_error()
 }
 
 extern "js" fn js_gpu_available() -> Bool =
