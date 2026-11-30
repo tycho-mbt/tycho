@@ -1,0 +1,23 @@
+Tycho NURBS (laplaceliu/tycho_nurbs)
+Copyright 2026 Tycho contributors
+
+This product includes software and algorithmic designs developed by third
+parties, all licensed under the MIT License (compatible with this project's
+Apache-2.0 license). Their copyright notices are retained below:
+
+  curvo — Copyright (c) 2024 mattatz
+    Reference for overall kernel structure and CAD operator design
+    (knot/curve/surface/interpolation/tessellation).
+
+  verb — Copyright (c) Peter Boyer 2014-6
+    Reference for the self-contained BFGS minimizer, surface-surface
+    intersection, and lazy bounding-box trees.
+
+  geomdl (NURBS-Python) — Copyright (c) 2016-2025 Onur Rauf Bingol
+    Reference for The NURBS Book algorithms (basis functions, knot/degree
+    operations, fitting) and the numerical golden-reference test fixtures.
+
+The full text of the MIT License for each project is preserved in the
+corresponding refs/<project>/LICENSE file of the source repository. Files that
+are substantial translations of a reference implementation carry a
+"Ported from <project> <path> (MIT)" header in addition to this notice.

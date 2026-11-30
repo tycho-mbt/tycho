@@ -1,0 +1,63 @@
+# Tycho NURBS (`laplaceliu/tycho_nurbs`)
+
+Zero-dependency, pure-MoonBit B-spline / NURBS kernel. Built on the
+**unconstrained design** (see `roadmap/nurbs-design-comparison.md` in the
+meta-repo), not the ADR-004 organization-constrained variant.
+
+## Architecture
+
+| Principle | What it means here |
+|---|---|
+| **D1 — math-only core** | This module depends only on `tycho_math` (root + `f64`). It outputs *parametric* data (points, derivatives). A separate, optional mesh adapter (`tycho_nurbs_mesh`, future) will convert tessellation to `tycho_geometry::MeshData`; the kernel never knows about meshes. |
+| **D2 — generic B-spline + rational projection** | Every evaluation/derivative algorithm is written once against `VecSpace[V]` (`vecspace.mbt`) and instantiated for `DVec2/3/4`. A NURBS curve is the perspective projection of a homogeneous `DVec4` B-spline; the rational division happens only at the projection boundary (`curve.mbt`). |
+| **D3 — exact / approximate split** | `knot.mbt`, `bspline.mbt`, `curve.mbt` are the **exact** layer: polynomial/rational identities with **no tolerance parameter**. The future **approximate** layer (`fit`, `intersect`, `closest`) is tolerance-driven and tested by residuals. |
+| **D4 — batch hot path** | `BSpline::evaluate_many` / `NurbsCurve3::evaluate_many` walk sorted parameters with a monotonically advancing knot span, amortizing span search for tessellation and arc-length sweeps. |
+
+## Current status — M0 foundation
+
+Implemented and tested (15 tests, green on `native` / `wasm` / `js`):
+
+- `KnotVector` — validated non-decreasing knot vector; `find_span` (A2.1),
+  `basis_funs` (A2.2), `ders_basis_funs` (A2.3).
+- `BSpline[V]` — generic affine kernel: `evaluate`, `evaluate_many` (batch),
+  `evaluate_derivatives`.
+- `NurbsCurve3` — homogeneous storage, `from_points` / `from_points_weights`,
+  `point_at`, `evaluate_many`, rational `derivatives` (A4.2), point/weight views.
+
+Verified invariants: basis partition of unity & non-negativity, span correctness,
+the **exact rational quarter circle**, batch == single-point equivalence,
+weight-scale invariance, tangent direction, out-of-domain rejection.
+
+### Not yet implemented (later milestones)
+
+- M0 remainder: knot insertion/removal, degree elevation/reduction, Bézier
+  decomposition, arc length (Gauss–Legendre), global interpolation, private `linalg/` (LU).
+- M1: least-squares fitting (QR/SVD), surface constructors, `NurbsSurface3`,
+  tessellation + the optional mesh adapter.
+- M2: BFGS minimizer, closest-point projection, curve/surface intersection, BVH.
+- M3 (on-demand): `NurbsCurve2`, 2D offset/boolean/fillet, trimmed entities + CDT.
+
+## Layout
+
+```text
+nurbs/
+├── vecspace.mbt   # VecSpace trait + DVec2/3/4 impls + generic vlerp/vcombine (D2)
+├── knot.mbt       # EXACT: KnotVector, span, basis, derivative basis
+├── bspline.mbt    # EXACT: generic BSpline[V], evaluate / evaluate_many / derivatives
+├── curve.mbt      # EXACT: NurbsCurve3 rational projection
+├── *_wbtest.mbt   # invariant + closed-form tests
+└── moon.mod       # deps: tycho_math only
+```
+
+## Build & test
+
+```bash
+moon check -p nurbs
+moon test  -p nurbs --target wasm    # pure MoonBit, no C toolchain needed
+moon test  -p nurbs --target js
+moon test  -p nurbs --target native  # needs a C99 cc (see ../setup-linux.sh / .toolchain)
+```
+
+## License
+
+Apache-2.0. Algorithmic references (curvo / verb / geomdl) are MIT; see `NOTICE`.
