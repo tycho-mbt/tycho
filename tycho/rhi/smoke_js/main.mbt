@@ -69,6 +69,10 @@ async fn main {
   pipeline_probe(device, sc)
   sc.destroy()
   device.destroy()
+  // The frame this smoke draws is captured by the Playwright runner, which
+  // screenshots the canvas element and checks the pixels. Sampling the canvas
+  // from inside the page does not work: WebGPU canvas contents are only readable
+  // during presentation, so an in-page read reports transparent black.
   report("rhi js smoke: OK")
 }
 
@@ -227,7 +231,10 @@ async fn pipeline_probe(device : @rhi.Device, sc : @rhi.Swapchain) -> Unit {
     e => report("FAIL: uniform upload (\{e})")
   }
   frame_probe(sc, pipe, ubo)
-  pixel_probe()
+  // Hold the frame on screen: the runner screenshots the canvas between this line
+  // and the teardown below, and a destroyed swapchain removes the element.
+  report("frame: canvas drawn, holding for capture")
+  pause(2500)
   pause(120)
   let frame_err = @rhi.last_backend_error()
   report(
@@ -277,22 +284,4 @@ fn frame_probe(sc : @rhi.Swapchain, pipe : @rhi.Pipeline, ubo : @rhi.Buffer) -> 
   } catch {
     e => report("FAIL: end_frame (\{e})")
   }
-}
-
-extern "js" fn js_canvas_pixel(index : Int, x : Int, y : Int) -> Int =
-  "(i, x, y) => { const cs = document.querySelectorAll('canvas'); const c = cs[i]; if (!c) return -1; const c2 = document.createElement('canvas'); c2.width = c.width; c2.height = c.height; const g = c2.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(x, y, 1, 1).data; return ((d[0] << 16) | (d[1] << 8) | d[2]) & 0xffffff; }"
-
-// Samples the canvas the swapchain renders into: the centre is inside the triangle
-// (so it must be the uniform's green) and a corner is outside it (clear colour).
-// This is a test-side probe on purpose -- it asks what the browser shows, not what
-// the backend believes it recorded.
-async fn pixel_probe() -> Unit {
-  pause(80)
-  let centre = js_canvas_pixel(0, 160, 120)
-  let corner = js_canvas_pixel(0, 4, 4)
-  let centre_ok = centre == 0x00ff00
-  let corner_ok = corner == 0x000040
-  report(
-    "frame: canvas centre=\{centre} (green=\{centre_ok}) corner=\{corner} (clear=\{corner_ok})",
-  )
 }
