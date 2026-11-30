@@ -41,8 +41,55 @@ pub fn backend_command_buffer_write_timestamp(_0 : UInt64, _1 : UInt64, _2 : Int
   ()
 }
 
-pub fn backend_device_begin_commands(_0 : UInt64) -> UInt64 {
-  0
+// Offscreen command recording. These are the paths that used to be impossible:
+// a VkCmdState was required to own a swapchain, so a device-level command buffer
+// had no representation. With the swapchain optional they are a matter of
+// allocating from the shared pool and submitting once.
+pub fn backend_device_begin_commands(dev : UInt64) -> UInt64 {
+  match peek_vulkan(dev) {
+    None => {
+      set_error("backend_device_begin_commands: unknown device id")
+      (0 : UInt64)
+    }
+    Some(d) => {
+      let ai = @vk.VkCommandBufferAllocateInfo::new()
+      ai.set_commandPool(d.pool)
+      ai.set_level(@vk.VK_COMMAND_BUFFER_LEVEL_PRIMARY)
+      ai.set_commandBufferCount((1 : UInt32))
+      let out = FixedArray::make(1, @vk.VkCommandBuffer::null())
+      let r = (d.dfn.vkAllocateCommandBuffers)(d.dev, ai, out)
+      ai.free()
+      if r != 0 {
+        set_error("vkAllocateCommandBuffers failed with code \{r}")
+        return (0 : UInt64)
+      }
+      let bi = @vk.VkCommandBufferBeginInfo::new()
+      bi.set_flags(@vk.VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)
+      let br = (d.dfn.vkBeginCommandBuffer)(out[0], bi)
+      bi.free()
+      if br != 0 {
+        set_error("vkBeginCommandBuffer failed with code \{br}")
+        return (0 : UInt64)
+      }
+      store_cmd(
+        {
+          s: None,
+          dev: d,
+          cmd: out[0],
+          frame: -1,
+          image_index: -1,
+          in_pass: false,
+          image_initialized: false,
+          bound: None,
+          gen: 0,
+          active_colors: [],
+          active_depth: None,
+          render_w: 0,
+          render_h: 0,
+        },
+      )
+    }
+  }
 }
 
 pub fn backend_device_create_bindless_heap(_0 : UInt64, _1 : Int32) -> UInt64 {
@@ -163,8 +210,62 @@ pub fn backend_device_create_tlas(_0 : UInt64, _1 : Array[@types.RayInstanceDesc
   0
 }
 
-pub fn backend_device_end_commands(_0 : UInt64, _1 : UInt64) -> Int32 {
-  0
+pub fn backend_device_end_commands(dev : UInt64, cmd_id : UInt64) -> Int32 {
+  let c = match peek_cmd(cmd_id) {
+    Some(c) => c
+    None => {
+      set_error("backend_device_end_commands: unknown command id")
+      return (-1 : Int32)
+    }
+  }
+  let d = c.dev
+  match peek_vulkan(dev) {
+    Some(owner) => {
+      if owner.dev.as_ptr() != d.dev.as_ptr() {
+        set_error("backend_device_end_commands: command buffer belongs to another device")
+        return (-1 : Int32)
+      }
+    }
+    None => {
+      set_error("backend_device_end_commands: unknown device id")
+      return (-1 : Int32)
+    }
+  }
+  // A pass left open by the caller is closed here: the alternative is a command
+  // buffer that never submits.
+  if c.in_pass {
+    backend_command_buffer_end_render_pass(cmd_id)
+    c.in_pass = false
+  }
+  let er = (d.dfn.vkEndCommandBuffer)(c.cmd)
+  if er != 0 {
+    set_error("vkEndCommandBuffer failed with code \{er}")
+    return er
+  }
+  let cmd_si = @vk.VkCommandBufferSubmitInfo::new()
+  cmd_si.set_commandBuffer(c.cmd)
+  let submit = @vk.VkSubmitInfo2::new()
+  submit.set_commandBufferInfoCount((1 : UInt32))
+  submit.set_pCommandBufferInfos(cmd_si)
+  let sr = (d.dfn.vkQueueSubmit2)(
+    d.queue,
+    (1 : UInt32),
+    submit,
+    @vk.VkFence::null(),
+  )
+  submit.free()
+  cmd_si.free()
+  if sr != 0 {
+    set_error("vkQueueSubmit2 failed with code \{sr}")
+    return sr
+  }
+  // One-shot recording: callers expect the work to be complete on return, which
+  // is also what makes the immediate readback of the target safe.
+  let _ = (d.dfn.vkDeviceWaitIdle)(d.dev)
+  let held = FixedArray::make(1, c.cmd)
+  (d.dfn.vkFreeCommandBuffers)(d.dev, d.pool, (1 : UInt32), held)
+  g_cmds.val[cmd_id.to_int() - 1] = None
+  (0 : Int32)
 }
 
 pub fn backend_device_raytracing_tier(_0 : UInt64) -> Int32 {

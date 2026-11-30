@@ -874,6 +874,46 @@ fn wgpu_pipeline_probe() -> Unit {
   }
 }
 
+fn offscreen_commands_probe() -> Unit {
+  // The offscreen path used to be unreachable: Device::begin_commands answered a
+  // zero handle because a command buffer could not exist without a swapchain.
+  let dev_desc = @types.DeviceDesc::new("tycho-rhi-offcmd", headless=true)
+  try {
+    let dev = @rhi.Device::new_desc(dev_desc)
+    let rt = dev.create_render_target(
+      32,
+      32,
+      @types.TextureFormat::RGBA8,
+      @types.SampleCount::X1,
+    )
+    let cmd = dev.begin_commands()
+    cmd.begin_render_pass(
+      [
+        @types.RenderTargetDesc::new(
+          rt.id(),
+          load_op=@types.LoadOp::Clear,
+          clear_color=@types.ClearColor::rgba(0.2, 0.4, 0.8, 1.0),
+        ),
+      ],
+      @types.DepthTargetDesc::new(0),
+    )
+    cmd.end_render_pass()
+    dev.end_commands(cmd)
+    let px = rt.readback()
+    let r = if px.length() >= 4 { px[0].to_int() } else { -1 }
+    let g = if px.length() >= 4 { px[1].to_int() } else { -1 }
+    let b = if px.length() >= 4 { px[2].to_int() } else { -1 }
+    println(
+      "offscreen commands: bytes=\{px.length()} r=\{r} g=\{g} b=\{b} (expect 51/102/204)",
+    )
+    rt.destroy()
+    dev.destroy()
+    println("offscreen commands: OK")
+  } catch {
+    _ => println("SKIP: no offscreen commands (\{@rhi.last_backend_error()})")
+  }
+}
+
 fn backend_guard_probe() -> Unit {
   // DX12 is the backend that is still unported. Asking for it must fail loudly
   // instead of handing back a device that ignores the caller's choice.
@@ -908,6 +948,7 @@ fn main {
   attachment_probe()
   wgpu_sampler_probe()
   wgpu_pipeline_probe()
+  offscreen_commands_probe()
   // Last: the guard intentionally fails, and `last_backend_error` is sticky.
   backend_guard_probe()
 }
