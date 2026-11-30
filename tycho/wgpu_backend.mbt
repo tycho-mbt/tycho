@@ -25,6 +25,15 @@ priv struct WgpuDeviceState {
 ///|
 priv struct WgpuPipelineState {
   pipe : @wgpu.Pipeline
+  /// Vertex stride per input slot, so `bind_vertex` can reject a slot the
+  /// pipeline does not declare (WebGPU would fail the draw later instead).
+  strides : FixedArray[Int]
+}
+
+///|
+priv struct WgpuBufferState {
+  buffer : @wgpu.Buffer
+  size : Int
 }
 
 ///|
@@ -84,7 +93,8 @@ fn wgpu_fail(what : String, error : @wgpu.WgpuError) -> RhiError {
     @wgpu.WgpuError::InvalidArgument(_) => RhiError::InvalidArgument(text)
     @wgpu.WgpuError::ShaderFailed(_) | @wgpu.WgpuError::PipelineFailed(_) =>
       RhiError::PipelineFailed(text)
-    @wgpu.WgpuError::TextureFailed(_) => RhiError::AllocationFailed(text)
+    @wgpu.WgpuError::TextureFailed(_) | @wgpu.WgpuError::BufferFailed(_) =>
+      RhiError::AllocationFailed(text)
     @wgpu.WgpuError::CommandFailed(_) | @wgpu.WgpuError::ReadbackFailed(_) =>
       RhiError::CommandFailed(text)
   }
@@ -169,6 +179,94 @@ fn wgpu_texture_format_rhi(format : @wgpu.TextureFormat) -> TextureFormat {
 }
 
 ///|
+fn wgpu_vertex_format(format : VertexFormat) -> @wgpu.VertexFormat {
+  match format {
+    VertexFormat::Float2 => @wgpu.VertexFormat::Float2
+    VertexFormat::Float3 => @wgpu.VertexFormat::Float3
+    VertexFormat::Float4 => @wgpu.VertexFormat::Float4
+    VertexFormat::Float1 => @wgpu.VertexFormat::Float1
+    VertexFormat::Int1 => @wgpu.VertexFormat::Int1
+    VertexFormat::Uint1 => @wgpu.VertexFormat::Uint1
+    VertexFormat::Unorm8x4 => @wgpu.VertexFormat::Unorm8x4
+    VertexFormat::Uint16x4 => @wgpu.VertexFormat::Uint16x4
+  }
+}
+
+///|
+fn wgpu_step_mode(mode : VertexStepMode) -> @wgpu.StepMode {
+  match mode {
+    VertexStepMode::Vertex => @wgpu.StepMode::Vertex
+    VertexStepMode::Instance => @wgpu.StepMode::Instance
+  }
+}
+
+///|
+/// Translates `PipelineDesc`'s vertex description into WebGPU buffer layouts,
+/// mirroring the Vulkan and DX12 paths: explicit `vertex_layouts` win, otherwise
+/// `vertex_formats` are packed into one interleaved slot.
+fn wgpu_vertex_layouts(desc : PipelineDesc) -> Array[@wgpu.VertexBufferLayout] {
+  let out : Array[@wgpu.VertexBufferLayout] = []
+  if desc.vertex_layouts.length() > 0 {
+    for layout in desc.vertex_layouts {
+      let attributes : Array[@wgpu.VertexAttribute] = []
+      for attribute in layout.attributes {
+        attributes.push(
+          @wgpu.VertexAttribute::new(
+            attribute.location,
+            wgpu_vertex_format(attribute.format),
+            attribute.offset,
+          ),
+        )
+      }
+      out.push(
+        @wgpu.VertexBufferLayout::new(
+          layout.stride,
+          attributes,
+          step_mode=wgpu_step_mode(layout.step_mode),
+        ),
+      )
+    }
+  } else if desc.vertex_formats.length() > 0 {
+    let attributes : Array[@wgpu.VertexAttribute] = []
+    let mut offset = 0
+    for i = 0; i < desc.vertex_formats.length(); i = i + 1 {
+      let format = desc.vertex_formats[i]
+      attributes.push(@wgpu.VertexAttribute::new(i, wgpu_vertex_format(format), offset))
+      offset = offset + format.bytes()
+    }
+    out.push(@wgpu.VertexBufferLayout::new(offset, attributes))
+  }
+  out
+}
+
+///|
+fn wgpu_buffer_usage(usage : BufferUsage) -> @wgpu.BufferUsage {
+  let mut out = @wgpu.BufferUsage::none()
+  if usage.contains(BufferUsage::vertex()) {
+    out = out.combine(@wgpu.BufferUsage::vertex())
+  }
+  if usage.contains(BufferUsage::index()) {
+    out = out.combine(@wgpu.BufferUsage::index())
+  }
+  if usage.contains(BufferUsage::uniform()) {
+    out = out.combine(@wgpu.BufferUsage::uniform())
+  }
+  if usage.contains(BufferUsage::storage()) {
+    out = out.combine(@wgpu.BufferUsage::storage())
+  }
+  if usage.contains(BufferUsage::indirect()) {
+    out = out.combine(@wgpu.BufferUsage::indirect())
+  }
+  if usage.contains(BufferUsage::copy_src()) {
+    out = out.combine(@wgpu.BufferUsage::copy_src())
+  }
+  if usage.contains(BufferUsage::copy_dst()) {
+    out = out.combine(@wgpu.BufferUsage::copy_dst())
+  }
+  out
+}
+
+///|
 fn wgpu_topology(topology : PrimitiveTopology) -> @wgpu.Topology {
   match topology {
     PrimitiveTopology::TriangleList => @wgpu.Topology::TriangleList
@@ -231,11 +329,6 @@ fn wgpu_pipeline_create(
       "the WebGPU backend has no uniform buffer or push constant path yet",
     )
   }
-  if desc.vertex_formats.length() > 0 || desc.vertex_layouts.length() > 0 {
-    raise RhiError::BackendUnsupported(
-      "the WebGPU backend draws from @builtin(vertex_index) and takes no vertex buffers yet",
-    )
-  }
   let ds = desc.depth_or_default()
   match ds.format {
     Some(_) =>
@@ -272,6 +365,7 @@ fn wgpu_pipeline_create(
       raise wgpu_fail("creating the WebGPU fragment shader", e)
     }
   }
+  let layouts = wgpu_vertex_layouts(desc)
   let pipe = try {
     state.device.create_render_pipeline(
       vs,
@@ -280,6 +374,7 @@ fn wgpu_pipeline_create(
       fs_entry=desc.frag_entry,
       format=wgpu_texture_format(wgpu_pipeline_format(desc)),
       topology=wgpu_topology(desc.raster.topology),
+      vertex_layouts=layouts,
     )
   } catch {
     e => {
@@ -291,7 +386,11 @@ fn wgpu_pipeline_create(
   // The pipeline holds its own reference to the modules.
   vs.destroy()
   fs.destroy()
-  { pipe, }
+  let strides = FixedArray::make(layouts.length(), 0)
+  for i = 0; i < layouts.length(); i = i + 1 {
+    strides[i] = layouts[i].stride
+  }
+  { pipe, strides }
 }
 
 ///|
@@ -511,6 +610,146 @@ fn wgpu_draw(cmd : WgpuCommandState, vertices : Int, instances : Int) -> Unit {
   match cmd.list {
     Some(list) => list.draw(vertices, instances=instances)
     None => wgpu_unsupported(cmd, "a draw after submission")
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Buffers, vertex inputs and indexed draws
+// ---------------------------------------------------------------------------
+
+///|
+fn wgpu_buffer_create(
+  state : WgpuDeviceState,
+  size : Int,
+  usage : BufferUsage,
+) -> WgpuBufferState raise RhiError {
+  let buffer = try {
+    state.device.create_buffer(size, usage=wgpu_buffer_usage(usage))
+  } catch {
+    e => raise wgpu_fail("creating the WebGPU buffer", e)
+  }
+  { buffer, size }
+}
+
+///|
+fn wgpu_buffer_write(
+  buffer : WgpuBufferState,
+  data : Bytes,
+  offset : Int,
+  count : Int,
+) -> Unit raise RhiError {
+  if count < 0 || count > data.length() {
+    raise RhiError::InvalidArgument(
+      "a buffer upload of \{count} bytes exceeds the \{data.length()}-byte payload",
+    )
+  }
+  if offset < 0 || offset + count > buffer.size {
+    raise RhiError::AllocationFailed("the buffer upload exceeds the buffer size")
+  }
+  // `Bytes` is a view-less sequence, so a partial upload is copied out first.
+  let payload = if count == data.length() {
+    data
+  } else {
+    Bytes::makei(count, fn(i) { data[i] })
+  }
+  try {
+    buffer.buffer.write(payload, offset=offset)
+  } catch {
+    e => raise wgpu_fail("uploading into the WebGPU buffer", e)
+  }
+}
+
+///|
+fn wgpu_buffer_write_floats(
+  buffer : WgpuBufferState,
+  data : FixedArray[Float],
+  offset : Int,
+) -> Unit raise RhiError {
+  try {
+    buffer.buffer.write_floats(data, offset=offset)
+  } catch {
+    e => raise wgpu_fail("uploading floats into the WebGPU buffer", e)
+  }
+}
+
+///|
+fn wgpu_bind_vertex(
+  cmd : WgpuCommandState,
+  slot : Int,
+  buffer : WgpuBufferState,
+  offset : Int,
+) -> Unit {
+  let strides = match cmd.bound {
+    Some(pipe) => pipe.strides
+    None => {
+      wgpu_unsupported(cmd, "binding a vertex buffer before a pipeline")
+      return
+    }
+  }
+  if slot < 0 || slot >= strides.length() {
+    wgpu_unsupported(cmd, "binding a vertex buffer to an input slot the pipeline does not declare")
+    return
+  }
+  if offset >= buffer.size {
+    wgpu_unsupported(cmd, "binding a vertex buffer at an offset past its end")
+    return
+  }
+  match cmd.list {
+    Some(list) =>
+      try {
+        list.set_vertex(slot, buffer.buffer, offset=offset)
+      } catch {
+        e => wgpu_unsupported(cmd, "binding this vertex buffer (\{e})")
+      }
+    None => wgpu_unsupported(cmd, "binding a vertex buffer after submission")
+  }
+}
+
+///|
+fn wgpu_bind_index(
+  cmd : WgpuCommandState,
+  buffer : WgpuBufferState,
+  index_type : IndexType,
+  offset : Int,
+) -> Unit {
+  let format = match index_type {
+    IndexType::Uint16 => @wgpu.IndexFormat::Uint16
+    IndexType::Uint32 => @wgpu.IndexFormat::Uint32
+  }
+  match cmd.list {
+    Some(list) =>
+      try {
+        list.set_index(buffer.buffer, format, offset=offset)
+      } catch {
+        e => wgpu_unsupported(cmd, "binding this index buffer (\{e})")
+      }
+    None => wgpu_unsupported(cmd, "binding an index buffer after submission")
+  }
+}
+
+///|
+fn wgpu_draw_indexed(
+  cmd : WgpuCommandState,
+  index_count : Int,
+  instances : Int,
+  first_index : Int,
+  vertex_offset : Int,
+  first_instance : Int,
+) -> Unit {
+  if cmd.bound is None {
+    wgpu_unsupported(cmd, "an indexed draw without a bound pipeline")
+    return
+  }
+  match cmd.list {
+    Some(list) =>
+      list.draw_indexed(
+        index_count,
+        instances=instances,
+        first_index=first_index,
+        base_vertex=vertex_offset,
+        first_instance=first_instance,
+      )
+    None => wgpu_unsupported(cmd, "an indexed draw after submission")
   }
 }
 

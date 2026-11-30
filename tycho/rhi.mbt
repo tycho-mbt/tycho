@@ -33,6 +33,7 @@ priv enum PipelineBackend {
 priv enum BufferBackend {
   VkBuffer(VkBufferState)
   Dx12Buffer(Dx12BufferState)
+  WgpuBuffer(WgpuBufferState)
 }
 
 ///|
@@ -233,14 +234,10 @@ fn Buffer::vk(self : Buffer) -> VkBufferState raise RhiError {
     VkBuffer(state) => state
     Dx12Buffer(_) =>
       raise RhiError::BackendUnsupported("this buffer operation is not implemented on DX12")
-  }
-}
-
-///|
-fn Buffer::dx12(self : Buffer) -> Dx12BufferState? {
-  match self.backend {
-    Dx12Buffer(state) => Some(state)
-    VkBuffer(_) => None
+    WgpuBuffer(_) =>
+      raise RhiError::BackendUnsupported(
+        "this buffer operation is not implemented on the WebGPU backend",
+      )
   }
 }
 
@@ -620,6 +617,8 @@ fn CommandBuffer::on_vk_buffer(
     (Dx12Commands(_), _) => self.fail_later("\{what} is not implemented on the DX12 backend")
     (VkCommands(_), Dx12Buffer(_)) =>
       self.fail_later("\{what} received a DX12 buffer on a Vulkan command buffer")
+    (VkCommands(_), WgpuBuffer(_)) =>
+      self.fail_later("\{what} received a WebGPU buffer on a Vulkan command buffer")
     (WgpuCommands(_), _) => self.fail_later("\\{what} is not implemented on the WebGPU backend")
   }
 }
@@ -1068,7 +1067,8 @@ pub fn Device::create_buffer_with(
   match self.backend {
     VkDevice(state) => { backend: VkBuffer(vk_buffer_create(state, size, kind, location~)) }
     Dx12Device(state) => { backend: Dx12Buffer(dx12_buffer_create(state, size, kind, location)) }
-    WgpuDevice(_) => raise RhiError::BackendUnsupported("the WebGPU backend allocates no buffers yet")
+    WgpuDevice(state) =>
+      { backend: WgpuBuffer(wgpu_buffer_create(state, size, BufferUsage::from_kind(kind))) }
   }
 }
 
@@ -1087,7 +1087,7 @@ pub fn Device::create_buffer_usage(
       { backend: VkBuffer(vk_buffer_create_usage(state, size, usage, location~)) }
     Dx12Device(state) =>
       { backend: Dx12Buffer(dx12_buffer_create(state, size, usage.as_kind(), location)) }
-    WgpuDevice(_) => raise RhiError::BackendUnsupported("the WebGPU backend allocates no buffers yet")
+    WgpuDevice(state) => { backend: WgpuBuffer(wgpu_buffer_create(state, size, usage)) }
   }
 }
 
@@ -1096,6 +1096,7 @@ pub fn Buffer::size(self : Buffer) -> Int {
   match self.backend {
     VkBuffer(state) => state.size
     Dx12Buffer(state) => state.size
+    WgpuBuffer(state) => state.size
   }
 }
 
@@ -1120,9 +1121,10 @@ pub fn Buffer::upload_bytes(
   count? : Int = -1,
 ) -> Unit raise RhiError {
   let n = resolve_upload_count(count, data.length())
-  match self.dx12() {
-    Some(state) => dx12_buffer_write(state, data, offset, n)
-    None => vk_buffer_upload_bytes(self.vk(), data, offset, n)
+  match self.backend {
+    WgpuBuffer(state) => wgpu_buffer_write(state, data, offset, n)
+    VkBuffer(state) => vk_buffer_upload_bytes(state, data, offset, n)
+    Dx12Buffer(state) => dx12_buffer_write(state, data, offset, n)
   }
 }
 
@@ -1134,13 +1136,12 @@ pub fn Buffer::upload_floats(
   count? : Int = -1,
 ) -> Unit raise RhiError {
   let n = resolve_upload_count(count, data.length())
-  match self.dx12() {
-    Some(state) => {
-      if !state.buffer.write_floats(data, offset~) {
-        raise AllocationFailed("DX12 uniform upload exceeded the buffer size")
-      }
+  match self.backend {
+    WgpuBuffer(state) => wgpu_buffer_write_floats(state, data, offset)
+    VkBuffer(state) => vk_buffer_upload_floats(state, data, offset, n)
+    Dx12Buffer(state) => if !state.buffer.write_floats(data, offset~) {
+      raise AllocationFailed("DX12 uniform upload exceeded the buffer size")
     }
-    None => vk_buffer_upload_floats(self.vk(), data, offset, n)
   }
 }
 
@@ -1166,16 +1167,23 @@ pub fn Buffer::upload_uint32(
   count? : Int = -1,
 ) -> Unit raise RhiError {
   let n = resolve_upload_count(count, data.length())
-  match self.dx12() {
-    // Little-endian byte order matches both backends' expectations for indices.
-    Some(state) => {
+  match self.backend {
+    // Little-endian byte order matches every backend's expectations for indices.
+    Dx12Buffer(state) => {
       let bytes = Bytes::makei(n * 4, fn(i) {
         let value = data[i / 4].reinterpret_as_int()
         ((value >> ((i % 4) * 8)) & 0xFF).to_byte()
       })
       dx12_buffer_write(state, bytes, offset, n * 4)
     }
-    None => vk_buffer_upload_uint32(self.vk(), data, offset, n)
+    WgpuBuffer(state) => {
+      let bytes = Bytes::makei(n * 4, fn(i) {
+        let value = data[i / 4].reinterpret_as_int()
+        ((value >> ((i % 4) * 8)) & 0xFF).to_byte()
+      })
+      wgpu_buffer_write(state, bytes, offset, n * 4)
+    }
+    VkBuffer(state) => vk_buffer_upload_uint32(state, data, offset, n)
   }
 }
 
@@ -1220,6 +1228,10 @@ pub fn Buffer::download(self : Buffer) -> Bytes raise RhiError {
         Some(bytes) => Bytes::makei(bytes.length(), fn(i) { bytes[i] })
         None => raise RhiError::CommandFailed("DX12 buffer readback failed")
       }
+    WgpuBuffer(_) =>
+      raise RhiError::BackendUnsupported(
+        "buffer readback is not implemented on the WebGPU backend yet",
+      )
   }
 }
 
@@ -1228,6 +1240,7 @@ pub fn Buffer::destroy(self : Buffer) -> Unit {
   match self.backend {
     VkBuffer(state) => vk_buffer_destroy(state)
     Dx12Buffer(state) => state.buffer.destroy()
+    WgpuBuffer(state) => state.buffer.destroy()
   }
 }
 
@@ -2154,8 +2167,15 @@ pub fn CommandBuffer::bind_vertex(
         }
         VkBuffer(_) =>
           self.fail_later("bind_vertex received a Vulkan buffer on a DX12 command buffer")
+        WgpuBuffer(_) =>
+          self.fail_later("bind_vertex received a WebGPU buffer on a DX12 command buffer")
       }
-    WgpuCommands(cmd) => wgpu_unsupported(cmd, "vertex buffer bindings")
+    WgpuCommands(cmd) =>
+      match buffer.backend {
+        WgpuBuffer(state) => wgpu_bind_vertex(cmd, slot, state, offset)
+        VkBuffer(_) | Dx12Buffer(_) =>
+          self.fail_later("bind_vertex received a non-WebGPU buffer on a WebGPU command buffer")
+      }
   }
 }
 
@@ -2176,8 +2196,15 @@ pub fn CommandBuffer::bind_index(
         }
         VkBuffer(_) =>
           self.fail_later("bind_index received a Vulkan buffer on a DX12 command buffer")
+        WgpuBuffer(_) =>
+          self.fail_later("bind_index received a WebGPU buffer on a DX12 command buffer")
       }
-    WgpuCommands(cmd) => wgpu_unsupported(cmd, "index buffer bindings")
+    WgpuCommands(cmd) =>
+      match buffer.backend {
+        WgpuBuffer(state) => wgpu_bind_index(cmd, state, index_type, offset)
+        VkBuffer(_) | Dx12Buffer(_) =>
+          self.fail_later("bind_index received a non-WebGPU buffer on a WebGPU command buffer")
+      }
   }
 }
 
@@ -2430,7 +2457,8 @@ pub fn CommandBuffer::draw_indexed_full(
       )
     Dx12Commands(cmd) =>
       dx12_draw_indexed(cmd, index_count, instances, first_index, vertex_offset)
-    WgpuCommands(cmd) => wgpu_unsupported(cmd, "indexed draws")
+    WgpuCommands(cmd) =>
+      wgpu_draw_indexed(cmd, index_count, instances, first_index, vertex_offset, first_instance)
   }
 }
 
@@ -2468,6 +2496,8 @@ pub fn CommandBuffer::draw_indirect(
           dx12_indirect(cmd, state, @dx12.IndirectKind::Draw, draw_count, offset, stride)
         VkBuffer(_) =>
           self.fail_later("draw_indirect received a Vulkan buffer on a DX12 command buffer")
+        WgpuBuffer(_) =>
+          self.fail_later("draw_indirect received a WebGPU buffer on a DX12 command buffer")
       }
     WgpuCommands(cmd) => wgpu_unsupported(cmd, "indirect draws")
   }
@@ -2497,6 +2527,8 @@ pub fn CommandBuffer::draw_indexed_indirect(
         )
         VkBuffer(_) =>
           self.fail_later("draw_indexed_indirect received a Vulkan buffer on a DX12 command buffer")
+        WgpuBuffer(_) =>
+          self.fail_later("draw_indexed_indirect received a WebGPU buffer on a DX12 command buffer")
       }
     WgpuCommands(cmd) => wgpu_unsupported(cmd, "indexed indirect draws")
   }
@@ -2591,6 +2623,8 @@ pub fn CommandBuffer::dispatch_indirect(
           dx12_indirect(cmd, state, @dx12.IndirectKind::Dispatch, 1, offset, 12)
         VkBuffer(_) =>
           self.fail_later("dispatch_indirect received a Vulkan buffer on a DX12 command buffer")
+        WgpuBuffer(_) =>
+          self.fail_later("dispatch_indirect received a WebGPU buffer on a DX12 command buffer")
       }
     WgpuCommands(cmd) => wgpu_unsupported(cmd, "indirect dispatches")
   }

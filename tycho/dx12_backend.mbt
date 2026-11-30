@@ -1260,6 +1260,7 @@ fn dx12_create_blas(
   let vertex_address = match geometry.vertex_buffer.backend {
     Dx12Buffer(buffer) => buffer.buffer.gpu_address()
     VkBuffer(_) => raise RhiError::InvalidArgument("Vulkan buffer in a DX12 BLAS build")
+    WgpuBuffer(_) => raise RhiError::InvalidArgument("WebGPU buffer in a DX12 BLAS build")
   }
   let mut index_address : UInt64 = 0
   if geometry.index_count > 0 {
@@ -1268,6 +1269,7 @@ fn dx12_create_blas(
         match buffer.backend {
           Dx12Buffer(state) => state.buffer.gpu_address()
           VkBuffer(_) => raise RhiError::InvalidArgument("Vulkan buffer in a DX12 BLAS build")
+          WgpuBuffer(_) => raise RhiError::InvalidArgument("WebGPU buffer in a DX12 BLAS build")
         }
       None => 0
     }
