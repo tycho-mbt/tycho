@@ -1,0 +1,10 @@
+import {
+  "laplaceliu/tycho/plat" @plat,
+}
+
+pkgtype(kind: "executable")
+supported_targets = "js"
+
+options(overrides: [
+  "laplaceliu/tycho/plat/backend/js",
+])

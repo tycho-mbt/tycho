@@ -10,6 +10,16 @@ pub suberror WindowError {
 }
 
 ///|
+/// Callers report a failed window creation by printing the error, so it has to
+/// be formattable -- the same reason `RhiError` carries a `Show` impl.
+pub impl Show for WindowError with output(self, logger) {
+  match self {
+    InitFailed => logger.write_string("WindowError: backend init failed")
+    CreateFailed => logger.write_string("WindowError: window creation failed")
+  }
+}
+
+///|
 /// What a backend needs to hand to a graphics API in order to create a surface.
 /// `a` / `b` are the native display and window handles (or the `CAMetalLayer`
 /// pointer, or a canvas id on the web); their meaning is fixed per `kind`.

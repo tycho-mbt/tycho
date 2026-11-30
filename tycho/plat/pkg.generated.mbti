@@ -21,6 +21,7 @@ pub suberror WindowError {
   InitFailed
   CreateFailed
 }
+pub impl Show for WindowError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
