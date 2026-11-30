@@ -1,0 +1,63 @@
+// Opaque handles owned by the RHI core.
+//
+// They must live in this package rather than in `types`: MoonBit only allows
+// defining methods on a type in the package that declares it, and the generated
+// forwarding methods are `pub fn Buffer::upload(...)`. Descriptors therefore
+// carry `UInt64` ids for the two fields that reference a handle
+// (`PipelineDesc.bindless_heap`, `RayInstanceDesc.blas`), and the core resolves
+// them before calling the backend.
+//
+// `id` stays private, so a handle cannot be confused with a bare id or with a
+// handle of another kind.
+
+pub struct Device {
+  priv id : UInt64
+}
+
+pub struct Swapchain {
+  priv id : UInt64
+}
+
+pub struct Pipeline {
+  priv id : UInt64
+}
+
+pub struct Buffer {
+  priv id : UInt64
+}
+
+pub struct Texture {
+  priv id : UInt64
+}
+
+pub struct Sampler {
+  priv id : UInt64
+}
+
+pub struct CommandBuffer {
+  priv id : UInt64
+}
+
+pub struct TimestampPool {
+  priv id : UInt64
+}
+
+pub struct AccelStruct {
+  priv id : UInt64
+}
+
+pub struct BindlessHeap {
+  priv id : UInt64
+}
+
+pub struct ComputePass {
+  priv id : UInt64
+}
+
+pub struct RenderPass {
+  priv id : UInt64
+}
+
+pub struct Fence {
+  priv id : UInt64
+}

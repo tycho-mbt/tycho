@@ -1,0 +1,8 @@
+import {
+  "laplaceliu/tycho/rhi/backend" @be,
+  "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho_math" @tycho_math,
+  "laplaceliu/tycho/plat" @tycho_plat,
+}
+
+pkgtype(kind: "library")

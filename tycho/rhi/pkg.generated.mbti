@@ -1,0 +1,253 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "laplaceliu/tycho/rhi"
+
+import {
+  "laplaceliu/tycho/plat",
+  "laplaceliu/tycho/rhi/types",
+  "laplaceliu/tycho_math",
+}
+
+// Values
+pub fn backend_error() -> RhiError
+
+pub fn check(Int32) -> Unit raise RhiError
+
+pub fn last_backend_error() -> String
+
+// Errors
+pub suberror RhiError {
+  BackendFailed(String)
+}
+
+// Types and methods
+pub struct AccelStruct {
+  // private fields
+}
+pub fn AccelStruct::destroy(Self) -> Unit
+
+pub struct BindlessHeap {
+  // private fields
+}
+pub fn BindlessHeap::destroy(Self) -> Unit
+pub fn BindlessHeap::register_texture(Self, Texture, Sampler) -> Int32 raise RhiError
+pub fn BindlessHeap::unregister_texture(Self, Int32) -> Unit
+
+pub struct Buffer {
+  // private fields
+}
+pub fn Buffer::destroy(Self) -> Unit
+pub fn Buffer::download(Self) -> Bytes raise RhiError
+pub fn Buffer::size(Self) -> Int32
+pub fn Buffer::upload_bytes(Self, Bytes, Int32, Int32) -> Unit raise RhiError
+pub fn Buffer::upload_floats(Self, FixedArray[Float], Int32, Int32) -> Unit raise RhiError
+pub fn Buffer::upload_mat4(Self, @tycho_math.Mat4, Int32) -> Unit raise RhiError
+pub fn Buffer::upload_uint16(Self, FixedArray[UInt16], Int32, Int32) -> Unit raise RhiError
+pub fn Buffer::upload_uint32(Self, FixedArray[UInt32], Int32, Int32) -> Unit raise RhiError
+
+pub struct CommandBuffer {
+  // private fields
+}
+pub fn CommandBuffer::barrier(Self) -> Unit
+pub fn CommandBuffer::begin_render_pass(Self, Array[@types.RenderTargetDesc], @types.DepthTargetDesc) -> Unit raise RhiError
+pub fn CommandBuffer::begin_swapchain_pass(Self, Swapchain, @types.LoadOp, @types.ClearColor) -> Unit
+pub fn CommandBuffer::bind_accel_struct(Self, Pipeline, Int32, AccelStruct) -> Unit
+pub fn CommandBuffer::bind_bindless_heap(Self, Pipeline, BindlessHeap, Int32) -> Unit
+pub fn CommandBuffer::bind_index(Self, Buffer, @types.IndexType, Int32) -> Unit
+pub fn CommandBuffer::bind_pipeline(Self, Pipeline) -> Unit
+pub fn CommandBuffer::bind_storage(Self, Pipeline, Int32, Buffer, Int32, Int32) -> Unit
+pub fn CommandBuffer::bind_storage_image(Self, Pipeline, Int32, Texture) -> Unit
+pub fn CommandBuffer::bind_texture(Self, Pipeline, Int32, Texture, Sampler) -> Unit
+pub fn CommandBuffer::bind_uniform(Self, Pipeline, Int32, Buffer, Int32, Int32) -> Unit
+pub fn CommandBuffer::bind_vertex(Self, Int32, Buffer, Int32) -> Unit
+pub fn CommandBuffer::blit_texture(Self, Texture, Texture, @types.Filter) -> Unit
+pub fn CommandBuffer::blit_to_swapchain(Self, Texture, Swapchain) -> Unit
+pub fn CommandBuffer::copy_buffer(Self, Buffer, Buffer, Int32) -> Unit
+pub fn CommandBuffer::dispatch(Self, Int32, Int32, Int32) -> Unit
+pub fn CommandBuffer::dispatch_indirect(Self, Buffer, Int32) -> Unit
+pub fn CommandBuffer::draw(Self, Int32, Int32) -> Unit
+pub fn CommandBuffer::draw_indexed(Self, Int32, Int32) -> Unit
+pub fn CommandBuffer::draw_indexed_full(Self, Int32, Int32, Int32, Int32, Int32) -> Unit
+pub fn CommandBuffer::draw_indexed_indirect(Self, Buffer, Int32, Int32, Int32) -> Unit
+pub fn CommandBuffer::draw_indexed_indirect_count(Self, Buffer, Buffer, Int32, Int32, Int32, Int32) -> Unit
+pub fn CommandBuffer::draw_indirect(Self, Buffer, Int32, Int32, Int32) -> Unit
+pub fn CommandBuffer::draw_indirect_count(Self, Buffer, Buffer, Int32, Int32, Int32, Int32) -> Unit
+pub fn CommandBuffer::draw_instanced(Self, Int32, Int32, Int32, Int32) -> Unit
+pub fn CommandBuffer::draw_mesh_tasks(Self, Int32, Int32, Int32) -> Unit
+pub fn CommandBuffer::draw_mesh_tasks_indirect(Self, Buffer, Int32, Int32, Int32) -> Unit
+pub fn CommandBuffer::end_render_pass(Self) -> Unit
+pub fn CommandBuffer::end_swapchain_pass(Self) -> Unit
+pub fn CommandBuffer::first_error(Self) -> String?
+pub fn CommandBuffer::frame_slot(Self) -> Int32
+pub fn CommandBuffer::push_constants_bytes(Self, Pipeline, Bytes, Int32) -> Unit
+pub fn CommandBuffer::push_constants_floats(Self, Pipeline, FixedArray[Float], Int32) -> Unit
+pub fn CommandBuffer::push_constants_mat4(Self, Pipeline, @tycho_math.Mat4, Int32) -> Unit
+pub fn CommandBuffer::reset_timestamps(Self, TimestampPool) -> Unit
+pub fn CommandBuffer::set_scissor(Self, Int32, Int32, Int32, Int32) -> Unit
+pub fn CommandBuffer::set_stencil_reference(Self, Int32) -> Unit
+pub fn CommandBuffer::set_viewport(Self, Float, Float, Float, Float) -> Unit
+pub fn CommandBuffer::transition_for_compute(Self, Texture) -> Unit
+pub fn CommandBuffer::transition_for_sampling(Self, Texture) -> Unit
+pub fn CommandBuffer::write_timestamp(Self, TimestampPool, Int32, Bool) -> Unit
+
+pub struct ComputePass {
+  // private fields
+}
+pub fn ComputePass::bind_bindless_heap(Self, Pipeline, BindlessHeap, Int32) -> Unit
+pub fn ComputePass::bind_pipeline(Self, Pipeline) -> Unit
+pub fn ComputePass::bind_storage(Self, Pipeline, Int32, Buffer, Int32, Int32) -> Unit
+pub fn ComputePass::bind_storage_image(Self, Pipeline, Int32, Texture) -> Unit
+pub fn ComputePass::bind_uniform(Self, Pipeline, Int32, Buffer, Int32, Int32) -> Unit
+pub fn ComputePass::dispatch(Self, Int32, Int32, Int32) -> Unit
+pub fn ComputePass::dispatch_indirect(Self, Buffer, Int32) -> Unit
+pub fn ComputePass::push_constants_bytes(Self, Pipeline, Bytes, Int32) -> Unit
+pub fn ComputePass::push_constants_floats(Self, Pipeline, FixedArray[Float], Int32) -> Unit
+pub fn ComputePass::transition_for_compute(Self, Texture) -> Unit
+pub fn ComputePass::write_timestamp(Self, TimestampPool, Int32, Bool) -> Unit
+
+pub struct Device {
+  // private fields
+}
+pub fn Device::allocator_stats(Self) -> (Int32, Int32)
+pub fn Device::allocator_used_bytes(Self) -> UInt64
+pub fn Device::backend(Self) -> @types.BackendKind
+pub fn Device::begin_commands(Self) -> CommandBuffer raise RhiError
+pub fn Device::capabilities(Self) -> @types.DeviceCapabilities
+pub fn Device::create_bindless_heap(Self, Int32) -> BindlessHeap raise RhiError
+pub fn Device::create_blas(Self, Array[@types.RayGeometryDesc]) -> AccelStruct raise RhiError
+pub fn Device::create_buffer(Self, Int32, @types.BufferKind) -> Buffer raise RhiError
+pub fn Device::create_buffer_usage(Self, Int32, @types.BufferUsage, @types.MemoryLocation) -> Buffer raise RhiError
+pub fn Device::create_buffer_with(Self, Int32, @types.BufferKind, @types.MemoryLocation) -> Buffer raise RhiError
+pub fn Device::create_compute_pipeline(Self, FixedArray[UInt32], Int32, Int32, Int32, Int32, Int32) -> Pipeline raise RhiError
+pub fn Device::create_compute_pipeline_auto(Self, FixedArray[UInt32]) -> Pipeline raise RhiError
+pub fn Device::create_cubemap(Self, Int32, @types.TextureFormat, Array[Bytes]) -> Texture raise RhiError
+pub fn Device::create_cubemap_mipmapped(Self, Int32, @types.TextureFormat, Array[Array[Bytes]]) -> Texture raise RhiError
+pub fn Device::create_depth_texture(Self, Int32, Int32, @types.SampleCount) -> Texture raise RhiError
+pub fn Device::create_depth_texture_format(Self, Int32, Int32, @types.TextureFormat, @types.SampleCount) -> Texture raise RhiError
+pub fn Device::create_fence(Self, Bool) -> Fence raise RhiError
+pub fn Device::create_graphics_pipeline(Self, @types.PipelineDesc) -> Pipeline raise RhiError
+pub fn Device::create_mesh_pipeline(Self, @types.MeshPipelineDesc) -> Pipeline raise RhiError
+pub fn Device::create_render_target(Self, Int32, Int32, @types.TextureFormat, @types.SampleCount) -> Texture raise RhiError
+pub fn Device::create_sampler(Self) -> Sampler raise RhiError
+pub fn Device::create_sampler_desc(Self, @types.SamplerDesc) -> Sampler raise RhiError
+pub fn Device::create_storage_texture(Self, Int32, Int32, @types.TextureFormat) -> Texture raise RhiError
+pub fn Device::create_swapchain(Self, String, Int32, Int32) -> Swapchain raise RhiError
+pub fn Device::create_swapchain_desc(Self, @types.SwapchainDesc) -> Swapchain raise RhiError
+pub fn Device::create_texture(Self, Int32, Int32, Bytes) -> Texture raise RhiError
+pub fn Device::create_texture_array(Self, Int32, Int32, Int32, @types.TextureFormat, Bytes) -> Texture raise RhiError
+pub fn Device::create_texture_desc(Self, @types.TextureDesc, Bytes) -> Texture raise RhiError
+pub fn Device::create_texture_format(Self, Int32, Int32, @types.TextureFormat, Bytes) -> Texture raise RhiError
+pub fn Device::create_texture_mipmapped(Self, Int32, Int32, @types.TextureFormat, Bytes) -> Texture raise RhiError
+pub fn Device::create_timestamp_pool(Self, Int32) -> TimestampPool raise RhiError
+pub fn Device::create_tlas(Self, Array[@types.RayInstanceDesc]) -> AccelStruct raise RhiError
+pub fn Device::destroy(Self) -> Unit
+pub fn Device::end_commands(Self, CommandBuffer) -> Unit raise RhiError
+pub fn Device::new(String, Bool) -> Self raise RhiError
+pub fn Device::new_desc(@types.DeviceDesc) -> Self raise RhiError
+pub fn Device::pipeline_cache_data(Self) -> Bytes
+pub fn Device::raytracing_tier(Self) -> Int32
+pub fn Device::submit_commands(Self, CommandBuffer, Fence) -> Unit raise RhiError
+pub fn Device::validation_errors(Self) -> Int32
+pub fn Device::wait_idle(Self) -> Unit
+
+pub struct Fence {
+  // private fields
+}
+pub fn Fence::destroy(Self) -> Unit
+pub fn Fence::reset(Self) -> Unit
+pub fn Fence::wait(Self) -> Unit
+
+pub struct Pipeline {
+  // private fields
+}
+pub fn Pipeline::destroy(Self) -> Unit
+
+pub struct RenderPass {
+  // private fields
+}
+pub fn RenderPass::bind_accel_struct(Self, Pipeline, Int32, AccelStruct) -> Unit
+pub fn RenderPass::bind_bindless_heap(Self, Pipeline, BindlessHeap, Int32) -> Unit
+pub fn RenderPass::bind_index(Self, Buffer, @types.IndexType, Int32) -> Unit
+pub fn RenderPass::bind_pipeline(Self, Pipeline) -> Unit
+pub fn RenderPass::bind_storage(Self, Pipeline, Int32, Buffer, Int32, Int32) -> Unit
+pub fn RenderPass::bind_texture(Self, Pipeline, Int32, Texture, Sampler) -> Unit
+pub fn RenderPass::bind_uniform(Self, Pipeline, Int32, Buffer, Int32, Int32) -> Unit
+pub fn RenderPass::bind_vertex(Self, Int32, Buffer, Int32) -> Unit
+pub fn RenderPass::draw(Self, Int32, Int32) -> Unit
+pub fn RenderPass::draw_indexed(Self, Int32, Int32) -> Unit
+pub fn RenderPass::draw_indexed_full(Self, Int32, Int32, Int32, Int32, Int32) -> Unit
+pub fn RenderPass::draw_indexed_indirect(Self, Buffer, Int32, Int32, Int32) -> Unit
+pub fn RenderPass::draw_indexed_indirect_count(Self, Buffer, Buffer, Int32, Int32, Int32, Int32) -> Unit
+pub fn RenderPass::draw_indirect(Self, Buffer, Int32, Int32, Int32) -> Unit
+pub fn RenderPass::draw_indirect_count(Self, Buffer, Buffer, Int32, Int32, Int32, Int32) -> Unit
+pub fn RenderPass::draw_instanced(Self, Int32, Int32, Int32, Int32) -> Unit
+pub fn RenderPass::draw_mesh_tasks(Self, Int32, Int32, Int32) -> Unit
+pub fn RenderPass::push_constants_bytes(Self, Pipeline, Bytes, Int32) -> Unit
+pub fn RenderPass::push_constants_floats(Self, Pipeline, FixedArray[Float], Int32) -> Unit
+pub fn RenderPass::push_constants_mat4(Self, Pipeline, @tycho_math.Mat4) -> Unit
+pub fn RenderPass::set_scissor(Self, Int32, Int32, Int32, Int32) -> Unit
+pub fn RenderPass::set_stencil_reference(Self, Int32) -> Unit
+pub fn RenderPass::set_viewport(Self, Float, Float, Float, Float) -> Unit
+pub fn RenderPass::transition_for_sampling(Self, Texture) -> Unit
+
+pub struct Sampler {
+  // private fields
+}
+pub fn Sampler::destroy(Self) -> Unit
+
+pub struct Swapchain {
+  // private fields
+}
+pub fn Swapchain::begin_frame(Self) -> CommandBuffer raise RhiError
+pub fn Swapchain::begin_frame_commands(Self) -> CommandBuffer raise RhiError
+pub fn Swapchain::clipboard_text(Self) -> String
+pub fn Swapchain::color_format(Self) -> @types.TextureFormat
+pub fn Swapchain::content_scale(Self) -> Double
+pub fn Swapchain::create_mesh_pipeline(Self, @types.MeshPipelineDesc) -> Pipeline raise RhiError
+pub fn Swapchain::create_pipeline(Self, FixedArray[UInt32], FixedArray[UInt32], Int32) -> Pipeline raise RhiError
+pub fn Swapchain::create_pipeline_desc(Self, @types.PipelineDesc) -> Pipeline raise RhiError
+pub fn Swapchain::depth_format(Self) -> @types.TextureFormat
+pub fn Swapchain::destroy(Self) -> Unit
+pub fn Swapchain::end_frame(Self, CommandBuffer) -> Unit raise RhiError
+pub fn Swapchain::framebuffer_size(Self) -> (Int32, Int32)
+pub fn Swapchain::has_depth(Self) -> Bool
+pub fn Swapchain::height(Self) -> Int32
+pub fn Swapchain::is_fullscreen(Self) -> Bool
+pub fn Swapchain::is_mouse_down(Self, @plat.MouseButton) -> Bool
+pub fn Swapchain::mouse_pos(Self) -> (Double, Double)
+pub fn Swapchain::poll_events(Self) -> Array[@plat.Event]
+pub fn Swapchain::present_texture(Self, Texture) -> Unit raise RhiError
+pub fn Swapchain::readback(Self) -> FixedArray[Byte]
+pub fn Swapchain::set_clipboard_text(Self, String) -> Unit
+pub fn Swapchain::set_cursor_mode(Self, @plat.CursorMode) -> Unit
+pub fn Swapchain::set_cursor_shape(Self, @plat.CursorShape) -> Unit
+pub fn Swapchain::set_fullscreen(Self, Bool) -> Unit
+pub fn Swapchain::set_title(Self, String) -> Unit
+pub fn Swapchain::should_close(Self) -> Bool
+pub fn Swapchain::sync_size(Self) -> Unit raise RhiError
+pub fn Swapchain::time() -> Double
+pub fn Swapchain::wait_events(Int32) -> Unit
+pub fn Swapchain::width(Self) -> Int32
+
+pub struct Texture {
+  // private fields
+}
+pub fn Texture::destroy(Self) -> Unit
+pub fn Texture::format(Self) -> @types.TextureFormat
+pub fn Texture::height(Self) -> Int32
+pub fn Texture::layers(Self) -> Int32
+pub fn Texture::mip_levels(Self) -> Int32
+pub fn Texture::readback(Self) -> FixedArray[Byte] raise RhiError
+pub fn Texture::readback_mip(Self, Int32) -> FixedArray[Byte] raise RhiError
+pub fn Texture::upload_subregion(Self, Int32, Int32, Int32, Int32, Bytes, Int32, Int32) -> Unit raise RhiError
+pub fn Texture::width(Self) -> Int32
+
+pub struct TimestampPool {
+  // private fields
+}
+pub fn TimestampPool::destroy(Self) -> Unit
+pub fn TimestampPool::elapsed_ms(Self, Int32, Int32) -> Double raise RhiError
+pub fn TimestampPool::resolve_ns(Self) -> FixedArray[Double] raise RhiError
+
+// Type aliases
+
+// Traits

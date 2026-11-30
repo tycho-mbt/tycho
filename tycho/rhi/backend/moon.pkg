@@ -1,0 +1,10 @@
+import {
+  "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho/plat" @tycho_plat,
+  "laplaceliu/tycho_math" @tycho_math,
+}
+
+// Virtual backend boundary for the RHI. A virtual package can only carry
+// abstract types and free functions, so every entry point is a free function
+// over `UInt64` handles. The typed API lives in the parent package.
+virtual(has_default: false)

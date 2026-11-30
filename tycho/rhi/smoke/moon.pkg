@@ -1,0 +1,14 @@
+import {
+  "laplaceliu/tycho/rhi" @rhi,
+  "laplaceliu/tycho/rhi/types" @types,
+}
+
+pkgtype(kind: "executable")
+supported_targets = "native"
+
+// One override per virtual dependency: the RHI backend and the platform backend
+// it transitively needs.
+options(overrides: [
+  "laplaceliu/tycho/rhi/backend/vulkan",
+  "laplaceliu/tycho/plat/backend/native",
+])

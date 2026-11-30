@@ -1,0 +1,483 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "laplaceliu/tycho/rhi/types"
+
+import {
+  "laplaceliu/tycho_math",
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AddressMode {
+  Repeat
+  ClampToEdge
+  ClampToBorder
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackendKind {
+  Vulkan
+  Dx12
+  WebGpu
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BlendFactor {
+  Zero
+  One
+  SrcColor
+  OneMinusSrcColor
+  DstColor
+  OneMinusDstColor
+  SrcAlpha
+  OneMinusSrcAlpha
+  DstAlpha
+  OneMinusDstAlpha
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BlendMode {
+  Opaque
+  Alpha
+  Additive
+  Premultiplied
+  Multiply
+  DstIn
+  SrcIn
+  Clear
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BlendOp {
+  Add
+  Subtract
+  ReverseSubtract
+  Min
+  Max
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BlendState {
+  src_color : BlendFactor
+  dst_color : BlendFactor
+  color_op : BlendOp
+  src_alpha : BlendFactor
+  dst_alpha : BlendFactor
+  alpha_op : BlendOp
+}
+pub fn BlendState::new(BlendFactor, BlendFactor, BlendFactor, BlendFactor, color_op? : BlendOp, alpha_op? : BlendOp) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BorderColor {
+  TransparentBlack
+  OpaqueBlack
+  OpaqueWhite
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BufferKind {
+  Vertex
+  Index
+  Uniform
+  Storage
+  Staging
+  Indirect
+}
+
+pub(all) struct BufferUsage {
+  // private fields
+}
+pub fn BufferUsage::as_kind(Self) -> BufferKind
+pub fn BufferUsage::bits(Self) -> UInt32
+pub fn BufferUsage::combine(Self, Self) -> Self
+pub fn BufferUsage::contains(Self, Self) -> Bool
+pub fn BufferUsage::copy_dst() -> Self
+pub fn BufferUsage::copy_src() -> Self
+pub fn BufferUsage::from_kind(BufferKind) -> Self
+pub fn BufferUsage::index() -> Self
+pub fn BufferUsage::indirect() -> Self
+pub fn BufferUsage::none() -> Self
+pub fn BufferUsage::storage() -> Self
+pub fn BufferUsage::uniform() -> Self
+pub fn BufferUsage::vertex() -> Self
+
+pub(all) struct ClearColor {
+  r : Float
+  g : Float
+  b : Float
+  a : Float
+}
+pub fn ClearColor::black() -> Self
+pub fn ClearColor::rgba(Float, Float, Float, Float) -> Self
+
+pub(all) struct ColorTargetState {
+  format : TextureFormat?
+  write : Bool
+  blend_mode : BlendMode?
+  blend_state : BlendState?
+}
+pub fn ColorTargetState::effective_blend_mode(Self) -> BlendMode
+pub fn ColorTargetState::new(format? : TextureFormat, write? : Bool, blend_mode? : BlendMode, blend_state? : BlendState) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CompareOp {
+  Never
+  Less
+  Equal
+  LessEqual
+  Greater
+  NotEqual
+  GreaterEqual
+  Always
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CullMode {
+  None
+  Back
+  Front
+}
+
+pub(all) struct DepthStencilState {
+  depth_test : Bool
+  write : Bool
+  compare : CompareOp
+  format : TextureFormat?
+  depth_only : Bool
+  bias : Bool
+  bias_constant : Float
+  bias_slope : Float
+  stencil : StencilState?
+}
+pub fn DepthStencilState::new(depth_test? : Bool, write? : Bool, compare? : CompareOp, format? : TextureFormat, depth_only? : Bool, bias? : Bool, bias_constant? : Float, bias_slope? : Float, stencil? : StencilState) -> Self
+
+pub(all) struct DepthTargetDesc {
+  texture : UInt64
+  load_op : LoadOp
+  store_op : StoreOp
+  clear_depth : Float
+  stencil_load_op : LoadOp
+  stencil_store_op : StoreOp
+  clear_stencil : Int32
+}
+pub fn DepthTargetDesc::new(UInt64, load_op? : LoadOp, store_op? : StoreOp, clear_depth? : Float, stencil_load_op? : LoadOp, stencil_store_op? : StoreOp, clear_stencil? : Int32) -> Self
+
+pub(all) struct DeviceCapabilities {
+  device_name : String
+  is_discrete : Bool
+  api_version : UInt32
+  driver_version : UInt32
+  max_image_dimension_2d : Int32
+  max_framebuffer_samples : Int32
+  max_sampler_anisotropy : Float
+  min_uniform_buffer_offset_alignment : Int32
+  supports_anisotropy : Bool
+  supports_indirect_draw : Bool
+  supports_bindless : Bool
+  supports_mesh_shader : Bool
+  supports_ray_query : Bool
+}
+
+pub(all) struct DeviceDesc {
+  app_name : String
+  validation : Bool
+  headless : Bool
+  pipeline_cache : Bytes
+  backend : BackendKind
+}
+pub fn DeviceDesc::new(String, validation? : Bool, headless? : Bool, pipeline_cache? : Bytes, backend? : BackendKind) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Filter {
+  Nearest
+  Linear
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FrontFace {
+  Clockwise
+  CounterClockwise
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IndexType {
+  Uint16
+  Uint32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LoadOp {
+  Clear
+  Load
+  DontCare
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MemoryLocation {
+  GpuOnly
+  CpuToGpu
+  GpuToCpu
+}
+
+pub(all) struct MeshPipelineDesc {
+  task : FixedArray[UInt32]?
+  mesh : FixedArray[UInt32]
+  frag : FixedArray[UInt32]
+  task_entry : String
+  mesh_entry : String
+  frag_entry : String
+  uniform_slots : Int32
+  texture_slots : Int32
+  storage_slots : Int32
+  storage_image_slots : Int32
+  uniform_bindings : Array[Int32]
+  texture_bindings : Array[Int32]
+  storage_bindings : Array[Int32]
+  storage_image_bindings : Array[Int32]
+  push_constant_size : Int32
+  raster : RasterState
+  depth_stencil : DepthStencilState?
+  color_targets : Array[ColorTargetState]
+  bindless_heap : UInt64?
+}
+pub fn MeshPipelineDesc::color_target(Self, Int32) -> ColorTargetState
+pub fn MeshPipelineDesc::depth_or_default(Self) -> DepthStencilState
+pub fn MeshPipelineDesc::new(FixedArray[UInt32], FixedArray[UInt32], task? : FixedArray[UInt32], task_entry? : String, mesh_entry? : String, frag_entry? : String, uniform_slots? : Int32, texture_slots? : Int32, storage_slots? : Int32, storage_image_slots? : Int32, uniform_bindings? : Array[Int32], texture_bindings? : Array[Int32], storage_bindings? : Array[Int32], storage_image_bindings? : Array[Int32], push_constant_size? : Int32, depth_test? : Bool, depth_write? : Bool, depth_compare? : CompareOp, depth_format? : TextureFormat, cull_mode? : CullMode, front_face? : FrontFace, blend? : Bool, blend_mode? : BlendMode, color_write? : Bool, samples? : SampleCount, color_format? : TextureFormat, color_formats? : Array[TextureFormat], bindless_heap? : UInt64) -> Self
+
+pub(all) struct PipelineDesc {
+  vert : FixedArray[UInt32]
+  frag : FixedArray[UInt32]
+  vert_entry : String
+  frag_entry : String
+  vertex_formats : Array[VertexFormat]
+  vertex_layouts : Array[VertexBufferLayout]
+  uniform_slots : Int32
+  texture_slots : Int32
+  storage_slots : Int32
+  storage_image_slots : Int32
+  accel_slots : Int32
+  uniform_bindings : Array[Int32]
+  texture_bindings : Array[Int32]
+  storage_bindings : Array[Int32]
+  storage_image_bindings : Array[Int32]
+  accel_bindings : Array[Int32]
+  push_constant_size : Int32
+  raster : RasterState
+  depth_stencil : DepthStencilState?
+  color_targets : Array[ColorTargetState]
+  bindless_heap : UInt64?
+}
+pub fn PipelineDesc::color_target(Self, Int32) -> ColorTargetState
+pub fn PipelineDesc::color_target_states(Self) -> Array[ColorTargetState]
+pub fn PipelineDesc::depth_or_default(Self) -> DepthStencilState
+pub fn PipelineDesc::depth_stencil_state(Self) -> DepthStencilState?
+pub fn PipelineDesc::graphics(FixedArray[UInt32], FixedArray[UInt32], vert_entry? : String, frag_entry? : String, raster? : RasterState, depth_stencil? : DepthStencilState, color_targets? : Array[ColorTargetState], vertex_formats? : Array[VertexFormat], vertex_layouts? : Array[VertexBufferLayout], uniform_slots? : Int32, texture_slots? : Int32, storage_slots? : Int32, storage_image_slots? : Int32, accel_slots? : Int32, uniform_bindings? : Array[Int32], texture_bindings? : Array[Int32], storage_bindings? : Array[Int32], storage_image_bindings? : Array[Int32], accel_bindings? : Array[Int32], push_constant_size? : Int32, bindless_heap? : UInt64) -> Self
+pub fn PipelineDesc::new(FixedArray[UInt32], FixedArray[UInt32], vert_entry? : String, frag_entry? : String, vertex_formats? : Array[VertexFormat], vertex_layouts? : Array[VertexBufferLayout], uniform_slots? : Int32, texture_slots? : Int32, storage_slots? : Int32, storage_image_slots? : Int32, accel_slots? : Int32, uniform_bindings? : Array[Int32], texture_bindings? : Array[Int32], storage_bindings? : Array[Int32], storage_image_bindings? : Array[Int32], accel_bindings? : Array[Int32], push_constant_size? : Int32, topology? : PrimitiveTopology, depth_test? : Bool, depth_write? : Bool, depth_compare? : CompareOp, depth_format? : TextureFormat, depth_only? : Bool, depth_bias? : Bool, depth_bias_constant? : Float, depth_bias_slope? : Float, stencil? : StencilState, cull_mode? : CullMode, front_face? : FrontFace, blend? : Bool, blend_mode? : BlendMode, blend_state? : BlendState, color_write? : Bool, samples? : SampleCount, color_format? : TextureFormat, color_formats? : Array[TextureFormat], bindless_heap? : UInt64) -> Self
+pub fn PipelineDesc::raster_state(Self) -> RasterState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PresentMode {
+  Fifo
+  Mailbox
+  Immediate
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PrimitiveTopology {
+  TriangleList
+  TriangleStrip
+  LineList
+  LineStrip
+  PointList
+}
+
+pub(all) struct RasterState {
+  topology : PrimitiveTopology
+  cull_mode : CullMode
+  front_face : FrontFace
+  samples : SampleCount
+}
+pub fn RasterState::new(topology? : PrimitiveTopology, cull_mode? : CullMode, front_face? : FrontFace, samples? : SampleCount) -> Self
+
+pub(all) struct RayGeometryDesc {
+  vertex_buffer : @buffer.Buffer
+  vertex_count : Int32
+  vertex_stride : Int32
+  index_buffer : @buffer.Buffer?
+  index_count : Int32
+  index_type : IndexType
+  is_opaque : Bool
+}
+pub fn RayGeometryDesc::new(@buffer.Buffer, Int32, vertex_stride? : Int32, index_buffer? : @buffer.Buffer, index_count? : Int32, index_type? : IndexType, is_opaque? : Bool) -> Self
+
+pub(all) struct RayInstanceDesc {
+  blas : UInt64
+  transform : FixedArray[Float]
+  custom_index : Int32
+  mask : Int32
+}
+pub fn RayInstanceDesc::from_affine3(UInt64, @tycho_math.Affine3, custom_index? : Int32, mask? : Int32) -> Self
+pub fn RayInstanceDesc::new(UInt64, transform? : FixedArray[Float], custom_index? : Int32, mask? : Int32) -> Self
+
+pub(all) struct RenderTargetDesc {
+  texture : UInt64
+  load_op : LoadOp
+  store_op : StoreOp
+  clear_color : ClearColor
+  resolve_texture : UInt64?
+}
+pub fn RenderTargetDesc::new(UInt64, load_op? : LoadOp, store_op? : StoreOp, clear_color? : ClearColor, resolve_texture? : UInt64) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SampleCount {
+  X1
+  X4
+}
+
+pub(all) struct SamplerDesc {
+  mag : Filter
+  min : Filter
+  mipmap : Filter
+  address : AddressMode
+  border_color : BorderColor
+  min_lod : Float
+  max_lod : Float
+  mip_lod_bias : Float
+  anisotropy : Float
+  compare_op : CompareOp?
+}
+pub fn SamplerDesc::new(mag? : Filter, min? : Filter, mipmap? : Filter, address? : AddressMode, border_color? : BorderColor, min_lod? : Float, max_lod? : Float, mip_lod_bias? : Float, anisotropy? : Float, compare_op? : CompareOp) -> Self
+
+pub(all) struct StencilFaceState {
+  fail_op : StencilOp
+  pass_op : StencilOp
+  depth_fail_op : StencilOp
+  compare_op : CompareOp
+}
+pub fn StencilFaceState::new(fail_op? : StencilOp, pass_op? : StencilOp, depth_fail_op? : StencilOp, compare_op? : CompareOp) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StencilOp {
+  Keep
+  Zero
+  Replace
+  IncrementAndClamp
+  DecrementAndClamp
+  Invert
+  IncrementAndWrap
+  DecrementAndWrap
+}
+
+pub(all) struct StencilState {
+  front : StencilFaceState
+  back : StencilFaceState
+  compare_mask : UInt32
+  write_mask : UInt32
+  reference : UInt32
+}
+pub fn StencilState::new(front? : StencilFaceState, back? : StencilFaceState, compare_mask? : UInt32, write_mask? : UInt32, reference? : UInt32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StoreOp {
+  Store
+  DontCare
+}
+
+pub(all) struct SwapchainDesc {
+  title : String
+  width : Int32
+  height : Int32
+  depth : Bool
+  depth_format : TextureFormat
+  clear_color : ClearColor
+  enable_readback : Bool
+  present_mode : PresentMode
+}
+pub fn SwapchainDesc::new(String, Int32, Int32, depth? : Bool, depth_format? : TextureFormat, clear_color? : ClearColor, enable_readback? : Bool, present_mode? : PresentMode) -> Self
+
+pub(all) struct TextureDesc {
+  width : Int32
+  height : Int32
+  format : TextureFormat
+  usage : TextureUsage
+  dimension : TextureDimension
+  mip_levels : Int32
+  samples : SampleCount
+}
+pub fn TextureDesc::new(Int32, Int32, TextureFormat, usage? : TextureUsage, dimension? : TextureDimension, mip_levels? : Int32, samples? : SampleCount) -> Self
+
+pub(all) enum TextureDimension {
+  D2
+  D2Array(Int32)
+  Cube
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TextureFormat {
+  RGBA8
+  BGRA8
+  RGBA8Srgb
+  BGRA8Srgb
+  RGBA16F
+  RG16F
+  R8
+  RGBA32F
+  Depth32F
+  Depth24Stencil8
+}
+
+pub(all) struct TextureUsage {
+  // private fields
+}
+pub fn TextureUsage::bits(Self) -> UInt32
+pub fn TextureUsage::combine(Self, Self) -> Self
+pub fn TextureUsage::contains(Self, Self) -> Bool
+pub fn TextureUsage::copy_dst() -> Self
+pub fn TextureUsage::copy_src() -> Self
+pub fn TextureUsage::none() -> Self
+pub fn TextureUsage::render_attachment() -> Self
+pub fn TextureUsage::sampled() -> Self
+pub fn TextureUsage::storage() -> Self
+
+pub(all) struct VertexAttribute {
+  location : Int32
+  format : VertexFormat
+  offset : Int32
+}
+pub fn VertexAttribute::new(Int32, VertexFormat, Int32) -> Self
+
+pub(all) struct VertexBufferLayout {
+  stride : Int32
+  step_mode : VertexStepMode
+  attributes : Array[VertexAttribute]
+}
+pub fn VertexBufferLayout::new(Int32, Array[VertexAttribute], step_mode? : VertexStepMode) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VertexFormat {
+  Float2
+  Float3
+  Float4
+  Float1
+  Int1
+  Uint1
+  Unorm8x4
+  Uint16x4
+}
+pub fn VertexFormat::bytes(Self) -> Int32
+pub fn VertexFormat::code(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VertexStepMode {
+  Vertex
+  Instance
+}
+
+// Type aliases
+
+// Traits

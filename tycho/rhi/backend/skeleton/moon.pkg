@@ -1,0 +1,11 @@
+import {
+  "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho/plat" @tycho_plat,
+  "laplaceliu/tycho_math" @tycho_math,
+}
+
+// Skeleton implementation: every entry point aborts, so the ABI can be built and
+// type-checked before vk / dx12 / wgpu / web exist. Each real backend starts from
+// this file and replaces functions one at a time.
+virtual(implement: "laplaceliu/tycho/rhi/backend")
+supported_targets = "native"
