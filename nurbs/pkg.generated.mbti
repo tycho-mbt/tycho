@@ -48,7 +48,7 @@ pub fn[V] BSpline::num_ctrlpts(Self[V]) -> Int32
 pub fn[V : VecSpace] BSpline::remove_knot(Self[V], Double, tol? : Double, r? : Int32) -> Self[V]?
 pub fn[V : VecSpace] BSpline::split(Self[V], Double) -> (Self[V], Self[V])?
 
-pub enum BoolOp {
+pub(all) enum BoolOp {
   Intersection
   Union
   Difference

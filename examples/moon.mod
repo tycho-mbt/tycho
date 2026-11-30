@@ -19,6 +19,8 @@ import {
   "laplaceliu/tycho@0.11.1",
   "laplaceliu/tycho_math@0.10.0",
   "laplaceliu/tycho_geometry@0.11.1",
+  "laplaceliu/tycho_nurbs@0.1.0",
+  "laplaceliu/tycho_nurbs_mesh@0.1.0",
   "laplaceliu/tycho_3d@0.12.0",
   "laplaceliu/tycho_2d@0.10.1",
   "laplaceliu/tycho_ui@0.10.0",

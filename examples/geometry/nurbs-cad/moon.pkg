@@ -1,0 +1,9 @@
+pkgtype(kind: "executable")
+
+import {
+  "laplaceliu/tycho_nurbs" @nurbs,
+  "laplaceliu/tycho_nurbs_mesh" @nmesh,
+  "laplaceliu/tycho_geometry" @tgeo,
+  "laplaceliu/tycho_math" @tmath,
+  "laplaceliu/tycho_math/f64" @f64,
+}

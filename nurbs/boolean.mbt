@@ -6,7 +6,7 @@
 // curvo/src/boolean/; verb; classic computational-geometry algorithms.
 
 ///|
-pub enum BoolOp {
+pub(all) enum BoolOp {
   Intersection
   Union
   Difference
