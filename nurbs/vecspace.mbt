@@ -13,6 +13,14 @@ pub trait VecSpace {
   vzero() -> Self
   vadd(Self, Self) -> Self
   vscale(Self, Double) -> Self
+  vlength(Self) -> Double
+}
+
+///|
+/// Distance induced by the vector-space norm (used by tolerance-driven knot
+/// removal in the approximate layer).
+pub fn[V : VecSpace] vdistance(a : V, b : V) -> Double {
+  a.vadd(b.vscale(-1.0)).vlength()
 }
 
 ///|
@@ -31,6 +39,11 @@ pub impl VecSpace for @f64.DVec2 with vscale(self, s) {
 }
 
 ///|
+pub impl VecSpace for @f64.DVec2 with vlength(self) {
+  @f64.DVec2::length(self)
+}
+
+///|
 pub impl VecSpace for @f64.DVec3 with vzero() {
   @f64.DVec3::zero()
 }
@@ -46,6 +59,11 @@ pub impl VecSpace for @f64.DVec3 with vscale(self, s) {
 }
 
 ///|
+pub impl VecSpace for @f64.DVec3 with vlength(self) {
+  @f64.DVec3::length(self)
+}
+
+///|
 pub impl VecSpace for @f64.DVec4 with vzero() {
   @f64.DVec4::zero()
 }
@@ -58,6 +76,11 @@ pub impl VecSpace for @f64.DVec4 with vadd(self, other) {
 ///|
 pub impl VecSpace for @f64.DVec4 with vscale(self, s) {
   @f64.DVec4::scale(self, s)
+}
+
+///|
+pub impl VecSpace for @f64.DVec4 with vlength(self) {
+  @f64.DVec4::length(self)
 }
 
 ///|

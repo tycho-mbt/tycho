@@ -10,28 +10,33 @@ meta-repo), not the ADR-004 organization-constrained variant.
 |---|---|
 | **D1 — math-only core** | This module depends only on `tycho_math` (root + `f64`). It outputs *parametric* data (points, derivatives). A separate, optional mesh adapter (`tycho_nurbs_mesh`, future) will convert tessellation to `tycho_geometry::MeshData`; the kernel never knows about meshes. |
 | **D2 — generic B-spline + rational projection** | Every evaluation/derivative algorithm is written once against `VecSpace[V]` (`vecspace.mbt`) and instantiated for `DVec2/3/4`. A NURBS curve is the perspective projection of a homogeneous `DVec4` B-spline; the rational division happens only at the projection boundary (`curve.mbt`). |
-| **D3 — exact / approximate split** | `knot.mbt`, `bspline.mbt`, `curve.mbt` are the **exact** layer: polynomial/rational identities with **no tolerance parameter**. The future **approximate** layer (`fit`, `intersect`, `closest`) is tolerance-driven and tested by residuals. |
+| **D3 — exact / approximate split** | `knot.mbt`, `bspline.mbt`, `curve.mbt`, `operations.mbt` are the **exact** layer: polynomial/rational identities with **no tolerance parameter**. `removal.mbt` (knot removal) is the first **approximate** operation: tolerance-driven, tested by residuals. Future `fit`/`intersect`/`closest` join this layer. |
 | **D4 — batch hot path** | `BSpline::evaluate_many` / `NurbsCurve3::evaluate_many` walk sorted parameters with a monotonically advancing knot span, amortizing span search for tessellation and arc-length sweeps. |
 
 ## Current status — M0 foundation
 
-Implemented and tested (15 tests, green on `native` / `wasm` / `js`):
+Implemented and tested (27 tests, green on `native` / `wasm` / `js`):
 
 - `KnotVector` — validated non-decreasing knot vector; `find_span` (A2.1),
-  `basis_funs` (A2.2), `ders_basis_funs` (A2.3).
+  `basis_funs` (A2.2), `ders_basis_funs` (A2.3), `multiplicity`.
 - `BSpline[V]` — generic affine kernel: `evaluate`, `evaluate_many` (batch),
   `evaluate_derivatives`.
 - `NurbsCurve3` — homogeneous storage, `from_points` / `from_points_weights`,
   `point_at`, `evaluate_many`, rational `derivatives` (A4.2), point/weight views.
+- **Exact knot/degree operations** (`operations.mbt`): `insert_knot` (A5.1),
+  `split`, `decompose_bezier`, `degree_elevate` (Eq 5.36 + knot removal).
+- **Approximate knot removal** (`removal.mbt`): `remove_knot` (A5.8), tolerance-driven.
 
 Verified invariants: basis partition of unity & non-negativity, span correctness,
 the **exact rational quarter circle**, batch == single-point equivalence,
-weight-scale invariance, tangent direction, out-of-domain rejection.
+weight-scale invariance, tangent direction, out-of-domain rejection;
+insert/split/decompose/degree-elevate **preserve the curve pointwise**;
+insert→remove round-trips; Bézier segment structure.
 
 ### Not yet implemented (later milestones)
 
-- M0 remainder: knot insertion/removal, degree elevation/reduction, Bézier
-  decomposition, arc length (Gauss–Legendre), global interpolation, private `linalg/` (LU).
+- M0 remainder: degree reduction, arc length (Gauss–Legendre), global
+  interpolation, private `linalg/` (LU).
 - M1: least-squares fitting (QR/SVD), surface constructors, `NurbsSurface3`,
   tessellation + the optional mesh adapter.
 - M2: BFGS minimizer, closest-point projection, curve/surface intersection, BVH.
@@ -41,10 +46,12 @@ weight-scale invariance, tangent direction, out-of-domain rejection.
 
 ```text
 nurbs/
-├── vecspace.mbt   # VecSpace trait + DVec2/3/4 impls + generic vlerp/vcombine (D2)
+├── vecspace.mbt   # VecSpace trait (+ norm) + DVec2/3/4 impls + vlerp/vcombine/vdistance (D2)
 ├── knot.mbt       # EXACT: KnotVector, span, basis, derivative basis
 ├── bspline.mbt    # EXACT: generic BSpline[V], evaluate / evaluate_many / derivatives
 ├── curve.mbt      # EXACT: NurbsCurve3 rational projection
+├── operations.mbt # EXACT: insert_knot / split / decompose_bezier / degree_elevate
+├── removal.mbt    # APPROX: remove_knot (A5.8, tolerance-driven)
 ├── *_wbtest.mbt   # invariant + closed-form tests
 └── moon.mod       # deps: tycho_math only
 ```

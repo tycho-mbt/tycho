@@ -8,6 +8,8 @@ import {
 // Values
 pub fn[V : VecSpace] vcombine(FixedArray[V], FixedArray[Double]) -> V
 
+pub fn[V : VecSpace] vdistance(V, V) -> Double
+
 pub fn[V : VecSpace] vlerp(V, V, Double) -> V
 
 // Errors
@@ -18,11 +20,16 @@ pub(all) struct BSpline[V] {
   knots : KnotVector
   ctrlpts : FixedArray[V]
 }
+pub fn[V : VecSpace] BSpline::decompose_bezier(Self[V]) -> Array[Self[V]]
+pub fn[V : VecSpace] BSpline::degree_elevate(Self[V]) -> Self[V]?
 pub fn[V : VecSpace] BSpline::evaluate(Self[V], Double) -> V?
 pub fn[V : VecSpace] BSpline::evaluate_derivatives(Self[V], Double, Int32) -> Array[V]?
 pub fn[V : VecSpace] BSpline::evaluate_many(Self[V], FixedArray[Double]) -> FixedArray[V]?
+pub fn[V : VecSpace] BSpline::insert_knot(Self[V], Double, r? : Int32) -> Self[V]?
 pub fn[V] BSpline::new(Int32, KnotVector, FixedArray[V]) -> Self[V]?
 pub fn[V] BSpline::num_ctrlpts(Self[V]) -> Int32
+pub fn[V : VecSpace] BSpline::remove_knot(Self[V], Double, tol? : Double, r? : Int32) -> Self[V]?
+pub fn[V : VecSpace] BSpline::split(Self[V], Double) -> (Self[V], Self[V])?
 
 pub(all) struct KnotVector {
   knots : FixedArray[Double]
@@ -32,19 +39,25 @@ pub fn KnotVector::ders_basis_funs(Self, Int32, Int32, Double, Int32) -> FixedAr
 pub fn KnotVector::domain_end(Self, Int32) -> Double
 pub fn KnotVector::domain_start(Self, Int32) -> Double
 pub fn KnotVector::find_span(Self, Int32, Int32, Double) -> Int32
+pub fn KnotVector::multiplicity(Self, Double) -> Int32
 pub fn KnotVector::new(FixedArray[Double]) -> Self?
 
 pub(all) struct NurbsCurve3 {
   bspline : BSpline[@f64.DVec4]
 }
 pub fn NurbsCurve3::control_points(Self) -> FixedArray[@f64.DVec3]
+pub fn NurbsCurve3::decompose_bezier(Self) -> Array[Self]
 pub fn NurbsCurve3::degree(Self) -> Int32
+pub fn NurbsCurve3::degree_elevate(Self) -> Self?
 pub fn NurbsCurve3::derivatives(Self, Double, Int32) -> Array[@f64.DVec3]?
 pub fn NurbsCurve3::evaluate_many(Self, FixedArray[Double]) -> FixedArray[@f64.DVec3]?
 pub fn NurbsCurve3::from_points(Int32, KnotVector, FixedArray[@f64.DVec3]) -> Self?
 pub fn NurbsCurve3::from_points_weights(Int32, KnotVector, FixedArray[@f64.DVec3], FixedArray[Double]) -> Self?
+pub fn NurbsCurve3::insert_knot(Self, Double, r? : Int32) -> Self?
 pub fn NurbsCurve3::num_ctrlpts(Self) -> Int32
 pub fn NurbsCurve3::point_at(Self, Double) -> @f64.DVec3?
+pub fn NurbsCurve3::remove_knot(Self, Double, tol? : Double, r? : Int32) -> Self?
+pub fn NurbsCurve3::split(Self, Double) -> (Self, Self)?
 pub fn NurbsCurve3::weights(Self) -> FixedArray[Double]
 
 // Type aliases
@@ -54,6 +67,7 @@ pub trait VecSpace {
   fn vzero() -> Self
   fn vadd(Self, Self) -> Self
   fn vscale(Self, Double) -> Self
+  fn vlength(Self) -> Double
 }
 pub impl VecSpace for @f64.DVec2
 pub impl VecSpace for @f64.DVec3
