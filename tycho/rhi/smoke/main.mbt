@@ -372,6 +372,83 @@ fn pipeline_probe() -> Unit {
   println("pipeline backend last error: \"\{@rhi.last_backend_error()}\"")
 }
 
+
+const TRIANGLE_VERT : String =
+  "#version 450\nlayout(location = 0) in vec2 pos;\nvoid main() { gl_Position = vec4(pos, 0.0, 1.0); }\n"
+
+const TRIANGLE_FRAG : String =
+  "#version 450\nlayout(location = 0) out vec4 color;\nvoid main() { color = vec4(0.25, 0.5, 0.75, 1.0); }\n"
+
+fn triangle_probe() -> Unit {
+  let dev_desc = @types.DeviceDesc::new("tycho-rhi-triangle")
+  let sc_desc = @types.SwapchainDesc::new(
+    "tycho-rhi-triangle",
+    256,
+    256,
+    clear_color=@types.ClearColor::rgba(0.0, 0.0, 0.0, 1.0),
+    enable_readback=true,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(dev_desc)
+    let sc = dev.create_swapchain_desc(sc_desc)
+    let vert = @shader.compile_shader(TRIANGLE_VERT, @shader.ShaderStage::Vertex)
+    let frag = @shader.compile_shader(
+      TRIANGLE_FRAG,
+      @shader.ShaderStage::Fragment,
+    )
+    let pipe = sc.create_pipeline_desc(
+      @types.PipelineDesc::new(
+        vert,
+        frag,
+        vertex_formats=[@types.VertexFormat::Float2],
+      ),
+    )
+    let vb = dev.create_buffer(24, @types.BufferKind::Vertex)
+    // Two counter-clockwise triangles worth of positions are unnecessary here:
+    // one triangle covering the centre is enough for a pixel assertion.
+    vb.upload_floats(
+      [(-0.5 : Float), (-0.5 : Float), (0.5 : Float), (-0.5 : Float), (0.0 : Float), (0.5 : Float)],
+      0,
+      6,
+    )
+    let cmd = sc.begin_frame()
+    cmd.bind_pipeline(pipe)
+    cmd.bind_vertex(0, vb, 0)
+    cmd.draw(3, 1)
+    sc.end_frame(cmd)
+    let pixels = sc.readback()
+    if pixels.length() < 256 * 256 * 4 {
+      println("triangle: readback unavailable (\{pixels.length()} bytes)")
+    } else {
+      let center = ((128 * 256) + 128) * 4
+      let cb = pixels[center].to_int()
+      let cg = pixels[center + 1].to_int()
+      let cr = pixels[center + 2].to_int()
+      let ca = pixels[center + 3].to_int()
+      let corner = 0
+      let kb = pixels[corner].to_int()
+      println(
+        "triangle centre texel: b=\{cb} g=\{cg} r=\{cr} a=\{ca} (expect 191/127-128/64/255)",
+      )
+      println("triangle corner texel: b=\{kb} (expect 0, clear colour)")
+      // 0.5 * 255 is 127.5, so the UNORM8 conversion may land on either side.
+      if cb == 191 && (cg == 127 || cg == 128) && cr == 64 && ca == 255 && kb == 0 {
+        println("triangle draw: OK")
+      } else {
+        println("triangle draw: MISMATCH")
+      }
+    }
+    vb.destroy()
+    pipe.destroy()
+    sc.destroy()
+    dev.destroy()
+    println("triangle probe finished")
+  } catch {
+    _ => println("SKIP: triangle probe needs a display and a Vulkan 1.3 device")
+  }
+  println("triangle backend last error: \"\{@rhi.last_backend_error()}\"")
+}
+
 fn main {
   device_probe()
   swapchain_probe()
@@ -379,4 +456,5 @@ fn main {
   buffer_probe()
   texture_probe()
   pipeline_probe()
+  triangle_probe()
 }

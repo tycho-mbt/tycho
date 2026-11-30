@@ -24,8 +24,11 @@ priv struct VkPipelineState {
   pools : Array[@vk.VkDescriptorPool]
   vert_module : @vk.VkShaderModule
   frag_module : @vk.VkShaderModule
+  stage_flags : UInt32
+  stencil_ref : UInt32?
+  compute : Bool
   // Descriptor binding metadata (frame sets, slot counts, resolved bindings)
-  // is re-added together with the commands batch that consumes it.
+  // is re-added together with the descriptor-binding half of the commands batch.
 }
 
 let g_pipelines : Ref[Array[VkPipelineState?]] = Ref([])
@@ -616,6 +619,7 @@ fn create_graphics_pipeline(
     if depth_state.write { (1 : UInt32) } else { (0 : UInt32) },
   )
   depth_stencil.set_depthCompareOp(vk_compare(depth_state.compare))
+  let mut stencil_ref : UInt32? = None
   match depth_state.stencil {
     Some(state) => {
       depth_stencil.set_stencilTestEnable((1 : UInt32))
@@ -635,6 +639,7 @@ fn create_graphics_pipeline(
       depth_stencil.set_back(back)
       front.free()
       back.free()
+      stencil_ref = Some(state.reference)
     }
     None => ()
   }
@@ -851,6 +856,9 @@ fn create_graphics_pipeline(
     pools,
     vert_module,
     frag_module,
+    stage_flags,
+    stencil_ref,
+    compute: false,
   })
 }
 
@@ -958,6 +966,9 @@ fn create_compute_pipeline(
     pools,
     vert_module: shader_module,
     frag_module: @vk.VkShaderModule::null(),
+    stage_flags: @vk.VK_SHADER_STAGE_COMPUTE_BIT,
+    stencil_ref: None,
+    compute: true,
   })
 }
 
