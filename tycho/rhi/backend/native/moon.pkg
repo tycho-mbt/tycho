@@ -1,0 +1,17 @@
+import {
+  "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho/plat" @tycho_plat,
+  "laplaceliu/tycho_math" @tycho_math,
+  "laplaceliu/tycho_vulkan" @vk,
+  "laplaceliu/tycho_window" @win,
+}
+
+// Native implementation of the RHI backend ABI.
+//
+// A virtual package has exactly one implementation per build, so the three
+// BackendKind values cannot each get their own impl package: this package serves
+// all of them and dispatches on DeviceDesc.backend. Vulkan is ported; DX12 and
+// WebGPU still answer with an explicit "not ported" error instead of silently
+// building a Vulkan device.
+virtual(implement: "laplaceliu/tycho/rhi/backend")
+supported_targets = "native"

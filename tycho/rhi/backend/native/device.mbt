@@ -492,7 +492,7 @@ pub fn backend_device_new_desc(desc : @types.DeviceDesc) -> UInt64 {
       }
     other => {
       set_error(
-        "vulkan backend cannot serve a \{backend_name(other)} device: only the Vulkan virtual backend is ported",
+        "native backend cannot serve a \{backend_name(other)} device: only Vulkan is ported so far",
       )
       (0 : UInt64)
     }
