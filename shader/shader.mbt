@@ -328,6 +328,20 @@ pub fn read_file_bytes(path : String) -> Bytes {
   read_file_ffi(p, p.length())
 }
 
+#borrow(path, data)
+extern "c" fn write_file_ffi(
+  path : Bytes,
+  plen : Int32,
+  data : Bytes,
+  dlen : Int32,
+) -> Int32 = "tycho_shader_write_file"
+
+///|
+pub fn write_file_bytes(path : String, data : Bytes) -> Bool {
+  let p = @utf8.encode(path)
+  write_file_ffi(p, p.length(), data, data.length()) != 0
+}
+
 #borrow(path, rgba)
 extern "c" fn save_png_ffi(
   path : Bytes,
