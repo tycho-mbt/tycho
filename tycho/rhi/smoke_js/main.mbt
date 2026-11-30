@@ -66,7 +66,7 @@ async fn main {
   )
   buffer_probe(device)
   texture_probe(device)
-  pipeline_probe(device)
+  pipeline_probe(device, sc)
   sc.destroy()
   device.destroy()
   report("rhi js smoke: OK")
@@ -180,7 +180,7 @@ const TRIANGLE_FRAG : String =
 // Two things are checked here: WGSL words travel through the same uint32 blob as
 // SPIR-V and are decoded by the backend, and a SPIR-V blob is rejected with a
 // message rather than being handed to createShaderModule.
-async fn pipeline_probe(device : @rhi.Device) -> Unit {
+async fn pipeline_probe(device : @rhi.Device, sc : @rhi.Swapchain) -> Unit {
   let desc = @types.PipelineDesc::new(
     js_wgsl_words(TRIANGLE_VERT),
     js_wgsl_words(TRIANGLE_FRAG),
@@ -202,6 +202,12 @@ async fn pipeline_probe(device : @rhi.Device) -> Unit {
   report(
     "pipeline: wgsl accepted, validation=\{if validated == "" { "ok" } else { validated }}",
   )
+  frame_probe(sc, pipe)
+  pause(120)
+  let frame_err = @rhi.last_backend_error()
+  report(
+    "frame: triangle recorded+submitted, validation=\{if frame_err == "" { "ok" } else { frame_err }}",
+  )
   pipe.destroy()
   // Negative probe: SPIR-V words must be refused with an actionable message.
   let spv = FixedArray::make(1, (0 : UInt32))
@@ -217,5 +223,32 @@ async fn pipeline_probe(device : @rhi.Device) -> Unit {
     report("FAIL: SPIR-V pipeline was accepted (expected a rejection)")
   } catch {
     e => report("pipeline: spirv rejected = \{e}")
+  }
+}
+
+// One full swapchain frame: clear, bind, draw three vertices, end pass, submit.
+// WebGPU validates on submit, so an empty error scope is the proof that the pass,
+// the pipeline attachment format and the vertex count all line up.
+fn frame_probe(sc : @rhi.Swapchain, pipe : @rhi.Pipeline) -> Unit {
+  let cmd = try {
+    sc.begin_frame()
+  } catch {
+    e => {
+      report("FAIL: begin_frame (\{e})")
+      return
+    }
+  }
+  cmd.begin_swapchain_pass(
+    sc,
+    @types.LoadOp::Clear,
+    @types.ClearColor::rgba(0.0, 0.0, 0.25, 1.0),
+  )
+  cmd.bind_pipeline(pipe)
+  cmd.draw(3, 1)
+  cmd.end_swapchain_pass()
+  try {
+    sc.end_frame(cmd)
+  } catch {
+    e => report("FAIL: end_frame (\{e})")
   }
 }
