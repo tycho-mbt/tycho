@@ -16,6 +16,8 @@ priv struct VkDeviceState {
   messenger : @vk.VkDebugUtilsMessengerEXT
   caps : @types.DeviceCapabilities
   headless : Bool
+  pool : @vk.VkCommandPool
+  alloc : SubAllocator
 }
 
 // id = index + 1; slot 0 is never handed out so `0` stays the failure value the
@@ -384,6 +386,22 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
   let dfn = @vk.DeviceFn::load(dev)
   let queue_out = FixedArray::make(1, @vk.VkQueue::null())
   (dfn.vkGetDeviceQueue)(dev, chosen_qf, (0 : UInt32), queue_out)
+  // Shared pool for one-shot transfers (buffer staging) and the swapchain batch.
+  let cpci = @vk.VkCommandPoolCreateInfo::new()
+  cpci.set_queueFamilyIndex(chosen_qf)
+  cpci.set_flags(@vk.VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT)
+  let pool_out = FixedArray::make(1, @vk.VkCommandPool::null())
+  let pr = (dfn.vkCreateCommandPool)(dev, cpci, na, pool_out)
+  cpci.free()
+  if pr != 0 {
+    (dfn.vkDestroyDevice)(dev, na)
+    if use_debug {
+      @vk.destroy_debug_messenger(inst, ifn, messenger)
+    }
+    (ifn.vkDestroyInstance)(inst, na)
+    set_error("vkCreateCommandPool failed with code \{pr}")
+    return None
+  }
   Some(
     {
       inst,
@@ -396,6 +414,8 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
       messenger,
       caps,
       headless: desc.headless,
+      pool: pool_out[0],
+      alloc: SubAllocator::new(dev, dfn, ifn, chosen_phys),
     },
   )
 }
@@ -455,6 +475,8 @@ pub fn backend_device_destroy(id : UInt64) -> Unit {
     Some(d) => {
       let na = @vk.VkAllocationCallbacks::null()
       let _ = (d.dfn.vkDeviceWaitIdle)(d.dev)
+      d.alloc.destroy()
+      (d.dfn.vkDestroyCommandPool)(d.dev, d.pool, na)
       (d.dfn.vkDestroyDevice)(d.dev, na)
       if d.messenger.as_ptr() != (0 : UInt64) {
         @vk.destroy_debug_messenger(d.inst, d.ifn, d.messenger)
@@ -480,16 +502,31 @@ pub fn backend_device_capabilities(id : UInt64) -> @types.DeviceCapabilities {
 }
 
 ///|
-pub fn backend_device_allocator_stats_a(_id : UInt64) -> Int32 {
-  (0 : Int32)
+pub fn backend_device_allocator_stats_a(id : UInt64) -> Int32 {
+  match peek_device(id) {
+    Some(d) => {
+      let (blocks, _) = d.alloc.stats()
+      blocks
+    }
+    None => (0 : Int32)
+  }
 }
 
 ///|
-pub fn backend_device_allocator_stats_b(_id : UInt64) -> Int32 {
-  (0 : Int32)
+pub fn backend_device_allocator_stats_b(id : UInt64) -> Int32 {
+  match peek_device(id) {
+    Some(d) => {
+      let (_, active) = d.alloc.stats()
+      active
+    }
+    None => (0 : Int32)
+  }
 }
 
 ///|
-pub fn backend_device_allocator_used_bytes(_id : UInt64) -> UInt64 {
-  (0 : UInt64)
+pub fn backend_device_allocator_used_bytes(id : UInt64) -> UInt64 {
+  match peek_device(id) {
+    Some(d) => d.alloc.used_bytes()
+    None => (0 : UInt64)
+  }
 }
