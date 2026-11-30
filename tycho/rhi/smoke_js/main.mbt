@@ -66,6 +66,7 @@ async fn main {
   )
   buffer_probe(device)
   texture_probe(device)
+  pipeline_probe(device)
   sc.destroy()
   device.destroy()
   report("rhi js smoke: OK")
@@ -158,4 +159,63 @@ fn texture_probe(device : @rhi.Device) -> Unit {
     "texture: \{rt.width()}x\{rt.height()} fmt=\{rt.format()} layers=\{rt.layers()} mips=\{rt.mip_levels()} px(1,1)=(\{r},\{g},\{b},\{a}) bytes=\{px.length()}",
   )
   rt.destroy()
+}
+
+extern "js" fn js_wgsl_words(src : String) -> FixedArray[UInt32] =
+  "(src) => { const b = new TextEncoder().encode(src); const out = new Uint32Array(Math.ceil(b.length / 4)); for (let i = 0; i < b.length; i++) out[i >> 2] |= b[i] << ((i & 3) * 8); return out; }"
+
+const TRIANGLE_VERT : String =
+  #|@vertex
+  #|fn vs_main(@builtin(vertex_index) vi : u32) -> @builtin(position) vec4<f32> {
+  #|  var p = array<vec2<f32>, 3>(vec2<f32>(0.0, 0.5), vec2<f32>(-0.5, -0.5), vec2<f32>(0.5, -0.5));
+  #|  return vec4<f32>(p[vi], 0.0, 1.0);
+  #|}
+
+const TRIANGLE_FRAG : String =
+  #|@fragment
+  #|fn fs_main() -> @location(0) vec4<f32> {
+  #|  return vec4<f32>(1.0, 0.0, 0.0, 1.0);
+  #|}
+
+// Two things are checked here: WGSL words travel through the same uint32 blob as
+// SPIR-V and are decoded by the backend, and a SPIR-V blob is rejected with a
+// message rather than being handed to createShaderModule.
+async fn pipeline_probe(device : @rhi.Device) -> Unit {
+  let desc = @types.PipelineDesc::new(
+    js_wgsl_words(TRIANGLE_VERT),
+    js_wgsl_words(TRIANGLE_FRAG),
+    vert_entry="vs_main",
+    frag_entry="fs_main",
+    color_format=@types.TextureFormat::RGBA8,
+  )
+  let pipe = try {
+    device.create_graphics_pipeline(desc)
+  } catch {
+    e => {
+      report("FAIL: create_graphics_pipeline (\{e})")
+      return
+    }
+  }
+  // WebGPU validates pipelines asynchronously; give the error scope a turn.
+  pause(120)
+  let validated = @rhi.last_backend_error()
+  report(
+    "pipeline: wgsl accepted, validation=\{if validated == "" { "ok" } else { validated }}",
+  )
+  pipe.destroy()
+  // Negative probe: SPIR-V words must be refused with an actionable message.
+  let spv = FixedArray::make(1, (0 : UInt32))
+  spv[0] = 0x07230203
+  let spv_desc = @types.PipelineDesc::new(
+    spv,
+    spv,
+    color_format=@types.TextureFormat::RGBA8,
+  )
+  try {
+    let bad = device.create_graphics_pipeline(spv_desc)
+    bad.destroy()
+    report("FAIL: SPIR-V pipeline was accepted (expected a rejection)")
+  } catch {
+    e => report("pipeline: spirv rejected = \{e}")
+  }
 }
