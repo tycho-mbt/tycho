@@ -260,5 +260,94 @@ pub fn TimestampPool::elapsed_ms(Self, Int32, Int32) -> Double raise RhiError
 pub fn TimestampPool::resolve_ns(Self) -> FixedArray[Double] raise RhiError
 
 // Type aliases
+pub using @types {type AddressMode}
+
+pub using @types {type BackendKind}
+
+pub using @types {type BlendFactor}
+
+pub using @types {type BlendMode}
+
+pub using @types {type BlendOp}
+
+pub using @types {type BlendState}
+
+pub using @types {type BorderColor}
+
+pub using @types {type BufferKind}
+
+pub using @types {type BufferUsage}
+
+pub using @types {type ClearColor}
+
+pub using @types {type ColorTargetState}
+
+pub using @types {type CompareOp}
+
+pub using @types {type CullMode}
+
+pub using @types {type DepthStencilState}
+
+pub using @types {type DepthTargetDesc}
+
+pub using @types {type DeviceCapabilities}
+
+pub using @types {type DeviceDesc}
+
+pub using @types {type Filter}
+
+pub using @types {type FrontFace}
+
+pub using @types {type IndexType}
+
+pub using @types {type LoadOp}
+
+pub using @types {type MemoryLocation}
+
+pub using @types {type MeshPipelineDesc}
+
+pub using @types {type PipelineDesc}
+
+pub using @types {type PresentMode}
+
+pub using @types {type PrimitiveTopology}
+
+pub using @types {type RasterState}
+
+pub using @types {type RayGeometryDesc}
+
+pub using @types {type RayInstanceDesc}
+
+pub using @types {type RenderTargetDesc}
+
+pub using @types {type SampleCount}
+
+pub using @types {type SamplerDesc}
+
+pub using @types {type StencilFaceState}
+
+pub using @types {type StencilOp}
+
+pub using @types {type StencilState}
+
+pub using @types {type StoreOp}
+
+pub using @types {type SwapchainDesc}
+
+pub using @types {type TextureDesc}
+
+pub using @types {type TextureDimension}
+
+pub using @types {type TextureFormat}
+
+pub using @types {type TextureUsage}
+
+pub using @types {type VertexAttribute}
+
+pub using @types {type VertexBufferLayout}
+
+pub using @types {type VertexFormat}
+
+pub using @types {type VertexStepMode}
 
 // Traits

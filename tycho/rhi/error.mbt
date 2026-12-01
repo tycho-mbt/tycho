@@ -31,8 +31,17 @@ pub fn last_backend_error() -> String {
 
 ///|
 /// Turn a backend return code into a `RhiError`, `0` meaning success.
+///
+/// A backend entry point that fails must record a message, but a missing one
+/// used to produce a bare `RhiError:` with nothing after it, which is impossible
+/// to act on. The code goes into the message in that case so the failure still
+/// identifies itself.
 pub fn check(code : Int32) -> Unit raise RhiError {
   if code != (0 : Int32) {
-    raise backend_error()
+    let msg = @be.backend_last_error()
+    if msg == ("" : String) {
+      raise RhiError::BackendFailed("backend call failed with code \{code}")
+    }
+    raise RhiError::BackendFailed(msg)
   }
 }

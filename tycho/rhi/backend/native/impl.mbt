@@ -103,10 +103,6 @@ pub fn backend_device_create_blas(_0 : UInt64, _1 : Array[@types.RayGeometryDesc
   0
 }
 
-pub fn backend_device_create_cubemap(_0 : UInt64, _1 : Int32, _2 : @types.TextureFormat, _3 : Array[Bytes]) -> UInt64 {
-  0
-}
-
 pub fn backend_device_create_cubemap_mipmapped(
   _dev : UInt64,
   _size : Int32,

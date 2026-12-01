@@ -146,6 +146,54 @@ pub fn backend_device_create_texture_array(
   }
 }
 
+///|
+// Six square faces, one upload each.
+//
+// The image itself is created through `create_texture_from_desc`, which already
+// maps `TextureDimension::Cube` to 6 layers, a CUBE view and the
+// CUBE_COMPATIBLE flag -- so the only cube-specific work here is walking the
+// faces. This used to be a stub that returned 0 without recording anything,
+// which surfaced as a bare `RhiError:` the first time `tycho_3d` built its
+// environment map.
+pub fn backend_device_create_cubemap(
+  dev : UInt64,
+  size : Int32,
+  format : @types.TextureFormat,
+  faces : Array[Bytes],
+) -> UInt64 {
+  match peek_vulkan(dev) {
+    Some(d) => {
+      let desc = @types.TextureDesc::new(
+        size,
+        size,
+        format,
+        usage=@types.TextureUsage::sampled()
+          .combine(@types.TextureUsage::copy_src())
+          .combine(@types.TextureUsage::copy_dst()),
+        dimension=@types.TextureDimension::Cube,
+        mip_levels=1,
+      )
+      let tex = create_texture_from_desc(d, desc, b"")
+      if tex == (0 : UInt64) {
+        return 0
+      }
+      let mut i = 0
+      while i < 6 && i < faces.length() {
+        let rc = backend_texture_upload_subregion(tex, 0, 0, size, size, faces[i], i, 0)
+        if rc != (0 : Int32) {
+          return 0
+        }
+        i = i + 1
+      }
+      tex
+    }
+    None => {
+      set_error("create_cubemap: unknown device id")
+      (0 : UInt64)
+    }
+  }
+}
+
 pub fn backend_device_create_texture_mipmapped(
   dev : UInt64,
   width : Int32,

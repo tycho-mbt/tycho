@@ -3,3 +3,7 @@ import {
 }
 
 pkgtype(kind: "library")
+
+options(overrides: [
+  "laplaceliu/tycho/plat/backend/native",
+])

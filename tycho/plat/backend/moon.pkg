@@ -4,3 +4,7 @@
 // roadmap/spikes/m0-v1-virtual-package-boundary.md in the workspace), so everything here takes and
 // returns primitives. The typed API lives one level up, in `laplaceliu/tycho/plat`.
 virtual(has_default: false)
+
+options(overrides: [
+  "laplaceliu/tycho/plat/backend/native",
+])

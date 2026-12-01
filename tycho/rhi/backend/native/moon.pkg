@@ -17,3 +17,7 @@ import {
 // building a Vulkan device.
 virtual(implement: "laplaceliu/tycho/rhi/backend")
 supported_targets = "native"
+
+options(overrides: [
+  "laplaceliu/tycho/plat/backend/native",
+])

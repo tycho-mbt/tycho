@@ -1,3 +1,8 @@
 import {
-  "laplaceliu/tycho" @tycho,
+  "laplaceliu/tycho/rhi" @rhi,
 }
+
+options(overrides: [
+  "laplaceliu/tycho/rhi/backend/native",
+  "laplaceliu/tycho/plat/backend/native",
+])

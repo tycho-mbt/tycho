@@ -147,8 +147,11 @@ _LAYERS = (
     ("nurbs_mesh", "nurbs_mesh/moon.pkg",
      r"^(laplaceliu/tycho_nurbs$|laplaceliu/tycho_geometry$|laplaceliu/tycho_math|moonbitlang/core/)"),
     # tycho_image is a leaf decoder used to upload embedded glTF textures.
+    # The renderer reaches the RHI through the virtual core (`tycho/rhi`) and the
+    # platform types through `tycho/plat`; the legacy monolith is not allowed.
     ("3d", "3d/moon.pkg",
-     r"^(laplaceliu/tycho$|laplaceliu/tycho_math$|laplaceliu/tycho_geometry$"
+     r"^(laplaceliu/tycho/rhi$|laplaceliu/tycho/rhi/types$|laplaceliu/tycho/plat$"
+     r"|laplaceliu/tycho_math$|laplaceliu/tycho_geometry$"
      r"|laplaceliu/tycho_image$|laplaceliu/tycho/pool$|moonbitlang/core/)"),
 )
 
@@ -170,7 +173,9 @@ def gate_3d_layering() -> list[str]:
         path = ROOT / pkg_path
         if not path.is_file():
             continue
-        for dep in re.findall(r'"([^"]+)"', read(path)):
+        # Only the import block: `overrides` and `pkgtype` also carry quoted
+        # strings, and an override path is not a dependency.
+        for dep in _imports(path):
             if not re.search(allowed, dep):
                 errors.append(f"LAYERING: {label} imports forbidden package '{dep}'")
 

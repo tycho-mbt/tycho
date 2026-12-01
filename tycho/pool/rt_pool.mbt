@@ -9,11 +9,11 @@ priv struct PooledTarget {
   width : Int
   height : Int
   has_depth_stencil : Bool
-  samples : @tycho.SampleCount
-  color : @tycho.Texture
-  depth_stencil : @tycho.Texture?
-  color_format : @tycho.TextureFormat
-  depth_format : @tycho.TextureFormat
+  samples : @rhi.SampleCount
+  color : @rhi.Texture
+  depth_stencil : @rhi.Texture?
+  color_format : @rhi.TextureFormat
+  depth_format : @rhi.TextureFormat
   mut owner_slot : Int
   mut idle_frames : Int
 }
@@ -24,23 +24,23 @@ priv struct PooledTarget {
 priv struct PooledDepth {
   width : Int
   height : Int
-  samples : @tycho.SampleCount
-  tex : @tycho.Texture
-  format : @tycho.TextureFormat
+  samples : @rhi.SampleCount
+  tex : @rhi.Texture
+  format : @rhi.TextureFormat
   mut owner_slot : Int
   mut idle_frames : Int
 }
 
 ///|
 pub struct RenderTargetPool {
-  priv dev : @tycho.Device
+  priv dev : @rhi.Device
   priv entries : Array[PooledTarget]
   priv depths : Array[PooledDepth]
   priv mut max_bytes : Int
 }
 
 ///|
-pub fn RenderTargetPool::new(dev : @tycho.Device) -> RenderTargetPool {
+pub fn RenderTargetPool::new(dev : @rhi.Device) -> RenderTargetPool {
   {
     dev,
     entries: [],
@@ -50,27 +50,27 @@ pub fn RenderTargetPool::new(dev : @tycho.Device) -> RenderTargetPool {
 }
 
 ///|
-fn samples_mult(s : @tycho.SampleCount) -> Int {
+fn samples_mult(s : @rhi.SampleCount) -> Int {
   match s {
-    @tycho.SampleCount::X1 => 1
-    @tycho.SampleCount::X4 => 4
+    @rhi.SampleCount::X1 => 1
+    @rhi.SampleCount::X4 => 4
   }
 }
 
 ///|
 /// Bytes per pixel for the formats this pool knows about.
-fn format_bpp(f : @tycho.TextureFormat) -> Int {
+fn format_bpp(f : @rhi.TextureFormat) -> Int {
   match f {
-    @tycho.TextureFormat::RGBA8 => 4
-    @tycho.TextureFormat::BGRA8 => 4
-    @tycho.TextureFormat::RGBA8Srgb => 4
-    @tycho.TextureFormat::BGRA8Srgb => 4
-    @tycho.TextureFormat::RGBA16F => 8
-    @tycho.TextureFormat::RG16F => 4
-    @tycho.TextureFormat::R8 => 1
-    @tycho.TextureFormat::RGBA32F => 16
-    @tycho.TextureFormat::Depth32F => 4
-    @tycho.TextureFormat::Depth24Stencil8 => 4
+    @rhi.TextureFormat::RGBA8 => 4
+    @rhi.TextureFormat::BGRA8 => 4
+    @rhi.TextureFormat::RGBA8Srgb => 4
+    @rhi.TextureFormat::BGRA8Srgb => 4
+    @rhi.TextureFormat::RGBA16F => 8
+    @rhi.TextureFormat::RG16F => 4
+    @rhi.TextureFormat::R8 => 1
+    @rhi.TextureFormat::RGBA32F => 16
+    @rhi.TextureFormat::Depth32F => 4
+    @rhi.TextureFormat::Depth24Stencil8 => 4
   }
 }
 
@@ -78,10 +78,10 @@ fn format_bpp(f : @tycho.TextureFormat) -> Int {
 fn target_bytes(
   w : Int,
   h : Int,
-  s : @tycho.SampleCount,
-  color_format : @tycho.TextureFormat,
+  s : @rhi.SampleCount,
+  color_format : @rhi.TextureFormat,
   with_ds : Bool,
-  depth_format : @tycho.TextureFormat,
+  depth_format : @rhi.TextureFormat,
 ) -> Int {
   let m = samples_mult(s)
   let color = w * h * format_bpp(color_format) * m
@@ -93,7 +93,7 @@ fn target_bytes(
 }
 
 ///|
-fn depth_bytes(w : Int, h : Int, s : @tycho.SampleCount, format : @tycho.TextureFormat) -> Int {
+fn depth_bytes(w : Int, h : Int, s : @rhi.SampleCount, format : @rhi.TextureFormat) -> Int {
   w * h * format_bpp(format) * samples_mult(s)
 }
 
@@ -190,11 +190,11 @@ pub fn RenderTargetPool::acquire(
   width : Int,
   height : Int,
   with_depth_stencil? : Bool = false,
-  samples? : @tycho.SampleCount = @tycho.SampleCount::X1,
+  samples? : @rhi.SampleCount = @rhi.SampleCount::X1,
   slot? : Int = 0,
-  color_format? : @tycho.TextureFormat = @tycho.TextureFormat::RGBA8,
-  depth_format? : @tycho.TextureFormat = @tycho.TextureFormat::Depth24Stencil8,
-) -> (@tycho.Texture, @tycho.Texture?) raise @tycho.RhiError {
+  color_format? : @rhi.TextureFormat = @rhi.TextureFormat::RGBA8,
+  depth_format? : @rhi.TextureFormat = @rhi.TextureFormat::Depth24Stencil8,
+) -> (@rhi.Texture, @rhi.Texture?) raise @rhi.RhiError {
   let bw = bucket_dim(width)
   let bh = bucket_dim(height)
   for e in self.entries {
@@ -212,9 +212,9 @@ pub fn RenderTargetPool::acquire(
   self.trim_to_budget(
     target_bytes(bw, bh, samples, color_format, with_depth_stencil, depth_format),
   )
-  let color = self.dev.create_render_target(bw, bh, color_format, samples~)
+  let color = self.dev.create_render_target(bw, bh, color_format, samples)
   let depth_stencil = if with_depth_stencil {
-    Some(self.dev.create_depth_texture_format(bw, bh, depth_format, samples~))
+    Some(self.dev.create_depth_texture_format(bw, bh, depth_format, samples))
   } else {
     None
   }
@@ -240,10 +240,10 @@ pub fn RenderTargetPool::acquire_depth(
   self : RenderTargetPool,
   width : Int,
   height : Int,
-  samples? : @tycho.SampleCount = @tycho.SampleCount::X1,
+  samples? : @rhi.SampleCount = @rhi.SampleCount::X1,
   slot? : Int = 0,
-  depth_format? : @tycho.TextureFormat = @tycho.TextureFormat::Depth24Stencil8,
-) -> @tycho.Texture raise @tycho.RhiError {
+  depth_format? : @rhi.TextureFormat = @rhi.TextureFormat::Depth24Stencil8,
+) -> @rhi.Texture raise @rhi.RhiError {
   let bw = bucket_dim(width)
   let bh = bucket_dim(height)
   for d in self.depths {
@@ -258,7 +258,7 @@ pub fn RenderTargetPool::acquire_depth(
     }
   }
   self.trim_to_budget(depth_bytes(bw, bh, samples, depth_format))
-  let tex = self.dev.create_depth_texture_format(bw, bh, depth_format, samples~)
+  let tex = self.dev.create_depth_texture_format(bw, bh, depth_format, samples)
   self.depths.push({
     width: bw,
     height: bh,

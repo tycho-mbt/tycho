@@ -2,7 +2,8 @@
 package "laplaceliu/tycho/pool"
 
 import {
-  "laplaceliu/tycho",
+  "laplaceliu/tycho/rhi",
+  "laplaceliu/tycho/rhi/types",
 }
 
 // Values
@@ -15,22 +16,22 @@ pub struct FrameRing {
 }
 pub fn FrameRing::alloc(Self, Int32) -> Int32?
 pub fn FrameRing::begin_frame(Self, Int32) -> Unit
-pub fn FrameRing::buffer(Self) -> @tycho.Buffer
+pub fn FrameRing::buffer(Self) -> @rhi.Buffer
 pub fn FrameRing::destroy(Self) -> Unit
-pub fn FrameRing::new(@tycho.Device, Int32, slots? : Int32, kind? : @tycho.BufferKind) -> Self raise @tycho.RhiError
+pub fn FrameRing::new(@rhi.Device, Int32, slots? : Int32, kind? : @types.BufferKind) -> Self raise @rhi.RhiError
 pub fn FrameRing::reset(Self) -> Unit
 pub fn FrameRing::slot_bytes(Self) -> Int32
-pub fn FrameRing::upload_floats(Self, FixedArray[Float], Int32) -> Int32? raise @tycho.RhiError
+pub fn FrameRing::upload_floats(Self, FixedArray[Float], Int32) -> Int32? raise @rhi.RhiError
 pub fn FrameRing::used_bytes(Self) -> Int32
 
 pub struct RenderTargetPool {
   // private fields
 }
-pub fn RenderTargetPool::acquire(Self, Int32, Int32, with_depth_stencil? : Bool, samples? : @tycho.SampleCount, slot? : Int32, color_format? : @tycho.TextureFormat, depth_format? : @tycho.TextureFormat) -> (@tycho.Texture, @tycho.Texture?) raise @tycho.RhiError
-pub fn RenderTargetPool::acquire_depth(Self, Int32, Int32, samples? : @tycho.SampleCount, slot? : Int32, depth_format? : @tycho.TextureFormat) -> @tycho.Texture raise @tycho.RhiError
+pub fn RenderTargetPool::acquire(Self, Int32, Int32, with_depth_stencil? : Bool, samples? : @types.SampleCount, slot? : Int32, color_format? : @types.TextureFormat, depth_format? : @types.TextureFormat) -> (@rhi.Texture, @rhi.Texture?) raise @rhi.RhiError
+pub fn RenderTargetPool::acquire_depth(Self, Int32, Int32, samples? : @types.SampleCount, slot? : Int32, depth_format? : @types.TextureFormat) -> @rhi.Texture raise @rhi.RhiError
 pub fn RenderTargetPool::bytes_used(Self) -> Int32
 pub fn RenderTargetPool::destroy(Self) -> Unit
-pub fn RenderTargetPool::new(@tycho.Device) -> Self
+pub fn RenderTargetPool::new(@rhi.Device) -> Self
 pub fn RenderTargetPool::release_all(Self) -> Unit
 pub fn RenderTargetPool::release_slot(Self, Int32) -> Unit
 pub fn RenderTargetPool::set_max_bytes(Self, Int32) -> Unit

@@ -9,3 +9,7 @@ import {
 // this file and replaces functions one at a time.
 virtual(implement: "laplaceliu/tycho/rhi/backend")
 supported_targets = "native"
+
+options(overrides: [
+  "laplaceliu/tycho/plat/backend/native",
+])

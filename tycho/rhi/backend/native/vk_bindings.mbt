@@ -83,6 +83,22 @@ fn write_image_descriptor(
   }
 }
 
+///|
+// Frame slot for the per-frame binding state.
+//
+// `frame = -1` means the command buffer is not part of a swapchain frame loop
+// (`begin_commands()` -- offscreen and staging work). `-1 % 2` is `-1` in
+// MoonBit, and indexing the per-frame arrays with it panicked the moment a real
+// caller (`tycho_2d`'s offscreen render) bound a pipeline. Such command buffers
+// have no frame to be distinct from, so they share slot 0.
+fn frame_slot(c : VkCmdState) -> Int {
+  if c.frame < 0 {
+    0
+  } else {
+    c.frame % MAX_FRAMES
+  }
+}
+
 fn flush_bindings(c : VkCmdState) -> Unit {
   let pipe_id = match c.bound {
     Some(id) => id
@@ -101,7 +117,7 @@ fn flush_bindings(c : VkCmdState) -> Unit {
     return
   }
   let d = c.dev
-  let f = c.frame % MAX_FRAMES
+  let f = frame_slot(c)
   if pipe.last_gen[f] != c.gen {
     pipe.last_gen[f] = c.gen
     pipe.set_cursor[f] = 0
@@ -216,7 +232,7 @@ fn flush_bindings(c : VkCmdState) -> Unit {
 fn mark_dirty(cmd_id : UInt64, pipe_id : UInt64) -> (VkCmdState, VkPipelineState)? {
   match (peek_vk_cmd(cmd_id), peek_vk_pipeline(pipe_id)) {
     (Some(c), Some(p)) => {
-      p.slot_dirty[c.frame % MAX_FRAMES] = true
+      p.slot_dirty[frame_slot(c)] = true
       c.bound = Some(pipe_id)
       Some((c, p))
     }
