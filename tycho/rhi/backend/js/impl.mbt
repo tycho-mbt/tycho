@@ -116,9 +116,6 @@ pub fn backend_device_create_tlas(_0 : UInt64, _1 : Array[@types.RayInstanceDesc
   0
 }
 
-pub fn backend_device_end_commands(_0 : UInt64, _1 : UInt64) -> Int32 {
-  0
-}
 
 pub fn backend_device_pipeline_cache_data(_0 : UInt64) -> Bytes {
   abort("tycho_rhi backend skeleton: backend_device_pipeline_cache_data is not implemented")

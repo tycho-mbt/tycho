@@ -221,6 +221,17 @@ pub fn backend_swapchain_present_texture(_sc : UInt64, _tex : UInt64) -> Int32 {
 }
 
 ///|
+///|
+/// A command buffer recorded outside a swapchain frame is finished and submitted by
+/// the same path: there is nothing else to do with it, and WebGPU validates on
+/// submit. `backend_device_end_commands` forwards here.
+pub fn backend_device_end_commands(_dev : UInt64, cmd : UInt64) -> Int32 {
+  let rc = js_frame_end(cmd.to_int())
+  report_rc("end_commands", rc)
+  (if rc == 0 { 0 } else { -1 } : Int32)
+}
+
+///|
 pub fn backend_device_submit_commands(_dev : UInt64, cmd : UInt64, _fence : UInt64) -> Int32 {
   let rc = js_frame_end(cmd.to_int())
   report_rc("submit_commands", rc)

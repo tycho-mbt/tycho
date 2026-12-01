@@ -137,7 +137,11 @@ pub fn backend_device_capabilities(id : UInt64) -> @types.DeviceCapabilities {
     api_version: (0 : UInt32),
     driver_version: (0 : UInt32),
     max_image_dimension_2d: js_device_max2d(id.to_int()),
-    max_framebuffer_samples: 1,
+    // Both capability reports have to agree: this one is what the renderer reads,
+    // and it was left at 1 while only the empty-device one said 4 -- so 2D never
+    // took its multisampled path even though the backend could do it. That is the
+    // same class of mistake as a stub that returns zero: a value nobody re-reads.
+    max_framebuffer_samples: 4,
     max_sampler_anisotropy: (16.0 : Float),
     min_uniform_buffer_offset_alignment: js_device_align(id.to_int()),
     supports_anisotropy: true,
