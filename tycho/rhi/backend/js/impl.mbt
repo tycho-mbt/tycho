@@ -116,14 +116,6 @@ pub fn backend_device_create_mesh_pipeline(_0 : UInt64, _1 : @types.MeshPipeline
   0
 }
 
-pub fn backend_device_create_sampler(_0 : UInt64) -> UInt64 {
-  0
-}
-
-pub fn backend_device_create_sampler_desc(_0 : UInt64, _1 : @types.SamplerDesc) -> UInt64 {
-  0
-}
-
 pub fn backend_device_create_timestamp_pool(_0 : UInt64, _1 : Int32) -> UInt64 {
   0
 }
@@ -257,10 +249,6 @@ pub fn backend_render_pass_set_viewport(_0 : UInt64, _1 : Float, _2 : Float, _3 
 }
 
 pub fn backend_render_pass_transition_for_sampling(_0 : UInt64, _1 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_sampler_destroy(_0 : UInt64) -> Unit {
   ()
 }
 
