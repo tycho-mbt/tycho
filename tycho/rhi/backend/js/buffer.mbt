@@ -56,7 +56,7 @@ extern "js" fn js_buffer_err() -> String =
 // batch drew zeroed instances. The shadow mirror is authoritative; dirty ranges
 // are flushed once per frame, before submit, from `js_frame_end`.
 extern "js" fn js_install_dirty_helper() -> Unit =
-  "() => { globalThis.markDirty = (b, offset, len) => { if (len <= 0) return; const lo = Math.max(0, offset), hi = Math.min(b.size, offset + len); if (hi <= lo) return; const d = b.dirty; b.dirty = d ? { lo: Math.min(d.lo, lo), hi: Math.max(d.hi, hi) } : { lo, hi }; }; globalThis.flushDirty = (b) => { if (!b || !b.dirty) return; const d = b.dirty; b.dirty = null; try { b.dev.dev.queue.writeBuffer(b.buf, d.lo, b.shadow.subarray(d.lo, d.hi)); } catch (e) { globalThis.__tycho_rhi.err = 'writeBuffer failed: ' + (e && e.message ? e.message : String(e)); } }; }"
+  "() => { globalThis.markDirty = (b, offset, len) => { if (len <= 0) return; const lo = Math.max(0, offset), hi = Math.min(b.size, offset + len); if (hi <= lo) return; const d = b.dirty; b.dirty = d ? { lo: Math.min(d.lo, lo), hi: Math.max(d.hi, hi) } : { lo, hi }; }; globalThis.flushDirty = (b) => { if (!b || !b.dirty) return; const d = b.dirty; b.dirty = null; const align = (v, up) => up ? (v + 3) & ~3 : v & ~3; const lo = align(d.lo, false), hi = Math.min(b.size, align(d.hi, true)); if (hi <= lo) return; try { b.dev.dev.queue.writeBuffer(b.buf, lo, b.shadow.subarray(lo, hi)); } catch (e) { globalThis.__tycho_rhi.err = 'writeBuffer failed: ' + (e && e.message ? e.message : String(e)); } }; }"
 
 extern "js" fn js_buffer_upload(
   id : Int,
