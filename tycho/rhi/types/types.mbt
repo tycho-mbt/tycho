@@ -72,6 +72,44 @@ pub(all) struct DeviceCapabilities {
 }
 
 ///|
+/// Where a pipeline's shader expects each kind of resource.
+///
+/// The RHI binds by *slot*; WGSL binds by number. Until now the two agreed only
+/// because a single global formula (`textures 0..n`, `samplers n..2n`,
+/// `push 2n`) happened to fit the one converted shader. It does not scale: any
+/// shader that occupies a binding of its own -- 2d's `blur` uses binding 2,
+/// `prim2d` uses 0 and 1 for storage buffers -- collides with it.
+///
+/// So the layout travels with the pipeline. `legacy` reproduces the old formula
+/// exactly, which is what every SPIR-V pipeline still means.
+#derive(Eq, Debug)
+pub(all) struct BindingLayout {
+  /// texture slot k binds at `texture_base + k`
+  texture_base : Int
+  /// sampler slot k binds at `sampler_base + k`
+  sampler_base : Int
+  /// storage slot k binds at `storage_base + k`
+  storage_base : Int
+  /// uniform slot k binds at `uniform_base + k`
+  uniform_base : Int
+  /// the uniform block a Vulkan push-constant block was rewritten into
+  push : Int
+}
+
+///|
+/// The layout every pipeline used before per-shader plans existed: textures from
+/// 0, samplers one panel later, push constants after both.
+pub fn BindingLayout::legacy(texture_slots : Int) -> BindingLayout {
+  {
+    texture_base: 0,
+    sampler_base: texture_slots,
+    storage_base: 0,
+    uniform_base: 0,
+    push: 2 * texture_slots,
+  }
+}
+
+///|
 /// The shader blob format a backend can consume (ADR-005 D7).
 ///
 /// The same `FixedArray[UInt32]` channel carries whichever of these the device
@@ -622,6 +660,8 @@ pub(all) struct PipelineDesc {
   vertex_layouts : Array[VertexBufferLayout]
   uniform_slots : Int
   texture_slots : Int
+  /// binding numbers this pipeline's shader actually declares
+  layout : BindingLayout
   storage_slots : Int
   storage_image_slots : Int
   accel_slots : Int
@@ -1083,6 +1123,7 @@ pub fn PipelineDesc::new(
     vertex_layouts,
     uniform_slots,
     texture_slots,
+    layout: BindingLayout::legacy(texture_slots),
     storage_slots,
     storage_image_slots,
     accel_slots,

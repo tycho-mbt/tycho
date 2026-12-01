@@ -44,6 +44,15 @@ fn binding_of_slot(slot : Int32) -> Int {
   if slot < 0 { 0 } else { slot.to_int() }
 }
 
+// Where slot k of `kind` lives in this pipeline's shader (0 texture, 1 sampler).
+// The numbers come from `PipelineDesc.layout`, so a shader that occupies its own
+// binding numbers can be described instead of colliding with a global formula.
+extern "js" fn js_pipeline_base(pipe : Int, kind : Int) -> Int =
+  "(p, kind) => { const r = globalThis.__tycho_rhi; const h = r && r.pipes ? r.pipes[p - 1] : null; if (!h) return 0; return kind === 1 ? (h.samplerBase || 0) : (h.textureBase || 0); }"
+
+extern "js" fn js_pipeline_push_binding(pipe : Int) -> Int =
+  "(p) => { const r = globalThis.__tycho_rhi; const h = r && r.pipes ? r.pipes[p - 1] : null; return h ? (h.pushBinding || 0) : 0; }"
+
 ///|
 pub fn backend_command_buffer_bind_uniform(
   cmd : UInt64,
@@ -73,11 +82,12 @@ pub fn backend_command_buffer_bind_texture(
 ) -> Unit {
   // One sampler per command buffer: WGSL carries filtering on the sampler, and the
   // RHI's sampler handles hold no state this backend reads yet.
-  report_rc("bind_texture", js_bind_texture(cmd.to_int(), tex.to_int(), binding_of_slot(slot)))
-  let slots = js_pipeline_texture_slots(pipe.to_int())
+  let tex_binding = js_pipeline_base(pipe.to_int(), 0) + binding_of_slot(slot)
+  report_rc("bind_texture", js_bind_texture(cmd.to_int(), tex.to_int(), tex_binding))
+  let sampler_binding = js_pipeline_base(pipe.to_int(), 1) + binding_of_slot(slot)
   report_rc(
     "bind_texture(sampler)",
-    js_bind_sampler(cmd.to_int(), slots + binding_of_slot(slot)),
+    js_bind_sampler(cmd.to_int(), sampler_binding),
   )
 }
 
@@ -182,7 +192,7 @@ pub fn backend_texture_readback_mip(
 // writes the same bytes into a uniform buffer and binds it at that binding. Both
 // sides read the number from the same rule, so they cannot drift.
 extern "js" fn js_push_bytes(cmd : Int, pipe : Int, data : Bytes, offset : Int, len : Int) -> Int =
-  "(id, pipeId, data, offset, len) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass) return -1; if (!c.pushBuf) { try { c.pushBuf = c.dev.dev.createBuffer({ size: 256, usage: 0x40 | 0x08 }); } catch (e) { r.err = 'push constant buffer: ' + (e && e.message ? e.message : String(e)); return -2; } c.pushData = new Uint8Array(256); } const src = data.subarray(0, len); c.pushData.set(src, offset); try { c.dev.dev.queue.writeBuffer(c.pushBuf, 0, c.pushData); } catch (e) { r.err = 'push constant write: ' + (e && e.message ? e.message : String(e)); return -3; } const binding = 2 * (p.textureSlots || 0); c.binds = c.binds || {}; c.binds['u' + binding] = { binding, resource: { buffer: c.pushBuf, offset: 0, size: 256 } }; c.bindsDirty = true; return 0; }"
+  "(id, pipeId, data, offset, len) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass) return -1; if (!c.pushBuf) { try { c.pushBuf = c.dev.dev.createBuffer({ size: 256, usage: 0x40 | 0x08 }); } catch (e) { r.err = 'push constant buffer: ' + (e && e.message ? e.message : String(e)); return -2; } c.pushData = new Uint8Array(256); } const src = data.subarray(0, len); c.pushData.set(src, offset); try { c.dev.dev.queue.writeBuffer(c.pushBuf, 0, c.pushData); } catch (e) { r.err = 'push constant write: ' + (e && e.message ? e.message : String(e)); return -3; } const binding = p.pushBinding || 0; c.binds = c.binds || {}; c.binds['u' + binding] = { binding, resource: { buffer: c.pushBuf, offset: 0, size: 256 } }; c.bindsDirty = true; return 0; }"
 
 extern "js" fn js_push_f32(cmd : Int, pipe : Int, data : FixedArray[Float], offset : Int, len : Int) -> Int =
   "(id, pipeId, data, offset, len) => { const bytes = new Uint8Array(len * 4); const view = new DataView(bytes.buffer); for (let i = 0; i < len; i++) view.setFloat32(i * 4, data[i], true); const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass) return -1; if (!c.pushBuf) { try { c.pushBuf = c.dev.dev.createBuffer({ size: 256, usage: 0x40 | 0x08 }); } catch (e) { r.err = 'push constant buffer: ' + (e && e.message ? e.message : String(e)); return -2; } c.pushData = new Uint8Array(256); } c.pushData.set(bytes, offset); try { c.dev.dev.queue.writeBuffer(c.pushBuf, 0, c.pushData); } catch (e) { r.err = 'push constant write: ' + (e && e.message ? e.message : String(e)); return -3; } const binding = 2 * (p.textureSlots || 0); c.binds = c.binds || {}; c.binds['u' + binding] = { binding, resource: { buffer: c.pushBuf, offset: 0, size: 256 } }; c.bindsDirty = true; return 0; }"

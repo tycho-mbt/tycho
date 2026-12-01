@@ -27,6 +27,16 @@ pub(all) enum BackendKind {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct BindingLayout {
+  texture_base : Int32
+  sampler_base : Int32
+  storage_base : Int32
+  uniform_base : Int32
+  push : Int32
+}
+pub fn BindingLayout::legacy(Int32) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) enum BlendFactor {
   Zero
   One
@@ -258,6 +268,7 @@ pub(all) struct PipelineDesc {
   vertex_layouts : Array[VertexBufferLayout]
   uniform_slots : Int32
   texture_slots : Int32
+  layout : BindingLayout
   storage_slots : Int32
   storage_image_slots : Int32
   accel_slots : Int32
