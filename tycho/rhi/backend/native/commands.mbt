@@ -487,7 +487,11 @@ pub fn backend_command_buffer_first_error(cmd_id : UInt64) -> String? {
 
 pub fn backend_command_buffer_frame_slot(cmd_id : UInt64) -> Int32 {
   match peek_vk_cmd(cmd_id) {
-    Some(c) => c.frame
+    // `frame_slot` clamps the `-1` that offscreen command buffers carry: callers
+    // use this value to index their per-frame rings and bindings, and `-1` is
+    // also the "unknown command" sentinel, so returning it here made both
+    // indistinguishable (it produced a negative buffer offset in `tycho_3d`).
+    Some(c) => frame_slot(c)
     None => (-1 : Int32)
   }
 }

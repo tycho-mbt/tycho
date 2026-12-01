@@ -103,19 +103,6 @@ pub fn backend_device_create_blas(_0 : UInt64, _1 : Array[@types.RayGeometryDesc
   0
 }
 
-pub fn backend_device_create_cubemap_mipmapped(
-  _dev : UInt64,
-  _size : Int32,
-  _format : @types.TextureFormat,
-  _faces : Array[Array[Bytes]],
-) -> UInt64 {
-  // Not silently zero: the cube face layout differs per backend and nothing
-  // exercises it yet, so it reports the gap the same way the other unported
-  // entry points do.
-  set_error("cubemap creation with mips is not ported to the split backend yet")
-  (0 : UInt64)
-}
-
 // The four texture creators below are queues onto `create_texture_desc`: they only
 // differ in the usage flags and the default depth format, so they build a
 // descriptor and let the per-kind path decide how to allocate it.

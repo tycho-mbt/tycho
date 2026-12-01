@@ -147,6 +147,57 @@ pub fn backend_device_create_texture_array(
 }
 
 ///|
+// A cube with a full mip chain: `levels[mip][face]`, which is the shape
+// `tycho_3d` produces when it filters the environment map on the GPU (one pass
+// per mip, six viewports per pass).
+pub fn backend_device_create_cubemap_mipmapped(
+  dev : UInt64,
+  size : Int32,
+  format : @types.TextureFormat,
+  levels : Array[Array[Bytes]],
+) -> UInt64 {
+  match peek_vulkan(dev) {
+    Some(d) => {
+      let mips = if levels.length() < 1 { 1 } else { levels.length() }
+      let desc = @types.TextureDesc::new(
+        size,
+        size,
+        format,
+        usage=@types.TextureUsage::sampled()
+          .combine(@types.TextureUsage::copy_src())
+          .combine(@types.TextureUsage::copy_dst()),
+        dimension=@types.TextureDimension::Cube,
+        mip_levels=mips,
+      )
+      let tex = create_texture_from_desc(d, desc, b"")
+      if tex == (0 : UInt64) {
+        return 0
+      }
+      let mut m = 0
+      while m < mips {
+        let divisor = 1 << m
+        let dim = if size / divisor < 1 { 1 } else { size / divisor }
+        let faces = levels[m]
+        let mut f = 0
+        while f < 6 && f < faces.length() {
+          let rc = backend_texture_upload_subregion(tex, 0, 0, dim, dim, faces[f], f, m)
+          if rc != (0 : Int32) {
+            return 0
+          }
+          f = f + 1
+        }
+        m = m + 1
+      }
+      tex
+    }
+    None => {
+      set_error("create_cubemap_mipmapped: unknown device id")
+      (0 : UInt64)
+    }
+  }
+}
+
+///|
 // Six square faces, one upload each.
 //
 // The image itself is created through `create_texture_from_desc`, which already
