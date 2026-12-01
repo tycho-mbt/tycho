@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "laplaceliu/tycho/app"
+
+import {
+  "laplaceliu/tycho/plat",
+  "laplaceliu/tycho/rhi",
+}
+
+// Values
+pub async fn next_frame(@rhi.Swapchain) -> Array[@plat.Event]? noraise
+
+pub async fn run(@rhi.Swapchain, (@rhi.CommandBuffer) -> Unit raise @rhi.RhiError, max_frames? : Int32) -> Int32 raise @rhi.RhiError
+
+pub async fn wait_device_ready(@rhi.Device, budget_ms? : Int32) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

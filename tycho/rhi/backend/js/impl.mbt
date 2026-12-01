@@ -309,11 +309,27 @@ pub fn backend_swapchain_mouse_pos_b(_0 : UInt64) -> Double {
 }
 
 pub fn backend_swapchain_poll_events(_0 : UInt64) -> Array[@tycho_plat.Event] {
-  abort("tycho_rhi backend skeleton: backend_swapchain_poll_events is not implemented")
+  // The canvas this backend creates has no event bridge yet: nothing is attached
+  // to keydown / pointer / beforeunload, so there is nothing honest to report.
+  //
+  // An empty array is the same answer any window gives when the user did
+  // nothing, and that is what lets `@app::next_frame` run unchanged in a
+  // browser. Reporting events from a DOM listener would be the next step here;
+  // returning a fabricated `CloseRequested` would not.
+  let none : Array[@tycho_plat.Event] = []
+  none
 }
 
 pub fn backend_swapchain_readback(_0 : UInt64) -> FixedArray[Byte] {
-  abort("tycho_rhi backend skeleton: backend_swapchain_readback is not implemented")
+  // Reading a canvas texture needs `copyTextureToBuffer` + `mapAsync`, and
+  // `mapAsync` is a promise while this ABI is synchronous -- the same wall the
+  // buffer and texture paths hit (spikes/m0-v5-js-webgpu-binding.md §4a).
+  //
+  // The js smoke verifies the canvas by screenshotting the page instead, which is
+  // how a browser exposes a presented frame. Returning an empty frame says "no
+  // readback here" rather than aborting, so a running frame loop survives a
+  // diagnostic call instead of dying inside one.
+  FixedArray::make(0, (0 : Byte))
 }
 
 pub fn backend_swapchain_set_clipboard_text(_0 : UInt64, _1 : String) -> Unit {

@@ -1,0 +1,19 @@
+import {
+  "laplaceliu/tycho/rhi" @rhi,
+  "laplaceliu/tycho/plat" @plat,
+  "moonbitlang/core/async" @async,
+}
+
+pkgtype(kind: "library")
+
+// The two targets need different frame pacing, and this is the only place that
+// is allowed to know it (ADR-005 D5). Per-target file selection rather than a
+// virtual package: `app` has no state to abstract, and a virtual dependency
+// would force every example to declare a third override for something that is
+// not a backend choice.
+options(
+  "targets": {
+    "impl_native.mbt": [ "native" ],
+    "impl_js.mbt": [ "js" ],
+  },
+)

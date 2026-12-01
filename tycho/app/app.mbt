@@ -1,0 +1,120 @@
+// The single authority for frame driving (ADR-005 D5).
+//
+// Everything below the ABI is synchronous: `Device::create_*, `begin_frame`,
+// `end_frame` all return before the GPU is done, because a virtual package can
+// only carry `UInt64` handles and `Int32` codes. That works on native, where the
+// calls block until the driver accepted them.
+//
+// A browser has no such luck. `requestAdapter` and `requestDevice` are promises,
+// so the js backend hands out a *pending* device: `capabilities()` and
+// `create_swapchain()` return zero until the adapter resolves, and a busy-wait
+// keeps the promise from ever running (roadmap/spikes/m0-v5-js-webgpu-binding.md).
+// A canvas also only shows what was written after the browser reaches its next
+// frame, so a loop that never returns to the event loop presents nothing.
+//
+// Both problems are the same problem: the loop has to yield. These three
+// functions are where it yields, so that examples contain no target conditions
+// and no polling loops of their own.
+//
+// The yielding is done with `@async.sleep`, which is implemented for both
+// targets by `moonbitlang/core/async`; only the frame interval comes from a
+// per-target file. Callers therefore need `async fn main`, which both targets
+// support.
+
+///|
+/// Wait until the backend reports a usable device.
+///
+/// Native creates the device inside `Device::new_desc`, so this is a single
+/// `capabilities()` call that never fails. On the browser the adapter resolves
+/// on a microtask, so this polls and yields until `device_name` is non-empty.
+///
+/// Returns `false` only when `budget_ms` elapsed without a device -- the js
+/// backend reports "not ready yet" the same way it reports nothing else, so a
+/// timeout is the only failure this can distinguish.
+pub async fn wait_device_ready(
+  dev : @rhi.Device,
+  budget_ms? : Int = 5000,
+) -> Bool {
+  let step = frame_pace_ms()
+  let caps = dev.capabilities()
+  if caps.device_name != "" {
+    return true
+  }
+  if step <= 0 {
+    // Native: a pending device is not a timing problem, it is a failure.
+    return false
+  }
+  let mut waited = 0
+  while waited < budget_ms {
+    @async.sleep(step)
+    waited = waited + step
+    if dev.capabilities().device_name != "" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Begin a frame: drain events, adopt a resize, and yield for frame pacing.
+///
+/// Returns the events seen this frame, or `None` once the window was closed or
+/// Esc was pressed -- the two quit conditions every example honours.
+///
+/// The loop body still owns `begin_frame` / `end_frame`, because it owns what is
+/// drawn between them; use `run` to skip the boilerplate.
+pub async fn next_frame(sc : @rhi.Swapchain) -> Array[@plat.Event]? noraise {
+  let mut quit = sc.should_close()
+  let events = sc.poll_events()
+  for ev in events {
+    match ev {
+      @plat.Event::CloseRequested => quit = true
+      @plat.Event::KeyDown(k, _) => if k == @plat.KeyCode::Escape { quit = true }
+      _ => ()
+    }
+  }
+  if quit {
+    return None
+  }
+  // A resize only needs to be adopted, not to abort the frame: the next
+  // `begin_frame` recreates the swapchain against the new extent.
+  try {
+    sc.sync_size()
+  } catch {
+    _ => ()
+  }
+  let step = frame_pace_ms()
+  if step > 0 {
+    @async.sleep(step)
+  }
+  Some(events)
+}
+
+///|
+/// Run `update` once per frame until the window closes, and return the number of
+/// frames presented.
+///
+/// `max_frames` stops the loop early, which is what a test or a `--frames N`
+/// still image needs; negative means "until quit". The callback receives the
+/// frame's command buffer and must leave it ready to present -- this function
+/// calls `end_frame`, so a callback that also presents would double-present.
+pub async fn run(
+  sc : @rhi.Swapchain,
+  update : (@rhi.CommandBuffer) -> Unit raise @rhi.RhiError,
+  max_frames? : Int = -1,
+) -> Int raise @rhi.RhiError {
+  let mut frames = 0
+  let mut running = true
+  while running && (max_frames < 0 || frames < max_frames) {
+    match next_frame(sc) {
+      None => running = false
+      Some(_) => {
+        let cb = sc.begin_frame()
+        update(cb)
+        sc.end_frame(cb)
+        frames = frames + 1
+      }
+    }
+  }
+  frames
+}
