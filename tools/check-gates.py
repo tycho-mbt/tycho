@@ -410,6 +410,89 @@ def gate_rhi_reexport() -> list[str]:
     ]
 
 
+
+
+def parse_cells(text: str) -> list[dict]:
+    """Just enough TOML for `matrix.toml`: `[[cell]]` tables of scalars and
+    one-line string arrays.
+
+    Python 3.10 has no `tomllib` and the toolchain does not ship `tomli`, so the
+    gate parses the shape it owns instead of adding a dependency for it.
+    """
+    cells: list[dict] = []
+    current: dict | None = None
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip() if not raw.strip().startswith("#") else ""
+        if not line:
+            continue
+        if line == "[[cell]]":
+            current = {}
+            cells.append(current)
+            continue
+        if current is None or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if value.startswith("[") and value.endswith("]"):
+            inner = value[1:-1].strip()
+            current[key] = [
+                item.strip().strip('"') for item in inner.split(",") if item.strip()
+            ]
+        else:
+            current[key] = value.strip('"')
+    return cells
+
+
+def gate_matrix_cells() -> list[str]:
+    """`matrix.toml` must describe cells that actually exist (ADR-005 D6).
+
+    The file is the one place that says which (target, backend) pairs are real, so
+    a row pointing at a package that was moved or deleted would quietly turn the
+    document into fiction. Status values are restricted too: "verified" means a
+    frame has been looked at, and the evidence field must say where.
+    """
+    path = ROOT / "matrix.toml"
+    if not path.is_file():
+        return ["matrix-cells: matrix.toml is missing"]
+    cells = parse_cells(read(path))
+    if not cells:
+        return ["matrix-cells: no [[cell]] rows"]
+
+    errors = []
+    allowed_status = {"verified", "compiles", "planned"}
+    seen = set()
+    for index, cell in enumerate(cells, start=1):
+        label = f"cell {index}"
+        target = cell.get("target")
+        backend = cell.get("backend")
+        if target not in {"native", "js"}:
+            errors.append(f"matrix-cells: {label} has target {target!r}, expected native or js")
+        if backend not in {"Vulkan", "Dx12", "WebGpu"}:
+            errors.append(f"matrix-cells: {label} has backend {backend!r}")
+        key = (target, backend)
+        if key in seen:
+            errors.append(f"matrix-cells: {label} repeats {target}/{backend}")
+        seen.add(key)
+        status = cell.get("status")
+        if status not in allowed_status:
+            errors.append(
+                f"matrix-cells: {label} status {status!r} is not one of {sorted(allowed_status)}"
+            )
+        if status == "verified" and not cell.get("evidence"):
+            errors.append(f"matrix-cells: {label} claims verified without evidence")
+        if not cell.get("platforms"):
+            errors.append(f"matrix-cells: {label} names no platform")
+        for field in ("rhi_impl", "plat_impl"):
+            rel = cell.get(field)
+            if not rel:
+                errors.append(f"matrix-cells: {label} has no {field}")
+                continue
+            if not (ROOT / rel / "moon.pkg").is_file():
+                errors.append(f"matrix-cells: {label} {field} '{rel}' is not a package")
+    return errors
+
+
 # --------------------------------------------------------------------------- #
 # runner
 # --------------------------------------------------------------------------- #
@@ -421,6 +504,7 @@ GATES = {
     "rhi-layering": gate_rhi_layering,
     "example-overrides": gate_example_overrides,
     "rhi-reexport": gate_rhi_reexport,
+    "matrix-cells": gate_matrix_cells,
 }
 
 

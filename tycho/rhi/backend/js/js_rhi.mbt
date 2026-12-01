@@ -77,12 +77,11 @@ fn empty_caps() -> @types.DeviceCapabilities {
     api_version: (0 : UInt32),
     driver_version: (0 : UInt32),
     max_image_dimension_2d: 0,
-    // Deliberately 1, not 4. `resolveTarget` is implemented (a multisampled
-    // attachment resolves inside the same pass), but reporting 4 changes what
-    // 2D renders: it takes the MSAA path and its counters then claim hundreds of
-    // resolved passes while nothing reaches the canvas yet. A capability is only
-    // honest when the thing it enables has been seen to work.
-    max_framebuffer_samples: 1,
+    // WebGPU supports 4x multisampling on every format this backend maps, and the
+    // attachment resolve is implemented, so this is what the device really offers.
+    // It stayed 1 while a frame had never been seen: a capability is only honest
+    // once the thing it enables has been observed to work.
+    max_framebuffer_samples: 4,
     max_sampler_anisotropy: (1.0 : Float),
     min_uniform_buffer_offset_alignment: 256,
     supports_anisotropy: false,

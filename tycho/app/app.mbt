@@ -118,3 +118,43 @@ pub async fn run(
   }
   frames
 }
+
+///|
+/// Read a texture's pixels, waiting for them if the backend needs to.
+///
+/// Native answers on the first call. A browser copies the texture into a buffer and
+/// maps it, and `mapAsync` is a promise, so the backend reports "queued" until the
+/// mapping resolves; this retries and yields until it does. That is the same split
+/// as `wait_device_ready`: the asynchronous part of the ABI lives here, and callers
+/// above see one `async` function.
+///
+/// Returns `None` when the backend cannot deliver within `budget_ms` -- a
+/// multisampled attachment, a texture with no copy source usage, or a device that
+/// went away.
+pub async fn read_texture(
+  tex : @rhi.Texture,
+  budget_ms? : Int = 3000,
+) -> FixedArray[Byte]? {
+  let step = frame_pace_ms()
+  let mut waited = 0
+  let mut first = true
+  while first || (step > 0 && waited < budget_ms) {
+    first = false
+    let got = try {
+      Some(tex.readback())
+    } catch {
+      _ => None
+    }
+    match got {
+      Some(px) => return Some(px)
+      None => ()
+    }
+    if step <= 0 {
+      // Native: a failure is not a timing problem, so retrying cannot help.
+      return None
+    }
+    @async.sleep(step)
+    waited = waited + step
+  }
+  None
+}

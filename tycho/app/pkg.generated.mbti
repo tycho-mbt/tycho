@@ -9,6 +9,8 @@ import {
 // Values
 pub async fn next_frame(@rhi.Swapchain) -> Array[@plat.Event]? noraise
 
+pub async fn read_texture(@rhi.Texture, budget_ms? : Int32) -> FixedArray[Byte]?
+
 pub async fn run(@rhi.Swapchain, (@rhi.CommandBuffer) -> Unit raise @rhi.RhiError, max_frames? : Int32) -> Int32 raise @rhi.RhiError
 
 pub async fn wait_device_ready(@rhi.Device, budget_ms? : Int32) -> Bool

@@ -1508,6 +1508,35 @@ pub fn PipelineDesc::from_spirv(
       _ => ()
     }
   }
+  // A shader that declares vertex inputs needs a layout to match, and WebGPU
+  // validates that strictly ("Vertex attribute slot 0 ... is not present in the
+  // VertexState"). Vulkan never complained because the inputs are baked into the
+  // SPIR-V, so a pipeline built without an explicit layout worked there. When the
+  // caller supplies none, pack the reflected inputs in declaration order -- which
+  // is exactly the shape of a tightly packed vertex array.
+  let resolved_layouts : Array[VertexBufferLayout] = []
+  if vertex_layouts.length() > 0 {
+    for layout in vertex_layouts {
+      resolved_layouts.push(layout)
+    }
+  } else if vr.vertex_inputs.length() > 0 {
+    let attrs : Array[VertexAttribute] = []
+    let mut offset = 0
+    for input in vr.vertex_inputs {
+      let (fmt, size) = match input.format {
+        @reflect.ReflectedVertexFormat::Float1 => (VertexFormat::Float1, 4)
+        @reflect.ReflectedVertexFormat::Float2 => (VertexFormat::Float2, 8)
+        @reflect.ReflectedVertexFormat::Float3 => (VertexFormat::Float3, 12)
+        @reflect.ReflectedVertexFormat::Float4 => (VertexFormat::Float4, 16)
+        @reflect.ReflectedVertexFormat::Int1 => (VertexFormat::Int1, 4)
+        @reflect.ReflectedVertexFormat::Uint1 => (VertexFormat::Uint1, 4)
+        _ => (VertexFormat::Float4, 16)
+      }
+      attrs.push(VertexAttribute::new(input.location, fmt, offset))
+      offset = offset + size
+    }
+    resolved_layouts.push(VertexBufferLayout::new(offset, attrs))
+  }
   let u_binds : Array[Int] = []
   let t_binds : Array[Int] = []
   let s_binds : Array[Int] = []
@@ -1566,8 +1595,8 @@ pub fn PipelineDesc::from_spirv(
     vert_entry~,
     frag_entry~,
     vertex_formats~,
-    vertex_layouts~,
     uniform_slots=u_binds.length(),
+    vertex_layouts=resolved_layouts,
     texture_slots=t_binds.length(),
     storage_slots=s_binds.length(),
     storage_image_slots=si_binds.length(),

@@ -1,0 +1,52 @@
+# The matrix as data (ADR-005 D6).
+#
+# One row per cell that can be built: a build target crossed with a backend kind.
+# Not 7 platforms x 4 APIs -- the platform only decides which backend kinds exist
+# and which `plat` implementation is linked, so the platform is a property of the
+# row rather than another axis.
+#
+# `status` is a claim, and `tools/check-gates.py` (gate `matrix-cells`) checks that
+# the claim is at least reachable: the implementation packages named here exist,
+# and the package that would serve the cell is present. It cannot check that the
+# pixels are right -- that is what the probes do, and the numbers are recorded in
+# ADR-005 7.8.
+#
+#   verified  a frame has been seen on this cell (native window, or a canvas)
+#   compiles  it builds and links; nothing has been drawn yet
+#   planned   declared, not implemented
+
+[[cell]]
+target = "native"
+backend = "Vulkan"
+platforms = ["linux", "linux-wayland", "windows", "macos", "android"]
+rhi_impl = "tycho/rhi/backend/native"
+plat_impl = "tycho/plat/backend/native"
+status = "verified"
+evidence = "2d/emoji, 3d/hello, 2d/svg-icons on a real Vulkan device"
+
+[[cell]]
+target = "native"
+backend = "Dx12"
+platforms = ["windows"]
+rhi_impl = "tycho/rhi/backend/native"
+plat_impl = "tycho/plat/backend/native"
+status = "compiles"
+evidence = "selected at runtime by BackendKind; no frame captured yet"
+
+[[cell]]
+target = "native"
+backend = "WebGpu"
+platforms = ["linux", "windows", "macos"]
+rhi_impl = "tycho/rhi/backend/native"
+plat_impl = "tycho/plat/backend/native"
+status = "compiles"
+evidence = "selected at runtime by BackendKind; no frame captured yet"
+
+[[cell]]
+target = "js"
+backend = "WebGpu"
+platforms = ["web"]
+rhi_impl = "tycho/rhi/backend/js"
+plat_impl = "tycho/plat/backend/js"
+status = "verified"
+evidence = "2d/svg-icons: 800x600 canvas matches the native screenshot to a mean channel difference of 0.03"

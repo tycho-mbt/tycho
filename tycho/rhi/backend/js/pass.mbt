@@ -216,6 +216,37 @@ pub fn backend_texture_readback(id : UInt64, out : FixedArray[FixedArray[Byte]])
   backend_texture_readback_mip(id, 0, out)
 }
 
+// GPU readback. `mapAsync` is a promise and this ABI is synchronous, so a readback
+// is a two-phase operation: the first call starts the copy and the mapping, later
+// calls collect the result. `@app::read_texture` is the await; a caller that only
+// wants the CPU mirror of an uploaded texture never reaches this.
+//
+//   js_readback_start 0 = started (or resumed), 1 = still mapping, 2 = ready,
+//                     negative = failed
+extern "js" fn js_readback_start(id : Int, texel : Int, bytes_per_row : Int) -> Int =
+  "(id, texel, bytesPerRow) => { const r = globalThis.__tycho_rhi; const t = r.texs[id - 1]; if (!t) return -1; if (t.rb && t.rb.state === 2) return 2; if (t.rb && t.rb.state === 1) return 1; const size = bytesPerRow * t.h; let buf; try { buf = t.dev.dev.createBuffer({ size, usage: 0x01 | 0x08 }); } catch (e) { r.err = 'readback buffer: ' + (e && e.message ? e.message : String(e)); return -2; } let enc; try { enc = t.dev.dev.createCommandEncoder(); } catch (e) { r.err = 'readback encoder: ' + (e && e.message ? e.message : String(e)); return -3; } enc.copyTextureToBuffer({ texture: t.tex }, { buffer: buf, bytesPerRow, rowsPerImage: t.h }, [t.w, t.h, 1]); try { t.dev.dev.queue.submit([enc.finish()]); } catch (e) { r.err = 'readback submit: ' + (e && e.message ? e.message : String(e)); return -4; } t.rb = { state: 1, buf, texel, bytesPerRow, data: null }; buf.mapAsync(0x01, 0, size).then(() => { const src = new Uint8Array(buf.getMappedRange()); const packed = new Uint8Array(t.w * t.h * texel); for (let y = 0; y < t.h; y++) { for (let x = 0; x < t.w * texel; x++) packed[y * t.w * texel + x] = src[y * bytesPerRow + x]; } buf.unmap(); t.rb.state = 2; t.rb.data = packed; }).catch((e) => { t.rb.state = 3; t.rb.err = 'mapAsync failed: ' + (e && e.message ? e.message : String(e)); }); return 0; }"
+
+extern "js" fn js_readback_state(id : Int) -> Int =
+  "(id) => { const r = globalThis.__tycho_rhi; const t = r.texs[id - 1]; if (!t || !t.rb) return 0; return t.rb.state === 3 ? -1 : t.rb.state; }"
+
+extern "js" fn js_readback_take(id : Int, len : Int) -> Bytes =
+  "(id, len) => { const r = globalThis.__tycho_rhi; const t = r.texs[id - 1]; if (!t || !t.rb || !t.rb.data) return new Uint8Array(0); const out = new Uint8Array(len); const n = Math.min(len, t.rb.data.length); for (let i = 0; i < n; i++) out[i] = t.rb.data[i]; t.rb = null; return out; }"
+
+extern "js" fn js_readback_error(id : Int) -> String =
+  "(id) => { const r = globalThis.__tycho_rhi; const t = r.texs[id - 1]; return t && t.rb && t.rb.err ? t.rb.err : ''; }"
+
+///|
+/// Copy the texture to a buffer and start mapping it. Returns `true` when the
+/// pixels are ready to be collected by the same call chain.
+fn readback_texture(tex_id : Int, texel : Int, bytes_per_row : Int) -> Bool {
+  let rc = js_readback_start(tex_id, texel, bytes_per_row)
+  if rc < 0 {
+    set_error("texture readback: could not start the GPU copy (code \{rc})")
+    return false
+  }
+  rc == 2
+}
+
 ///|
 /// Mirror only, and explicit about it: a rendered texture cannot be read back here.
 pub fn backend_texture_readback_mip(
@@ -227,18 +258,44 @@ pub fn backend_texture_readback_mip(
     set_error("the js backend mirrors level 0 only")
     return (-1 : Int32)
   }
-  if js_tex_rendered(id.to_int()) {
-    set_error(
-      "texture readback: this texture was rendered to, and GPU readback is not available on the js backend yet (sample the canvas instead)",
-    )
-    return (-1 : Int32)
-  }
-  let size = js_tex_prop(id.to_int(), 4)
-  if size < 0 {
+  let tex_id = id.to_int()
+  let shadow_size = js_tex_prop(tex_id, 4)
+  if shadow_size < 0 {
     set_error("texture readback: unknown texture id")
     return (-1 : Int32)
   }
-  let bytes = js_tex_shadow(id.to_int(), size)
+  if !js_tex_rendered(tex_id) {
+    // Never rendered to: the CPU mirror is authoritative and already exact.
+    let bytes = js_tex_shadow(tex_id, shadow_size)
+    if out.length() > 0 {
+      out[0] = FixedArray::makei(bytes.length(), fn(i) { bytes[i] })
+    }
+    return (0 : Int32)
+  }
+  let texel = texel_bytes(backend_texture_format(id))
+  let w = js_tex_prop(tex_id, 0)
+  let h = js_tex_prop(tex_id, 1)
+  if w <= 0 || h <= 0 {
+    set_error("texture readback: the texture has no extent")
+    return (-1 : Int32)
+  }
+  // WebGPU requires the staging rows to be a multiple of 256 bytes; the packed
+  // result strips that padding back out.
+  let rows = (w * texel + 255) / 256 * 256
+  if !readback_texture(tex_id, texel, rows) {
+    let state = js_readback_state(tex_id)
+    if state < 0 {
+      let why = js_readback_error(tex_id)
+      set_error(
+        if why == "" { "texture readback: the GPU mapping failed" } else { why },
+      )
+      return (-1 : Int32)
+    }
+    set_error("texture readback: queued; call again once the mapping resolves")
+    return (-1 : Int32)
+  }
+  let len = w * h * texel
+  let bytes = js_readback_take(tex_id, len)
   if out.length() > 0 {
     out[0] = FixedArray::makei(bytes.length(), fn(i) { bytes[i] })
   }

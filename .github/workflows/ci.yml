@@ -30,7 +30,13 @@ jobs:
       - name: Unit tests
         run: |
           export PATH="$PWD/.toolchain:$HOME/.moon/bin:$PATH"
-          moon test --target native
+          # Per-package, not workspace-wide: `moon test` builds a test host for every
+          # package, and a *library* test host cannot name a virtual backend (only an
+          # executable can override one, ADR-005 R5), so the plan fails on the
+          # examples before any test runs.
+          moon test --target native 2d
+          moon test --target native 3d
+          moon test --target native ui
       - name: Generated code is in sync
         run: python3 tools/codegen.py check
       - name: Examples stay pure MoonBit, layering contracts hold
@@ -42,6 +48,38 @@ jobs:
             --skip vulkan/slang,win32-interop,vulkan-interop --require-pass 60
       - name: Report Vulkan API coverage
         run: python3 ./tools/vulkan-coverage.py
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Prepare toolchain
+        run: ./setup-unix.sh
+      - name: Update MoonBit registry
+        run: moon update
+      # The whole module is planned for the browser. This is the gate that the
+      # layering holds, because one native-only package anywhere in the graph makes
+      # the plan refuse to build (ADR-005 2.3) -- and it is a refusal, not 35,611
+      # errors.
+      - name: Type-check the browser target
+        run: |
+          export PATH="$PWD/.toolchain:$HOME/.moon/bin:$PATH"
+          moon check --target js
+      - name: Build the browser probes and the 2d example
+        run: |
+          export PATH="$PWD/.toolchain:$HOME/.moon/bin:$PATH"
+          moon build --target js tycho/rhi/smoke_js
+          moon build --target js tycho/app/smoke_js
+          moon build --target js 2d/smoke_js
+          moon build --target js examples/2d/svg-icons/js
+      - name: Matrix file and layering gates
+        run: python3 tools/check-gates.py
 
   windows:
     runs-on: windows-latest
