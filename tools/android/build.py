@@ -57,8 +57,7 @@ def main(argv: list[str]) -> int:
 
     env = build_env()
     env["PATH"] = str(ROOT / ".toolchain-android") + os.pathsep + env["PATH"]
-    if args.so:
-        env["TYCHO_ANDROID_SO"] = "1"
+    env["TYCHO_ANDROID_SO"] = "1" if args.so else "0"
 
     if args.all:
         selected = [p for p in workspace_packages()

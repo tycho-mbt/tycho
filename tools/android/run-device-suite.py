@@ -32,6 +32,7 @@ WINDOW = "examples/android/window-smoke"
 
 
 def sh(cmd: list[str], **kw) -> subprocess.CompletedProcess:
+    kw.setdefault("stdin", subprocess.DEVNULL)
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
 
 
@@ -64,8 +65,14 @@ def l2_headless(skip_build: bool) -> bool:
         ROOT / "_build/native/debug/build/laplaceliu/tycho_examples/android/headless-smoke/headless-smoke.exe"
     adb("push", str(exe), "/data/local/tmp/tycho-smoke")
     adb("shell", "chmod", "755", "/data/local/tmp/tycho-smoke")
-    out = adb("shell", "/data/local/tmp/tycho-smoke")
+    out = sh(["adb", "exec-out",
+              "TYCHO_SCREENSHOT=/data/local/tmp/tycho-smoke.png "
+              "/data/local/tmp/tycho-smoke"]).stdout
     print(out.strip())
+    shots = ROOT / "_build/screenshots"
+    shots.mkdir(parents=True, exist_ok=True)
+    sh(["adb", "pull", "/data/local/tmp/tycho-smoke.png",
+        str(shots / "android-headless-smoke.png")])
     ok = "[android/headless-smoke] OK" in out
     print("L2:", "PASS" if ok else "FAIL")
     return ok
@@ -134,6 +141,15 @@ def l3_onscreen(skip_build: bool) -> bool:
     time.sleep(6)
     stdout = adb("shell", "run-as", PKG, "cat", "files/stdout.log")
     print(stdout.strip())
+    # Pull the on-screen screenshot the bridge asked the scene to write.
+    shots = ROOT / "_build/screenshots"
+    shots.mkdir(parents=True, exist_ok=True)
+    png = subprocess.run(["adb", "exec-out", "run-as", PKG, "cat",
+                          "files/screenshot.png"],
+                         capture_output=True, stdin=subprocess.DEVNULL)
+    if png.stdout.startswith(b"\x89PNG"):
+        (shots / "android-window-smoke.png").write_bytes(png.stdout)
+        print("screenshot:", shots / "android-window-smoke.png")
     pixel_ok = "pixel_check=true" in stdout
     # Touch: colour must change.
     before = screencap_centre()

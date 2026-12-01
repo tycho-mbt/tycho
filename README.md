@@ -311,6 +311,11 @@ so the PNG fills the frame instead of being letterboxed; `Options::capture`
 still letterboxes a differently sized canvas as a safety net (aspect preserved,
 centred on black, never cropped or stretched).
 
+**Android is the exception:** phones are portrait, so Android runs use the host
+surface size (e.g. 1080x2424) and `Options::capture` saves the native frame size
+rather than letterboxing into 800x600. Desktop and browser keep the 800x600
+contract. See [`examples/ANDROID.md`](examples/ANDROID.md).
+
 ## Publishing to `mooncakes.io`
 
 Install in downstream MoonBit packages with:

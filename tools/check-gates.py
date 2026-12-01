@@ -100,7 +100,7 @@ def gate_examples_pure() -> list[str]:
         name = pkg.parent.relative_to(examples).as_posix()
         pkg_text = read(pkg)
         deps = _imports(pkg)
-        is_thin_entry = name.endswith(("/native", "/js"))
+        is_thin_entry = name.endswith(("/native", "/js", "/android"))
 
         # L5 examples (and cross-target RHI scene libraries) must stay free of L0 graphics/window APIs.
         if name.startswith(_L5_EXAMPLE_SCOPES):

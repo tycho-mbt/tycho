@@ -48,6 +48,9 @@ def main(argv: list[str]) -> int:
     ap.add_argument("so", help="the .so artifact (moon links it as <pkg>.exe)")
     ap.add_argument("-o", "--out", default=str(ROOT / "_build/tycho-smoke.apk"))
     ap.add_argument("--abi", default=os.environ.get("TYCHO_ANDROID_ABI", "arm64-v8a"))
+    ap.add_argument("--package", default="io.tycho.smoke",
+                    help="Android application id (per-example APKs use distinct ids)")
+    ap.add_argument("--label", default="Tycho Smoke", help="launcher label")
     args = ap.parse_args(argv)
 
     sdk = sdk_root()
@@ -71,8 +74,14 @@ def main(argv: list[str]) -> int:
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
         base = td / "base.apk"
+        manifest = td / "AndroidManifest.xml"
+        template = (HERE / "apk/AndroidManifest.xml").read_text()
+        manifest.write_text(
+            template.replace('package="io.tycho.smoke"', f'package="{args.package}"')
+            .replace('android:label="Tycho Smoke"', f'android:label="{args.label}"')
+        )
         run([bt / "aapt2", "link", "-o", base,
-             "--manifest", HERE / "apk/AndroidManifest.xml",
+             "--manifest", manifest,
              "-I", android_jar, "--auto-add-overlay"])
         # Store the library uncompressed & page-aligned (extractNativeLibs=false
         # style loading works because zipalign -p aligns it to 4 KiB).
