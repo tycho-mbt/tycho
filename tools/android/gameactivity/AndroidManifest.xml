@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GameActivity (androidx.games) shell: a small Java launcher (hasCode=true)
+     extending com.google.androidgamesdk.GameActivity; the native side is
+     libtycho_app.so which statically links the game-activity bridge. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.tycho.smoke"
+    android:versionCode="1"
+    android:versionName="0.1">
+
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36" />
+
+    <application android:label="Tycho Smoke" android:hasCode="true"
+        android:debuggable="true">
+        <activity android:name="io.tycho.game.TychoGameActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen">
+            <meta-data android:name="android.app.lib_name" android:value="tycho_app" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

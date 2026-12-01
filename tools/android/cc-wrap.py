@@ -44,8 +44,16 @@ def main(argv: list[str]) -> int:
         print(cfg["triple"])
         return 0
 
+    # GameActivity (androidx.games) host mode: compile against the prefab headers
+    # and define TYCHO_GAMEACTIVITY so window_android.c uses the GameActivity glue.
+    gameactivity = os.environ.get("TYCHO_ANDROID_GAMEACTIVITY") == "1"
+    ga_mod = HERE / "gameactivity/ga/prefab/modules/game-activity_static"
+    ga_flags = []
+    if gameactivity:
+        ga_flags = ["-DTYCHO_GAMEACTIVITY", f"-I{ga_mod / 'include'}"]
+
     if "-c" in argv:
-        os.execv(clang, base + ["-fPIC"] + argv)
+        os.execv(clang, base + ["-fPIC"] + ga_flags + argv)
 
     # Link (or a probe that is neither -c nor -dumpmachine): forward with the
     # target baked in, rewriting host-only artifacts.
@@ -61,9 +69,17 @@ def main(argv: list[str]) -> int:
 
     if os.environ.get("TYCHO_ANDROID_SO") == "1":
         out += ["-shared", "-Wl,-soname,libtycho_app.so"]
-        # NativeActivity dlsyms this entry point; nothing references it, so
-        # force the glue object out of the foreign-library archive.
-        out += ["-Wl,-u,ANativeActivity_onCreate"]
+        if gameactivity:
+            # The GameActivity static bridge spawns the thread that calls
+            # android_main; force it out of the foreign-library archive and link
+            # the prefab static lib + its C++ runtime (libc++_shared).
+            out += ["-Wl,-u,android_main"]
+            out += [str(ga_mod / "libs" / f"android.{cfg['abi']}" / "libgame-activity_static.a")]
+            out += ["-lc++_shared"]
+        else:
+            # NativeActivity dlsyms this entry point; nothing references it, so
+            # force the glue object out of the foreign-library archive.
+            out += ["-Wl,-u,ANativeActivity_onCreate"]
         extra = os.environ.get("TYCHO_ANDROID_EXTRA_OBJS", "")
         out += [p for p in extra.split() if p]
 
