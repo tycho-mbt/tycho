@@ -584,7 +584,7 @@ fn create_swapchain_from_desc(d : VkDeviceState, desc : @types.SwapchainDesc) ->
       return 0
     }
   }
-  let surface = @win.create_surface(d.inst, win.handle())
+  let surface = @wsi.create_surface(d.inst, win.handle())
   if surface.as_ptr() == (0 : UInt64) {
     win.destroy()
     set_error("failed to create a Vulkan surface for the window")

@@ -2367,7 +2367,7 @@ fn vk_swapchain_create(
     clamp_u8(desc.clear_color.g),
     clamp_u8(desc.clear_color.b),
   )
-  let surface = @win.create_surface(d.inst, window)
+  let surface = @wsi.create_surface(d.inst, window)
   errdefer {
     (d.ifn.vkDestroySurfaceKHR)(d.inst, surface, na)
     @win.destroy(window)

@@ -3,6 +3,7 @@ import {
   "laplaceliu/tycho_dx12" @dx12,
   "laplaceliu/tycho_webgpu" @wgpu,
   "laplaceliu/tycho_window" @win,
+  "laplaceliu/tycho_window/wsi" @wsi,
   "laplaceliu/tycho_shader" @shader,
   "laplaceliu/tycho_math" @tmath,
 }
