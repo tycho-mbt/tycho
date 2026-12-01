@@ -147,12 +147,15 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
       ext_arr.push(e)
     }
   }
-  // TODO(M2): replace with `tycho_plat` capability resolution once the platform
-  // layer exposes the loader's instance extension list.
+  // Surface extensions are intersected with what the loader actually reports:
+  // asking for one the driver does not export makes vkCreateInstance fail
+  // (matters on Android, where VK_KHR_android_surface is the only WSI path).
   if !desc.headless {
     let se = @win.surface_extensions()
     for i = 0; i < se.length(); i = i + 1 {
-      push_ext(se[i])
+      if has_instance_extension(se[i]) {
+        push_ext(se[i])
+      }
     }
   }
   if has_instance_extension("VK_KHR_portability_enumeration") {

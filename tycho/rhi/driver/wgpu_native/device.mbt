@@ -101,7 +101,9 @@ fn wgpu_platform() -> @wgpu.Platform {
   match @win.platform() {
     @win.Platform::Windows => @wgpu.Platform::Windows
     @win.Platform::MacOS => @wgpu.Platform::MacOS
-    @win.Platform::Linux => @wgpu.Platform::Linux
+    // Android is refused in create_device before this is reached; wgpu-native
+    // has no Android platform variant.
+    _ => @wgpu.Platform::Linux
   }
 }
 
@@ -109,6 +111,12 @@ fn WgpuNativeDriver::create_device(
   self : WgpuNativeDriver,
   desc : @types.DeviceDesc,
 ) -> UInt64 {
+  if @win.platform() == @win.Platform::Android {
+    self.fail(
+      "the WebGPU-native backend does not support Android; use the Vulkan backend",
+    )
+    return (0 : UInt64)
+  }
   if !@wgpu.available() {
     self.fail(
       "the WebGPU backend needs libwgpu_native or libwebgpu_dawn: \{@wgpu.last_error()}",

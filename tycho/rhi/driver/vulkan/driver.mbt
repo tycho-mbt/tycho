@@ -301,7 +301,20 @@ pub impl @driver.RhiDriver for VulkanDriver with swapchain_poll_events(
   sc,
 ) {
   match peek_vk_swap(sc) {
-    Some(s) => s.win.poll_events()
+    Some(s) => {
+      let events = s.win.poll_events()
+      // Host surface lifecycle (Android): drop the swapchain + surface while
+      // keeping the device alive, and rebuild on the next begin_frame. The
+      // events are still delivered so `tycho/app` can pause/resume the loop.
+      for ev in events {
+        match ev {
+          @tycho_plat.Event::SurfaceDestroyed => handle_surface_destroyed(s)
+          @tycho_plat.Event::SurfaceCreated => s.needs_recreate = true
+          _ => ()
+        }
+      }
+      events
+    }
     None => []
   }
 }

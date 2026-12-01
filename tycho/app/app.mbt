@@ -56,6 +56,43 @@ pub async fn wait_device_ready(
 }
 
 ///|
+/// Whether this batch of events asks the loop to pause rendering: the host
+/// surface went away or the app entered background (Android lifecycle). Desktop
+/// and browser targets never emit these, so the check is a no-op there.
+fn lifecycle_paused(events : Array[@plat.Event]) -> Bool {
+  for ev in events {
+    match ev {
+      @plat.Event::AppSuspended | @plat.Event::SurfaceDestroyed => return true
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
+/// Block until the host brings the surface back (or asks to quit). Returns
+/// `false` on quit. On Android `wait_events` parks on the ALooper, so this
+/// costs no CPU while the app is in background.
+fn wait_resume(sc : @rhi.Swapchain) -> Bool {
+  let mut paused = true
+  while paused {
+    @plat.wait_events(100)
+    for ev in sc.poll_events() {
+      match ev {
+        @plat.Event::CloseRequested => return false
+        @plat.Event::KeyDown(k, _) =>
+          if k == @plat.KeyCode::Escape {
+            return false
+          }
+        @plat.Event::AppResumed | @plat.Event::SurfaceCreated => paused = false
+        _ => ()
+      }
+    }
+  }
+  true
+}
+
+///|
 /// Begin a frame: drain events, adopt a resize, and yield for frame pacing.
 ///
 /// Returns the events seen this frame, or `None` once the window was closed or
@@ -74,6 +111,9 @@ pub async fn next_frame(sc : @rhi.Swapchain) -> Array[@plat.Event]? noraise {
     }
   }
   if quit {
+    return None
+  }
+  if lifecycle_paused(events) && !wait_resume(sc) {
     return None
   }
   // A resize only needs to be adopted, not to abort the frame: the next
@@ -109,10 +149,31 @@ pub async fn run(
     match next_frame(sc) {
       None => running = false
       Some(_) => {
-        let cb = sc.begin_frame()
-        update(cb)
-        sc.end_frame(cb)
-        frames = frames + 1
+        let mut cb_opt : @rhi.CommandBuffer? = None
+        try {
+          cb_opt = Some(sc.begin_frame())
+        } catch {
+          err => {
+            // The host surface can disappear between frames (Android
+            // background). The driver reports it deterministically; wait for
+            // the lifecycle to bring it back instead of aborting the app.
+            if @rhi.last_backend_error().contains("surface unavailable") {
+              if !wait_resume(sc) {
+                running = false
+              }
+            } else {
+              raise err
+            }
+          }
+        }
+        match cb_opt {
+          Some(cb) => {
+            update(cb)
+            sc.end_frame(cb)
+            frames = frames + 1
+          }
+          None => ()
+        }
       }
     }
   }

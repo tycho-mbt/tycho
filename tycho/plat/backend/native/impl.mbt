@@ -49,6 +49,7 @@ pub fn backend_win_surface_kind(_win : UInt64) -> Int {
   match @win.platform() {
     @win.Platform::Windows => 2
     @win.Platform::MacOS => 3
+    @win.Platform::Android => 4
     _ =>
       if @win.is_wayland() {
         1
@@ -70,6 +71,7 @@ pub fn backend_plat_os() -> Int {
   match @win.platform() {
     @win.Platform::Windows => 1
     @win.Platform::MacOS => 2
+    @win.Platform::Android => 3
     _ => 0
   }
 }
@@ -78,6 +80,7 @@ pub fn backend_plat_window_system() -> Int {
   match @win.platform() {
     @win.Platform::Windows => 2
     @win.Platform::MacOS => 3
+    @win.Platform::Android => 5
     _ =>
       if @win.is_wayland() {
         1

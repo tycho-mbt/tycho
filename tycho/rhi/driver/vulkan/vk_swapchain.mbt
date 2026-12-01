@@ -6,7 +6,13 @@ priv struct VkSwapState {
   d : VkDeviceState
   win : @tycho_plat.Window
   window_id : UInt64
-  surface : @vk.VkSurfaceKHR
+  // False when the OS/host owns the window (Android ANativeWindow, injected
+  // external surfaces): teardown must not destroy it.
+  owns_window : Bool
+  // False between SurfaceDestroyed and SurfaceCreated on host-driven
+  // platforms: the VkSurfaceKHR + VkSwapchainKHR are gone, the device lives.
+  mut surface_valid : Bool
+  mut surface : @vk.VkSurfaceKHR
   mut swapchain : @vk.VkSwapchainKHR
   mut format : UInt32
   mut width : Int
@@ -421,8 +427,25 @@ fn build_swapchain(
     @vk.VK_IMAGE_USAGE_TRANSFER_DST_BIT,
   )
   swci.set_imageSharingMode(@vk.VK_SHARING_MODE_EXCLUSIVE)
-  swci.set_preTransform(caps.get_currentTransform())
-  swci.set_compositeAlpha(@vk.VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
+  // Prefer identity pre-transform (Android compositor otherwise rotates the
+  // image for us at extra cost); fall back to the surface's current transform.
+  let transforms = caps.get_supportedTransforms()
+  let pre_transform = if (transforms & @vk.VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) !=
+    (0 : UInt32) {
+    @vk.VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
+  } else {
+    caps.get_currentTransform()
+  }
+  swci.set_preTransform(pre_transform)
+  // Android surfaces commonly only support INHERITED composite alpha.
+  let alphas = caps.get_supportedCompositeAlpha()
+  let composite_alpha = if (alphas & @vk.VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) !=
+    (0 : UInt32) {
+    @vk.VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
+  } else {
+    @vk.VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR
+  }
+  swci.set_compositeAlpha(composite_alpha)
   swci.set_presentMode(pick_present_mode(d, surface, present_mode))
   swci.set_clipped((1 : UInt32))
   swci.set_oldSwapchain(old)
@@ -572,32 +595,140 @@ fn recreate_swapchain(s : VkSwapState) -> Bool {
   }
 }
 
+// ------------------------------------------------- host surface lifecycle
+//
+// On Android the OS tears the ANativeWindow down on background/rotation
+// (SurfaceDestroyed) and hands a new one back (SurfaceCreated). The device,
+// buffers, pipelines and per-frame sync objects survive; only the surface and
+// the swapchain are rebuilt.
+
+fn destroy_swapchain_resources(s : VkSwapState) -> Unit {
+  let na = @vk.VkAllocationCallbacks::null()
+  let d = s.d
+  let _ = (d.dfn.vkDeviceWaitIdle)(d.dev)
+  mark_idle(d)
+  for i = 0; i < s.views.length(); i = i + 1 {
+    (d.dfn.vkDestroyImageView)(d.dev, s.views[i], na)
+  }
+  for sem in s.render_finished {
+    (d.dfn.vkDestroySemaphore)(d.dev, sem, na)
+  }
+  if s.has_depth {
+    (d.dfn.vkDestroyImageView)(d.dev, s.depth_view, na)
+    (d.dfn.vkDestroyImage)(d.dev, s.depth_image, na)
+    match s.depth_alloc {
+      Some(alloc) => d.alloc.free(alloc)
+      None => ()
+    }
+    s.depth_image = @vk.VkImage::null()
+    s.depth_view = @vk.VkImageView::null()
+    s.depth_alloc = None
+  }
+  (d.dfn.vkDestroySwapchainKHR)(d.dev, s.swapchain, na)
+  s.swapchain = @vk.VkSwapchainKHR::null()
+  s.images = FixedArray::make(0, @vk.VkImage::null())
+  s.views = FixedArray::make(0, @vk.VkImageView::null())
+  s.render_finished = []
+}
+
+fn handle_surface_destroyed(s : VkSwapState) -> Unit {
+  if !s.surface_valid {
+    return
+  }
+  destroy_swapchain_resources(s)
+  let na = @vk.VkAllocationCallbacks::null()
+  (s.d.ifn.vkDestroySurfaceKHR)(s.d.inst, s.surface, na)
+  s.surface = @vk.VkSurfaceKHR::null()
+  s.surface_valid = false
+}
+
+///|
+/// Re-create the VkSurfaceKHR + VkSwapchainKHR against the host's current
+/// ANativeWindow after a SurfaceDestroyed/SurfaceCreated cycle.
+fn ensure_surface(s : VkSwapState) -> Bool {
+  if s.surface_valid {
+    return true
+  }
+  // The native window handle (ANativeWindow* on Android), not the window id:
+  // after SurfaceDestroyed it is 0 until the host delivers a new window.
+  let handle = @win.native_handle(s.window_id)
+  if handle == (0 : UInt64) {
+    return false
+  }
+  let surface = @wsi.create_surface(s.d.inst, s.window_id)
+  if surface.as_ptr() == (0 : UInt64) {
+    return false
+  }
+  s.surface = surface
+  s.surface_valid = true
+  let d = s.d
+  match build_swapchain(
+    d,
+    surface,
+    s.win,
+    s.width,
+    s.height,
+    @vk.VkSwapchainKHR::null(),
+    s.has_depth,
+    s.depth_format,
+    @types.PresentMode::Fifo,
+  ) {
+    Some((sw, fmt, w, h, imgs, views, sems, dimg, dview, dalloc)) => {
+      s.swapchain = sw
+      s.format = fmt
+      s.width = w
+      s.height = h
+      s.images = imgs
+      s.views = views
+      s.render_finished = sems
+      s.depth_image = dimg
+      s.depth_view = dview
+      s.depth_alloc = dalloc
+      s.needs_recreate = false
+      true
+    }
+    None => {
+      let na = @vk.VkAllocationCallbacks::null()
+      (d.ifn.vkDestroySurfaceKHR)(d.inst, surface, na)
+      s.surface = @vk.VkSurfaceKHR::null()
+      s.surface_valid = false
+      false
+    }
+  }
+}
+
 fn create_swapchain_from_desc(d : VkDeviceState, desc : @types.SwapchainDesc) -> UInt64 {
   let na = @vk.VkAllocationCallbacks::null()
   if d.headless {
     set_error("cannot create a swapchain on a headless device")
     return 0
   }
+  // Host-owned external surface injection. Android ANativeWindow is wired;
+  // the other kinds keep their reserved seams.
+  let mut injected : UInt64? = None
   match desc.external_surface {
     Some(ext) => {
       match ext.kind {
         @types.ExternalSurfaceKind::AndroidNativeWindow =>
-          set_error(
-            "Vulkan: external AndroidNativeWindow surface seam is reserved for Android NDK (VK_KHR_android_surface) integration",
-          )
-        @types.ExternalSurfaceKind::MetalLayer =>
+          injected = Some(ext.handle)
+        @types.ExternalSurfaceKind::MetalLayer => {
           set_error(
             "Vulkan: external MetalLayer (MoltenVK VK_EXT_metal_surface) seam is reserved for iOS/macOS external host integration",
           )
-        _ =>
+          return 0
+        }
+        _ => {
           set_error(
-            "Vulkan: external host surface injection is not wired yet for this surface kind (use managed window swapchain or wire @wsi.create_surface_from_external)",
+            "Vulkan: external host surface injection is not wired yet for this surface kind (use managed window swapchain or wire @wsi.create_surface_from_handles)",
           )
+          return 0
+        }
       }
-      return 0
     }
     None => ()
   }
+  // On Android Window::new adopts the host ANativeWindow (the OS owns it);
+  // on desktop it creates a managed window as before.
   let win = try {
     @tycho_plat.Window::new(desc.width, desc.height, desc.title)
   } catch {
@@ -606,7 +737,10 @@ fn create_swapchain_from_desc(d : VkDeviceState, desc : @types.SwapchainDesc) ->
       return 0
     }
   }
-  let surface = @wsi.create_surface(d.inst, win.handle())
+  let surface = match injected {
+    Some(h) => @wsi.create_surface_from_handles(d.inst, 4, (0 : UInt64), h)
+    None => @wsi.create_surface(d.inst, win.handle())
+  }
   if surface.as_ptr() == (0 : UInt64) {
     win.destroy()
     set_error("failed to create a Vulkan surface for the window")
@@ -682,6 +816,8 @@ fn create_swapchain_from_desc(d : VkDeviceState, desc : @types.SwapchainDesc) ->
       d,
       win,
       window_id: win.handle(),
+      owns_window: injected is None && @win.platform() != @win.Platform::Android,
+      surface_valid: true,
       surface,
       swapchain,
       format,
@@ -832,6 +968,14 @@ fn end_swapchain_pass(c : VkCmdState) -> Unit {
 
 fn acquire_and_begin(s : VkSwapState) -> UInt64 {
   let d = s.d
+  if !s.surface_valid {
+    if !ensure_surface(s) {
+      set_error(
+        "Vulkan: surface unavailable (host surface destroyed; waiting for SurfaceCreated)",
+      )
+      return 0
+    }
+  }
   if s.needs_recreate {
     if !recreate_swapchain(s) {
       return 0
@@ -1059,6 +1203,10 @@ fn swapchain_readback(s : VkSwapState) -> FixedArray[Byte] {
 }
 
 fn swapchain_sync_size(s : VkSwapState) -> Int32 {
+  // No host surface (Android background): nothing to adopt until it returns.
+  if !s.surface_valid {
+    return (0 : Int32)
+  }
   let w = s.win.width()
   let h = s.win.height()
   if s.needs_recreate || w != s.width || h != s.height {
@@ -1082,16 +1230,20 @@ fn swapchain_destroy(s : VkSwapState, id : UInt64) -> Unit {
     (d.dfn.vkDestroySemaphore)(d.dev, sem, na)
   }
   (d.dfn.vkDestroyCommandPool)(d.dev, s.pool, na)
-  for i = 0; i < s.views.length(); i = i + 1 {
-    (d.dfn.vkDestroyImageView)(d.dev, s.views[i], na)
-  }
-  if s.has_depth {
-    (d.dfn.vkDestroyImageView)(d.dev, s.depth_view, na)
-    (d.dfn.vkDestroyImage)(d.dev, s.depth_image, na)
-    match s.depth_alloc {
-      Some(alloc) => d.alloc.free(alloc)
-      None => ()
+  if s.surface_valid {
+    for i = 0; i < s.views.length(); i = i + 1 {
+      (d.dfn.vkDestroyImageView)(d.dev, s.views[i], na)
     }
+    if s.has_depth {
+      (d.dfn.vkDestroyImageView)(d.dev, s.depth_view, na)
+      (d.dfn.vkDestroyImage)(d.dev, s.depth_image, na)
+      match s.depth_alloc {
+        Some(alloc) => d.alloc.free(alloc)
+        None => ()
+      }
+    }
+    (d.dfn.vkDestroySwapchainKHR)(d.dev, s.swapchain, na)
+    (d.ifn.vkDestroySurfaceKHR)(d.inst, s.surface, na)
   }
   if s.has_readback {
     (d.dfn.vkDestroyBuffer)(d.dev, s.readback_buf, na)
@@ -1100,9 +1252,9 @@ fn swapchain_destroy(s : VkSwapState, id : UInt64) -> Unit {
       None => ()
     }
   }
-  (d.dfn.vkDestroySwapchainKHR)(d.dev, s.swapchain, na)
-  (d.ifn.vkDestroySurfaceKHR)(d.inst, s.surface, na)
-  s.win.destroy()
+  if s.owns_window {
+    s.win.destroy()
+  }
   let _ = remove_swap(id)
 }
 
