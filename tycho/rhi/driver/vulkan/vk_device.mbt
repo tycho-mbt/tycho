@@ -25,6 +25,10 @@ priv struct VkDeviceState {
   // keep their allocator bytes) until then, so the GPU never sees a freed handle.
   mut submitted_gen : UInt64
   mut completed_gen : UInt64
+  // Monotonic id handed to each offscreen command buffer so the per-pipeline
+  // descriptor cache treats successive offscreen renders as distinct frames
+  // (otherwise slot 0's set cursor would grow without bound).
+  mut cmd_gen : UInt64
   deferred : Array[(UInt64, () -> Unit)]
 }
 
@@ -470,6 +474,7 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
       supports_timestamps,
       submitted_gen: (0 : UInt64),
       completed_gen: (0 : UInt64),
+      cmd_gen: (0 : UInt64),
       deferred: [],
     },
   )

@@ -36,7 +36,10 @@ fn vk_begin_commands(dev_id : UInt64) -> UInt64 {
           in_pass: false,
           image_initialized: false,
           bound: None,
-          gen: (0 : UInt64),
+          gen: {
+            d.cmd_gen = d.cmd_gen + (1 : UInt64)
+            d.cmd_gen
+          },
           active_colors: [],
           active_depth: None,
           render_w: 0,
