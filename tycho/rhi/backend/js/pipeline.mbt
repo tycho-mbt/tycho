@@ -31,8 +31,9 @@ extern "js" fn js_pipeline_create(
   vertex_spec : String,
   texture_slots : Int,
   depth_spec : String,
+  blend_spec : String,
 ) -> Int =
-  "(devId, vert, frag, vEntry, fEntry, topology, cull, front, samples, colorFormat, vertexSpec, textureSlots, depthSpec) => { const r = globalThis.__tycho_rhi; const d = r && r.devs ? r.devs[devId - 1] : null; if (!d || d.state !== 1) return 0; if (!r.pipes) r.pipes = []; const parse = (spec) => { if (!spec) return []; return spec.split('|').filter((s) => s.length > 0).map((buf) => { const [stride, step, attrs] = buf.split(':'); const attributes = attrs && attrs.length > 0 ? attrs.split(',').map((a) => { const [fmt, loc, off] = a.split('@'); return { format: fmt, shaderLocation: parseInt(loc, 10), offset: parseInt(off, 10) }; }) : []; return { arrayStride: parseInt(stride, 10), stepMode: step === 'instance' ? 'instance' : 'vertex', attributes }; }); }; const entry = { module: d.dev.createShaderModule({ code: vert }), entryPoint: vEntry, buffers: parse(vertexSpec) }; const fragment = { module: d.dev.createShaderModule({ code: frag }), entryPoint: fEntry, targets: [{ format: colorFormat }] }; d.dev.pushErrorScope('validation'); let pipe = null; let err = ''; const pdesc = { layout: 'auto', vertex: entry, fragment, primitive: { topology, cullMode: cull, frontFace: front }, multisample: { count: samples } }; if (depthSpec && depthSpec.length > 0) { const p = depthSpec.split('|'); const face = (a) => ({ compare: a[3], failOp: a[0], depthFailOp: a[2], passOp: a[1] }); const ds = { format: p[0], depthWriteEnabled: p[1] === '1', depthCompare: p[2] }; if (p[3] === '1') { ds.stencilFront = face(p[4].split(',')); ds.stencilBack = face(p[5].split(',')); const masks = p[6].split(','); ds.stencilReadMask = parseInt(masks[0], 10); ds.stencilWriteMask = parseInt(masks[1], 10); } pdesc.depthStencil = ds; } try { pipe = d.dev.createRenderPipeline(pdesc); } catch (e) { err = 'createRenderPipeline threw: ' + (e && e.message ? e.message : String(e)); } const slot = { dev: d, pipe, err, state: pipe ? 0 : 2, textureSlots }; r.pipes.push(slot); d.dev.popErrorScope().then((e) => { if (e) { slot.state = 2; slot.err = 'pipeline validation failed: ' + e.message; r.err = slot.err; } else if (slot.state !== 2) { slot.state = 1; } }).catch((e) => { slot.state = 2; slot.err = 'popErrorScope failed: ' + (e && e.message ? e.message : String(e)); r.err = slot.err; }); return r.pipes.length; }"
+  "(devId, vert, frag, vEntry, fEntry, topology, cull, front, samples, colorFormat, vertexSpec, textureSlots, depthSpec, blendSpec) => { const r = globalThis.__tycho_rhi; const d = r && r.devs ? r.devs[devId - 1] : null; if (!d || d.state !== 1) return 0; if (!r.pipes) r.pipes = []; const parse = (spec) => { if (!spec) return []; return spec.split('|').filter((s) => s.length > 0).map((buf) => { const [stride, step, attrs] = buf.split(':'); const attributes = attrs && attrs.length > 0 ? attrs.split(',').map((a) => { const [fmt, loc, off] = a.split('@'); return { format: fmt, shaderLocation: parseInt(loc, 10), offset: parseInt(off, 10) }; }) : []; return { arrayStride: parseInt(stride, 10), stepMode: step === 'instance' ? 'instance' : 'vertex', attributes }; }); }; const entry = { module: d.dev.createShaderModule({ code: vert }), entryPoint: vEntry, buffers: parse(vertexSpec) }; const target = { format: colorFormat }; if (blendSpec && blendSpec.length > 0) { const b = blendSpec.split('|'); target.blend = { color: { srcFactor: b[0], dstFactor: b[1], operation: b[4] }, alpha: { srcFactor: b[2], dstFactor: b[3], operation: b[4] } }; } const fragment = { module: d.dev.createShaderModule({ code: frag }), entryPoint: fEntry, targets: [target] }; d.dev.pushErrorScope('validation'); let pipe = null; let err = ''; const pdesc = { layout: 'auto', vertex: entry, fragment, primitive: { topology, cullMode: cull, frontFace: front }, multisample: { count: samples } }; if (depthSpec && depthSpec.length > 0) { const p = depthSpec.split('|'); const face = (a) => ({ compare: a[3], failOp: a[0], depthFailOp: a[2], passOp: a[1] }); const ds = { format: p[0], depthWriteEnabled: p[1] === '1', depthCompare: p[2] }; if (p[3] === '1') { ds.stencilFront = face(p[4].split(',')); ds.stencilBack = face(p[5].split(',')); const masks = p[6].split(','); ds.stencilReadMask = parseInt(masks[0], 10); ds.stencilWriteMask = parseInt(masks[1], 10); } pdesc.depthStencil = ds; } try { pipe = d.dev.createRenderPipeline(pdesc); } catch (e) { err = 'createRenderPipeline threw: ' + (e && e.message ? e.message : String(e)); } const slot = { dev: d, pipe, err, state: pipe ? 0 : 2, textureSlots }; r.pipes.push(slot); d.dev.popErrorScope().then((e) => { if (e) { slot.state = 2; slot.err = 'pipeline validation failed: ' + e.message; r.err = slot.err; } else if (slot.state !== 2) { slot.state = 1; } }).catch((e) => { slot.state = 2; slot.err = 'popErrorScope failed: ' + (e && e.message ? e.message : String(e)); r.err = slot.err; }); return r.pipes.length; }"
 
 extern "js" fn js_pipeline_destroy(id : Int) -> Unit =
   "(id) => { const r = globalThis.__tycho_rhi; const p = r && r.pipes ? r.pipes[id - 1] : null; if (!p) return; r.pipes[id - 1] = null; }"
@@ -98,6 +99,66 @@ fn vertex_spec(layouts : Array[@types.VertexBufferLayout]) -> String {
     }
   }
   out
+}
+
+///|
+fn blend_factor_name(f : @types.BlendFactor) -> String {
+  match f {
+    Zero => "zero"
+    One => "one"
+    SrcColor => "src-color"
+    OneMinusSrcColor => "one-minus-src-color"
+    DstColor => "dst-color"
+    OneMinusDstColor => "one-minus-dst-color"
+    SrcAlpha => "src-alpha"
+    OneMinusSrcAlpha => "one-minus-src-alpha"
+    DstAlpha => "dst-alpha"
+    OneMinusDstAlpha => "one-minus-dst-alpha"
+  }
+}
+
+///|
+fn blend_op_name(op : @types.BlendOp) -> String {
+  match op {
+    Add => "add"
+    Subtract => "subtract"
+    ReverseSubtract => "reverse-subtract"
+    Min => "min"
+    Max => "max"
+  }
+}
+
+///|
+// Mirrors the Vulkan table in `rhi/backend/native/vk_pipeline.mbt` factor for
+// factor, so the two backends agree on what "Premultiplied" means. Empty when the
+// target does not blend.
+fn blend_spec(target : @types.ColorTargetState) -> String {
+  let (src_color, dst_color, src_alpha, dst_alpha, op) = match target.blend_mode {
+    Some(mode) =>
+      match mode {
+        Opaque => return ""
+        Alpha => ("src-alpha", "one-minus-src-alpha", "one", "one-minus-src-alpha", "add")
+        Additive => ("src-alpha", "one", "one", "one", "add")
+        Premultiplied => ("one", "one-minus-src-alpha", "one", "one-minus-src-alpha", "add")
+        Multiply => ("dst-color", "one-minus-src-alpha", "one", "one-minus-src-alpha", "add")
+        DstIn => ("zero", "src-alpha", "zero", "src-alpha", "add")
+        SrcIn => ("dst-alpha", "zero", "dst-alpha", "zero", "add")
+        Clear => ("zero", "zero", "zero", "zero", "add")
+      }
+    None =>
+      match target.blend_state {
+        Some(st) =>
+          (
+            blend_factor_name(st.src_color),
+            blend_factor_name(st.dst_color),
+            blend_factor_name(st.src_alpha),
+            blend_factor_name(st.dst_alpha),
+            blend_op_name(st.color_op),
+          )
+        None => return ""
+      }
+  }
+  src_color + "|" + dst_color + "|" + src_alpha + "|" + dst_alpha + "|" + op
 }
 
 ///|
@@ -186,12 +247,11 @@ pub fn backend_device_create_graphics_pipeline(
   dev : UInt64,
   desc : @types.PipelineDesc,
 ) -> UInt64 {
-  if desc.push_constant_size > 0 {
-    set_error(
-      "create_graphics_pipeline: WGSL has no push constants; this slice does not rewrite them into a uniform block yet",
-    )
-    return (0 : UInt64)
-  }
+  // Push constants are legal here: WGSL has none, so the WGSL form of the shader
+  // carries the same block as a uniform at `2 * texture_slots`
+  // (tools/gen-wgsl-shaders.py), and `js_push_f32` writes a buffer at exactly that
+  // binding. The shader and the write agree by construction, which is the only
+  // reason this can work without a binding number in the descriptor.
   if desc.color_targets.length() != 1 {
     set_error("create_graphics_pipeline: exactly one colour target is supported for now")
     return (0 : UInt64)
@@ -203,10 +263,6 @@ pub fn backend_device_create_graphics_pipeline(
       set_error("create_graphics_pipeline: the colour target has no format")
       return (0 : UInt64)
     }
-  }
-  if target.blend_mode is Some(_) || target.blend_state is Some(_) {
-    set_error("create_graphics_pipeline: blending is not in this slice")
-    return (0 : UInt64)
   }
   let vert = match shader_text(desc.vert, "vertex") {
     Some(t) => t
@@ -233,6 +289,7 @@ pub fn backend_device_create_graphics_pipeline(
       Some(ds) => depth_spec(ds)
       None => ""
     },
+    blend_spec(target),
   )
   if id == 0 {
     let why = js_tex_err()
