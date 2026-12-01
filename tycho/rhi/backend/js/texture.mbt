@@ -86,6 +86,21 @@ fn is_depth(fmt : @types.TextureFormat) -> Bool {
   }
 }
 
+///|
+/// Whether WebGPU lets this format be a storage texture at all.
+///
+/// `STORAGE_BINDING` is the one usage flag WebGPU validates against the *format*,
+/// and the rejection is not local: the whole texture becomes invalid, so every
+/// later write or attachment on it fails too. The 2D renderer's coverage atlas is
+/// `R8Unorm`, which is not on the list, and it asked for the flag only because
+/// this backend used to add it unconditionally.
+fn storage_usage_ok(fmt : @types.TextureFormat) -> Bool {
+  match fmt {
+    RGBA8 | RGBA16F | RGBA32F => true
+    _ => false
+  }
+}
+
 fn wgpu_samples(samples : @types.SampleCount) -> Int {
   match samples {
     X1 => 1
@@ -121,10 +136,20 @@ fn create_from_desc(dev : UInt64, desc : @types.TextureDesc, data : Bytes) -> UI
   let mips = resolve_mips(desc.width, desc.height, desc.mip_levels)
   let texel = texel_bytes(desc.format)
   let shadow = desc.width * desc.height * layers * texel
+  // `STORAGE_BINDING` used to be unconditional. It is the only flag WebGPU
+  // validates against the format, so an `R8Unorm` atlas came back invalid and
+  // every upload into it failed after that. It is now only set when the caller
+  // asked for it *and* the format supports it; the other four are legal on every
+  // format this backend maps and callers rely on them (a sampled texture is also
+  // blitted from, a render target is later sampled).
   let usage = if is_depth(desc.format) {
     t_copy_src | t_copy_dst | t_binding | t_attachment
   } else {
-    t_copy_src | t_copy_dst | t_binding | t_attachment | t_storage
+    let mut u = t_copy_src | t_copy_dst | t_binding | t_attachment
+    if desc.usage.contains(@types.TextureUsage::storage()) && storage_usage_ok(desc.format) {
+      u = u | t_storage
+    }
+    u
   }
   let id = js_tex_create(
     dev.to_int(),
@@ -348,7 +373,12 @@ pub fn backend_texture_upload_subregion(
   // The mirror covers level 0; uploading to a deeper level would leave the two
   // out of step, which is exactly the kind of silent divergence this backend is
   // supposed to avoid.
-  let texel = 4
+  //
+  // Bytes per texel comes from the texture, not from a `4` constant: the 2D
+  // renderer uploads R8 coverage bitmaps a row at a time, and assuming 4 pixels
+  // per byte made every one of those uploads look truncated (`len < rowBytes * h`
+  // -> code -2) on a texture that was perfectly fine.
+  let texel = texel_bytes(backend_texture_format(id))
   let rc = js_tex_upload(
     id.to_int(),
     x,

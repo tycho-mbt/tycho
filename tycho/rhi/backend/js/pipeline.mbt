@@ -8,11 +8,12 @@
 // read. A SPIR-V blob is rejected by magic number instead of being handed to
 // `createShaderModule`, where it would only produce a cryptic validation error.
 //
-// Scope of this slice: one colour target, no depth, no blending, no push
-// constants, and the bind group layout is derived from the WGSL (`layout: "auto"`).
-// Everything outside that fails with a message naming the missing piece, which is
-// the same slice the legacy WebGPU backend started from -- it keeps the batch
-// reviewable and the failures legible.
+// Scope of this slice: one colour target, with depth/stencil, blending, push
+// constants and per-shader binding numbers, and the bind group layout is derived
+// from the WGSL (`layout: "auto"`). The binding numbers arrive in
+// `PipelineDesc.layout` -- the generator recorded them per pipeline, and the
+// backend must use the same ones `bind_texture` / `bind_storage` /
+// `push_constants_*` compute.
 
 extern "js" fn js_words_to_text(words : FixedArray[UInt32]) -> String =
   "(w) => { if (!w || w.length === 0) return ''; const bytes = new Uint8Array(w.length * 4); for (let i = 0; i < w.length; i++) { const v = w[i] >>> 0; bytes[i * 4] = v & 0xff; bytes[i * 4 + 1] = (v >>> 8) & 0xff; bytes[i * 4 + 2] = (v >>> 16) & 0xff; bytes[i * 4 + 3] = (v >>> 24) & 0xff; } let end = bytes.length; while (end > 0 && bytes[end - 1] === 0) end--; try { return new TextDecoder().decode(bytes.subarray(0, end)); } catch (e) { return ''; } }"
@@ -35,8 +36,9 @@ extern "js" fn js_pipeline_create(
   texture_base : Int,
   sampler_base : Int,
   push_binding : Int,
+  storage_base : Int,
 ) -> Int =
-  "(devId, vert, frag, vEntry, fEntry, topology, cull, front, samples, colorFormat, vertexSpec, textureSlots, depthSpec, blendSpec, textureBase, samplerBase, pushBinding) => { const r = globalThis.__tycho_rhi; const d = r && r.devs ? r.devs[devId - 1] : null; if (!d || d.state !== 1) return 0; if (!r.pipes) r.pipes = []; const parse = (spec) => { if (!spec) return []; return spec.split('|').filter((s) => s.length > 0).map((buf) => { const [stride, step, attrs] = buf.split(':'); const attributes = attrs && attrs.length > 0 ? attrs.split(',').map((a) => { const [fmt, loc, off] = a.split('@'); return { format: fmt, shaderLocation: parseInt(loc, 10), offset: parseInt(off, 10) }; }) : []; return { arrayStride: parseInt(stride, 10), stepMode: step === 'instance' ? 'instance' : 'vertex', attributes }; }); }; const entry = { module: d.dev.createShaderModule({ code: vert }), entryPoint: vEntry, buffers: parse(vertexSpec) }; const target = { format: colorFormat }; if (blendSpec && blendSpec.length > 0) { const b = blendSpec.split('|'); target.blend = { color: { srcFactor: b[0], dstFactor: b[1], operation: b[4] }, alpha: { srcFactor: b[2], dstFactor: b[3], operation: b[4] } }; } const fragment = { module: d.dev.createShaderModule({ code: frag }), entryPoint: fEntry, targets: [target] }; d.dev.pushErrorScope('validation'); let pipe = null; let err = ''; const pdesc = { layout: 'auto', vertex: entry, fragment, primitive: { topology, cullMode: cull, frontFace: front }, multisample: { count: samples } }; if (depthSpec && depthSpec.length > 0) { const p = depthSpec.split('|'); const face = (a) => ({ compare: a[3], failOp: a[0], depthFailOp: a[2], passOp: a[1] }); const ds = { format: p[0], depthWriteEnabled: p[1] === '1', depthCompare: p[2] }; if (p[3] === '1') { ds.stencilFront = face(p[4].split(',')); ds.stencilBack = face(p[5].split(',')); const masks = p[6].split(','); ds.stencilReadMask = parseInt(masks[0], 10); ds.stencilWriteMask = parseInt(masks[1], 10); } pdesc.depthStencil = ds; } try { pipe = d.dev.createRenderPipeline(pdesc); } catch (e) { err = 'createRenderPipeline threw: ' + (e && e.message ? e.message : String(e)); } const slot = { dev: d, pipe, err, state: pipe ? 0 : 2, textureSlots, textureBase, samplerBase, pushBinding }; r.pipes.push(slot); d.dev.popErrorScope().then((e) => { if (e) { slot.state = 2; slot.err = 'pipeline validation failed: ' + e.message; r.err = slot.err; } else if (slot.state !== 2) { slot.state = 1; } }).catch((e) => { slot.state = 2; slot.err = 'popErrorScope failed: ' + (e && e.message ? e.message : String(e)); r.err = slot.err; }); return r.pipes.length; }"
+  "(devId, vert, frag, vEntry, fEntry, topology, cull, front, samples, colorFormat, vertexSpec, textureSlots, depthSpec, blendSpec, textureBase, samplerBase, pushBinding, storageBase) => { const r = globalThis.__tycho_rhi; const d = r && r.devs ? r.devs[devId - 1] : null; if (!d || d.state !== 1) return 0; if (!r.pipes) r.pipes = []; const parse = (spec) => { if (!spec) return []; return spec.split('|').filter((s) => s.length > 0).map((buf) => { const [stride, step, attrs] = buf.split(':'); const attributes = attrs && attrs.length > 0 ? attrs.split(',').map((a) => { const [fmt, loc, off] = a.split('@'); return { format: fmt, shaderLocation: parseInt(loc, 10), offset: parseInt(off, 10) }; }) : []; return { arrayStride: parseInt(stride, 10), stepMode: step === 'instance' ? 'instance' : 'vertex', attributes }; }); }; const entry = { module: d.dev.createShaderModule({ code: vert }), entryPoint: vEntry, buffers: parse(vertexSpec) }; const target = { format: colorFormat }; if (blendSpec && blendSpec.length > 0) { const b = blendSpec.split('|'); target.blend = { color: { srcFactor: b[0], dstFactor: b[1], operation: b[4] }, alpha: { srcFactor: b[2], dstFactor: b[3], operation: b[4] } }; } const fragment = { module: d.dev.createShaderModule({ code: frag }), entryPoint: fEntry, targets: [target] }; d.dev.pushErrorScope('validation'); let pipe = null; let err = ''; const pdesc = { layout: 'auto', vertex: entry, fragment, primitive: { topology, cullMode: cull, frontFace: front }, multisample: { count: samples } }; if (depthSpec && depthSpec.length > 0) { const p = depthSpec.split('|'); const face = (a) => ({ compare: a[3], failOp: a[0], depthFailOp: a[2], passOp: a[1] }); const ds = { format: p[0], depthWriteEnabled: p[1] === '1', depthCompare: p[2] }; if (p[3] === '1') { ds.stencilFront = face(p[4].split(',')); ds.stencilBack = face(p[5].split(',')); const masks = p[6].split(','); ds.stencilReadMask = parseInt(masks[0], 10); ds.stencilWriteMask = parseInt(masks[1], 10); } pdesc.depthStencil = ds; } try { pipe = d.dev.createRenderPipeline(pdesc); } catch (e) { err = 'createRenderPipeline threw: ' + (e && e.message ? e.message : String(e)); } const slot = { dev: d, pipe, err, state: pipe ? 0 : 2, textureSlots, textureBase, samplerBase, pushBinding, storageBase }; r.pipes.push(slot); d.dev.popErrorScope().then((e) => { if (e) { slot.state = 2; slot.err = 'pipeline validation failed: ' + e.message; r.err = slot.err; } else if (slot.state !== 2) { slot.state = 1; } }).catch((e) => { slot.state = 2; slot.err = 'popErrorScope failed: ' + (e && e.message ? e.message : String(e)); r.err = slot.err; }); return r.pipes.length; }"
 
 extern "js" fn js_pipeline_destroy(id : Int) -> Unit =
   "(id) => { const r = globalThis.__tycho_rhi; const p = r && r.pipes ? r.pipes[id - 1] : null; if (!p) return; r.pipes[id - 1] = null; }"
@@ -296,6 +298,7 @@ pub fn backend_device_create_graphics_pipeline(
     desc.layout.texture_base,
     desc.layout.sampler_base,
     desc.layout.push,
+    desc.layout.storage_base,
   )
   if id == 0 {
     let why = js_tex_err()

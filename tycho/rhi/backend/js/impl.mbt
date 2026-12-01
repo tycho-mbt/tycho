@@ -28,10 +28,6 @@ pub fn backend_command_buffer_bind_accel_struct(_0 : UInt64, _1 : UInt64, _2 : I
   ()
 }
 
-pub fn backend_command_buffer_bind_storage(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64, _4 : Int32, _5 : Int32) -> Unit {
-  ()
-}
-
 pub fn backend_command_buffer_copy_buffer(_0 : UInt64, _1 : UInt64, _2 : UInt64, _3 : Int32) -> Unit {
   ()
 }
@@ -41,10 +37,6 @@ pub fn backend_command_buffer_dispatch(_0 : UInt64, _1 : Int32, _2 : Int32, _3 :
 }
 
 pub fn backend_command_buffer_dispatch_indirect(_0 : UInt64, _1 : UInt64, _2 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_draw_instanced(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : Int32, _4 : Int32) -> Unit {
   ()
 }
 
@@ -153,102 +145,6 @@ pub fn backend_fence_reset(_0 : UInt64) -> Unit {
 }
 
 pub fn backend_fence_wait(_0 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_bind_accel_struct(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_bind_bindless_heap(_0 : UInt64, _1 : UInt64, _2 : UInt64, _3 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_bind_index(_0 : UInt64, _1 : UInt64, _2 : @types.IndexType, _3 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_bind_pipeline(_0 : UInt64, _1 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_bind_storage(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64, _4 : Int32, _5 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_bind_texture(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64, _4 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_bind_uniform(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64, _4 : Int32, _5 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_bind_vertex(_0 : UInt64, _1 : Int32, _2 : UInt64, _3 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_draw(_0 : UInt64, _1 : Int32, _2 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_draw_indexed(_0 : UInt64, _1 : Int32, _2 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_draw_indexed_full(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : Int32, _4 : Int32, _5 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_draw_indexed_indirect(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : Int32, _4 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_draw_indexed_indirect_count(_0 : UInt64, _1 : UInt64, _2 : UInt64, _3 : Int32, _4 : Int32, _5 : Int32, _6 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_draw_indirect(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : Int32, _4 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_draw_indirect_count(_0 : UInt64, _1 : UInt64, _2 : UInt64, _3 : Int32, _4 : Int32, _5 : Int32, _6 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_draw_instanced(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : Int32, _4 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_draw_mesh_tasks(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_push_constants_bytes(_0 : UInt64, _1 : UInt64, _2 : Bytes, _3 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_push_constants_floats(_0 : UInt64, _1 : UInt64, _2 : FixedArray[Float], _3 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_push_constants_mat4(_0 : UInt64, _1 : UInt64, _2 : @tycho_math.Mat4) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_set_scissor(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : Int32, _4 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_set_stencil_reference(_0 : UInt64, _1 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_set_viewport(_0 : UInt64, _1 : Float, _2 : Float, _3 : Float, _4 : Float) -> Unit {
-  ()
-}
-
-pub fn backend_render_pass_transition_for_sampling(_0 : UInt64, _1 : UInt64) -> Unit {
   ()
 }
 

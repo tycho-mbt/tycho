@@ -37,18 +37,19 @@ extern "js" fn js_bind_sampler(cmd : Int, binding : Int) -> Int =
 extern "js" fn js_pipeline_texture_slots(pipe : Int) -> Int =
   "(id) => { const r = globalThis.__tycho_rhi; const p = r && r.pipes ? r.pipes[id - 1] : null; return p && p.textureSlots ? p.textureSlots : 0; }"
 
-extern "js" fn js_begin_render_pass(cmd : Int, spec : String) -> Int =
-  "(id, spec) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) return -2; const parts = spec.split('|').filter((s) => s.length > 0); const attachments = []; for (const p of parts) { const [texId, mode, rr, gg, bb, aa] = p.split(','); const t = r.texs[parseInt(texId, 10) - 1]; if (!t) return -3; t.rendered = true; attachments.push({ view: t.tex.createView(), loadOp: mode === '0' ? 'clear' : 'load', storeOp: 'store', clearValue: mode === '0' ? { r: parseFloat(rr), g: parseFloat(gg), b: parseFloat(bb), a: parseFloat(aa) } : undefined }); } if (attachments.length === 0) return -4; try { c.pass = c.encoder.beginRenderPass({ colorAttachments: attachments }); } catch (e) { r.err = 'beginRenderPass (offscreen) failed: ' + (e && e.message ? e.message : String(e)); return -5; } return 0; }"
+extern "js" fn js_begin_render_pass(cmd : Int, spec : String, depth_spec : String) -> Int =
+  "(id, spec, depthSpec) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) return -2; const parts = spec.split('|').filter((s) => s.length > 0); const attachments = []; for (const p of parts) { const [texId, mode, rr, gg, bb, aa] = p.split(','); const t = r.texs[parseInt(texId, 10) - 1]; if (!t) return -3; t.rendered = true; attachments.push({ view: t.tex.createView(), loadOp: mode === '0' ? 'clear' : 'load', storeOp: 'store', clearValue: mode === '0' ? { r: parseFloat(rr), g: parseFloat(gg), b: parseFloat(bb), a: parseFloat(aa) } : undefined }); } if (attachments.length === 0) return -4; const desc = { colorAttachments: attachments }; if (depthSpec && depthSpec.length > 0) { const d = depthSpec.split(','); const t = r.texs[parseInt(d[0], 10) - 1]; if (!t) return -6; t.rendered = true; desc.depthStencilAttachment = { view: t.tex.createView(), depthLoadOp: d[1] === '0' ? 'clear' : 'load', depthStoreOp: d[2] === '0' ? 'discard' : 'store', depthClearValue: parseFloat(d[3]), stencilLoadOp: d[4] === '0' ? 'clear' : 'load', stencilStoreOp: d[5] === '0' ? 'discard' : 'store', stencilClearValue: parseInt(d[6], 10) }; } try { c.pass = c.encoder.beginRenderPass(desc); } catch (e) { r.err = 'beginRenderPass (offscreen) failed: ' + (e && e.message ? e.message : String(e)); return -5; } return 0; }"
 
 fn binding_of_slot(slot : Int32) -> Int {
   if slot < 0 { 0 } else { slot.to_int() }
 }
 
-// Where slot k of `kind` lives in this pipeline's shader (0 texture, 1 sampler).
-// The numbers come from `PipelineDesc.layout`, so a shader that occupies its own
-// binding numbers can be described instead of colliding with a global formula.
+// Where slot k of `kind` lives in this pipeline's shader
+// (0 texture, 1 sampler, 2 storage buffer). The numbers come from
+// `PipelineDesc.layout`, so a shader that occupies its own binding numbers can be
+// described instead of colliding with a global formula.
 extern "js" fn js_pipeline_base(pipe : Int, kind : Int) -> Int =
-  "(p, kind) => { const r = globalThis.__tycho_rhi; const h = r && r.pipes ? r.pipes[p - 1] : null; if (!h) return 0; return kind === 1 ? (h.samplerBase || 0) : (h.textureBase || 0); }"
+  "(p, kind) => { const r = globalThis.__tycho_rhi; const h = r && r.pipes ? r.pipes[p - 1] : null; if (!h) return 0; if (kind === 1) return h.samplerBase || 0; if (kind === 2) return h.storageBase || 0; return h.textureBase || 0; }"
 
 extern "js" fn js_pipeline_push_binding(pipe : Int) -> Int =
   "(p) => { const r = globalThis.__tycho_rhi; const h = r && r.pipes ? r.pipes[p - 1] : null; return h ? (h.pushBinding || 0) : 0; }"
@@ -92,6 +93,26 @@ pub fn backend_command_buffer_bind_texture(
 }
 
 ///|
+pub fn backend_command_buffer_bind_storage(
+  cmd : UInt64,
+  pipe : UInt64,
+  slot : Int32,
+  buf : UInt64,
+  offset : Int32,
+  size : Int32,
+) -> Unit {
+  // A storage binding is a bind-group entry of the same shape as a uniform one;
+  // what differs is the number. `storage_base` comes from the shader's own GLSL
+  // declarations (a storage buffer usually sits *before* the samplers), so slot k
+  // lands exactly where the WGSL expects it.
+  let binding = js_pipeline_base(pipe.to_int(), 2) + binding_of_slot(slot)
+  report_rc(
+    "bind_storage",
+    js_bind_uniform(cmd.to_int(), buf.to_int(), binding, offset.to_int(), size.to_int()),
+  )
+}
+
+///|
 pub fn backend_command_buffer_bind_vertex(
   cmd : UInt64,
   slot : Int32,
@@ -124,10 +145,6 @@ pub fn backend_command_buffer_begin_render_pass(
   targets : Array[@types.RenderTargetDesc],
   depth : @types.DepthTargetDesc,
 ) -> Int32 {
-  if depth.texture != 0 {
-    set_error("begin_render_pass: this slice has no depth attachment yet")
-    return (-1 : Int32)
-  }
   let mut spec = ""
   for i = 0; i < targets.length(); i = i + 1 {
     if i > 0 {
@@ -143,7 +160,34 @@ pub fn backend_command_buffer_begin_render_pass(
     let piece = target.texture.to_string() + "," + mode.to_string() + "," + clear.r.to_string() + "," + clear.g.to_string() + "," + clear.b.to_string() + "," + clear.a.to_string()
     spec = spec + piece
   }
-  let rc = js_begin_render_pass(cmd.to_int(), spec)
+  // The depth/stencil attachment is part of the same pass object in WebGPU, so it
+  // has to be described here. It used to be refused outright ("no depth
+  // attachment yet"), which no 2D frame can live with: the path renderer writes
+  // coverage into stencil before every cover pass.
+  let depth_spec = if depth.texture == 0 {
+    ""
+  } else {
+    let depth_mode = match depth.load_op {
+      Clear => 0
+      Load => 1
+      DontCare => 1
+    }
+    let depth_store = match depth.store_op {
+      Store => 1
+      DontCare => 0
+    }
+    let stencil_mode = match depth.stencil_load_op {
+      Clear => 0
+      Load => 1
+      DontCare => 1
+    }
+    let stencil_store = match depth.stencil_store_op {
+      Store => 1
+      DontCare => 0
+    }
+    depth.texture.to_string() + "," + depth_mode.to_string() + "," + depth_store.to_string() + "," + depth.clear_depth.to_string() + "," + stencil_mode.to_string() + "," + stencil_store.to_string() + "," + depth.clear_stencil.to_string()
+  }
+  let rc = js_begin_render_pass(cmd.to_int(), spec, depth_spec)
   report_rc("begin_render_pass", rc)
   rc
 }
@@ -188,14 +232,16 @@ pub fn backend_texture_readback_mip(
 }
 
 // Push constants have no WGSL spelling. tools/gen-wgsl-shaders.py turns the GLSL
-// push block into a uniform block at binding 2 * texture_slots, so the backend
-// writes the same bytes into a uniform buffer and binds it at that binding. Both
-// sides read the number from the same rule, so they cannot drift.
+// push block into a uniform block, and both entry points below bind the written
+// bytes at `PipelineDesc.layout.push` -- the number the generator recorded for
+// that pipeline, not a formula. A shader with storage buffers or more than one
+// texture lands its push block wherever the shader actually has room, and the
+// renderer copies that number into the descriptor (see `2d/shader_choice.mbt`).
 extern "js" fn js_push_bytes(cmd : Int, pipe : Int, data : Bytes, offset : Int, len : Int) -> Int =
   "(id, pipeId, data, offset, len) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass) return -1; if (!c.pushBuf) { try { c.pushBuf = c.dev.dev.createBuffer({ size: 256, usage: 0x40 | 0x08 }); } catch (e) { r.err = 'push constant buffer: ' + (e && e.message ? e.message : String(e)); return -2; } c.pushData = new Uint8Array(256); } const src = data.subarray(0, len); c.pushData.set(src, offset); try { c.dev.dev.queue.writeBuffer(c.pushBuf, 0, c.pushData); } catch (e) { r.err = 'push constant write: ' + (e && e.message ? e.message : String(e)); return -3; } const binding = p.pushBinding || 0; c.binds = c.binds || {}; c.binds['u' + binding] = { binding, resource: { buffer: c.pushBuf, offset: 0, size: 256 } }; c.bindsDirty = true; return 0; }"
 
 extern "js" fn js_push_f32(cmd : Int, pipe : Int, data : FixedArray[Float], offset : Int, len : Int) -> Int =
-  "(id, pipeId, data, offset, len) => { const bytes = new Uint8Array(len * 4); const view = new DataView(bytes.buffer); for (let i = 0; i < len; i++) view.setFloat32(i * 4, data[i], true); const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass) return -1; if (!c.pushBuf) { try { c.pushBuf = c.dev.dev.createBuffer({ size: 256, usage: 0x40 | 0x08 }); } catch (e) { r.err = 'push constant buffer: ' + (e && e.message ? e.message : String(e)); return -2; } c.pushData = new Uint8Array(256); } c.pushData.set(bytes, offset); try { c.dev.dev.queue.writeBuffer(c.pushBuf, 0, c.pushData); } catch (e) { r.err = 'push constant write: ' + (e && e.message ? e.message : String(e)); return -3; } const binding = 2 * (p.textureSlots || 0); c.binds = c.binds || {}; c.binds['u' + binding] = { binding, resource: { buffer: c.pushBuf, offset: 0, size: 256 } }; c.bindsDirty = true; return 0; }"
+  "(id, pipeId, data, offset, len) => { const bytes = new Uint8Array(len * 4); const view = new DataView(bytes.buffer); for (let i = 0; i < len; i++) view.setFloat32(i * 4, data[i], true); const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass) return -1; if (!c.pushBuf) { try { c.pushBuf = c.dev.dev.createBuffer({ size: 256, usage: 0x40 | 0x08 }); } catch (e) { r.err = 'push constant buffer: ' + (e && e.message ? e.message : String(e)); return -2; } c.pushData = new Uint8Array(256); } c.pushData.set(bytes, offset); try { c.dev.dev.queue.writeBuffer(c.pushBuf, 0, c.pushData); } catch (e) { r.err = 'push constant write: ' + (e && e.message ? e.message : String(e)); return -3; } const binding = p.pushBinding || 0; c.binds = c.binds || {}; c.binds['u' + binding] = { binding, resource: { buffer: c.pushBuf, offset: 0, size: 256 } }; c.bindsDirty = true; return 0; }"
 
 extern "js" fn js_blit(cmd : Int, src : Int, dst : Int) -> Int =
   "(id, srcId, dstId) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const s = r && r.texs ? r.texs[srcId - 1] : null; if (!c || !s) return -1; let d = null; if (dstId > 0) { d = r.texs[dstId - 1]; } else if (c.sc) { d = { tex: c.sc.ctx.getCurrentTexture(), w: c.sc.w, h: c.sc.h, fmt: c.sc.fmt }; } if (!d) return -1; if (s.w !== d.w || s.h !== d.h || s.fmt !== d.fmt) return -2; try { c.encoder.copyTextureToTexture({ texture: s.tex }, { texture: d.tex }, [s.w, s.h, 1]); } catch (e) { r.err = 'copyTextureToTexture failed: ' + (e && e.message ? e.message : String(e)); return -3; } return 0; }"

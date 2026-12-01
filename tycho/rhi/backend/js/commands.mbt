@@ -139,6 +139,31 @@ pub fn backend_command_buffer_draw(cmd : UInt64, vertices : Int32, instances : I
 }
 
 ///|
+pub fn backend_command_buffer_draw_instanced(
+  cmd : UInt64,
+  vertices : Int32,
+  instances : Int32,
+  first_vertex : Int32,
+  first_instance : Int32,
+) -> Unit {
+  // The 2D renderer submits every batch through this entry point, so leaving it
+  // as the skeleton's no-op made a frame that had bound everything correctly
+  // still draw nothing -- silent in a way no error message could point at.
+  report_rc(
+    "draw_instanced",
+    js_cmd_draw(
+      cmd.to_int(),
+      vertices,
+      instances,
+      false,
+      first_vertex,
+      0,
+      first_instance,
+    ),
+  )
+}
+
+///|
 pub fn backend_command_buffer_draw_indexed(
   cmd : UInt64,
   count : Int32,

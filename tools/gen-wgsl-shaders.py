@@ -8,13 +8,19 @@ glslangValidator (GLSL -> SPIR-V) and naga (SPIR-V -> WGSL) and embeds the resul
 Two things in Vulkan GLSL have no WGSL spelling, so they are rewritten at the
 source level before compiling:
 
-  * push constants. WGSL has none. The block becomes a `uniform` block at the
-    binding `wgpu_backend.mbt` derives for push constants: one past the highest
-    texture or sampler binding, so `bind_texture` and `push_constants_*` agree
-    with the shader by construction.
+  * push constants. WGSL has none. The block becomes a `uniform` block at a
+    binding the plan picks, and the backend reads the same number from
+    `PipelineDesc.layout.push`, so `push_constants_*` and the shader agree by
+    construction instead of by a formula both sides have to remember.
   * combined `sampler2D`. WGSL keeps the texture and the sampler as separate
-    bindings. Texture slot k keeps binding k and its sampler moves to
-    `texture_slots + k`, which is the pairing `bind_texture` already assumes.
+    bindings, and WebGPU requires binding numbers to be unique inside a group,
+    so the sampler cannot stay on the number the combined declaration used. It
+    moves to its own panel; `PipelineDesc.layout.sampler_base` carries that
+    number to `bind_texture`.
+
+`PLANS` below is the per-pipeline half of this: binding numbers are a property of
+the shader, not of the backend, so the generator records them and the renderer
+copies them into the descriptor.
 
 Running this needs glslangValidator (Vulkan SDK) and naga (cargo install
 naga-cli). Neither is a build dependency: the output is committed.
@@ -31,27 +37,54 @@ import sys
 import tempfile
 
 # Pipelines to convert: name -> (vert source, frag source, texture slots).
-# Only pipelines whose GLSL uses uniforms, textures and push constants are
-# listed; storage buffers are not expressible on the WebGPU backend yet.
 PIPELINES = {
     "vertices": ("vertices.vert", "vertices.frag", 1),
     "blur": ("blur.vert", "blur.frag", 1),
     "path_cover": ("path_cover.vert", "path_cover.frag", 0),
+    "path_stencil": ("path_stencil.vert", "path_stencil.frag", 0),
+    "prim2d": ("prim2d.vert", "prim2d.frag", 3),
 }
 
-# `path_stencil` is deliberately absent: its fragment shader has no push-constant
-# block, and the rewrite below requires one in both stages. Converting it needs a
-# plan that can leave a stage alone, which this generator cannot express yet.
-#
 # Per-pipeline binding plans, for shaders that already occupy binding numbers of
 # their own. `plan_for` above is the global default and only fits a shader whose
-# bindings start empty; `blur.frag` keeps a storage buffer at 1, so its sampler
-# and push block have to go after it. Each plan is emitted into the generated
-# .mbt as `wgsl_<name>_texture_base` / `_sampler_base` / `_push_binding`, which is
-# what lets `PipelineDesc.layout` describe the shader instead of guessing.
+# bindings start empty.
+#
+# Three things make the default wrong for most of these:
+#
+#   * storage buffers keep the exact binding their GLSL declares, and they sit
+#     *before* the samplers, so the sampler and push panels have to start after
+#     them (`storage_base` tells the backend where slot k lives);
+#   * WGSL has no combined sampler, so every `sampler2D` becomes two bindings.
+#     They cannot share the number the GLSL used -- WebGPU requires binding
+#     numbers to be unique inside a group regardless of resource kind -- so the
+#     samplers get a panel of their own;
+#   * `path_stencil`'s fragment stage has no push block at all, which the push
+#     rewrite has to tolerate instead of rejecting.
+#
+# Each plan is emitted into the generated .mbt as
+# `wgsl_<name>_texture_base` / `_sampler_base` / `_storage_base` / `_push_binding`,
+# which is what lets `PipelineDesc.layout` describe the shader instead of guessing.
 PLANS = {
-    "blur": {"textures": [0], "samplers": [2], "push": 3},
+    # sampler2D @0, storage @1  ->  texture @0, sampler @2, push @3, storage @1
+    "blur": {"textures": [0], "samplers": [2], "push": 3, "storage": [1], "sample_level0": True},
     "path_cover": {"textures": [], "samplers": [], "push": 0},
+    # vert: push only. frag: no push, no resources.
+    "path_stencil": {"textures": [], "samplers": [], "push": 0, "allow_missing_push": True},
+    # storage @0 (PrimBuf) and @1 (GradBuf) stay put; the three atlases move to
+    # 2/3/4, their samplers to 5/6/7, and the push block to 8.
+    "prim2d": {
+        "textures": [2, 3, 4],
+        "samplers": [5, 6, 7],
+        "push": 8,
+        "storage": [0, 1],
+        # Every one of prim2d's samples is guarded by per-instance state (is this
+        # a glyph? a gradient? which atlas?), and WGSL forbids implicit-derivative
+        # sampling in non-uniform control flow -- `textureSample` there is a
+        # validation error, while the SPIR-V equivalent is legal Vulkan. The
+        # atlases are single-mip, so level 0 is not an approximation: it is the
+        # only level there is.
+        "sample_level0": True,
+    },
 }
 
 PUSH_BLOCK_RE = re.compile(
@@ -91,9 +124,16 @@ def plan_for(texture_slots: int) -> dict:
 
 
 def rewrite(src: str, plan: dict, stage: str) -> tuple[str, str, int]:
-    """Returns (rewritten source, push block name, push size in bytes)."""
+    """Returns (rewritten source, push block name, push size in bytes).
+
+    A stage without a push block returns `("", 0)` when the plan allows it --
+    `path_stencil`'s fragment shader writes only an output, so there is nothing
+    to rewrite and nothing for the two stages to agree on.
+    """
     match = PUSH_BLOCK_RE.search(src)
     if not match:
+        if plan.get("allow_missing_push"):
+            return rewrite_samplers(src, plan, stage), "", 0
         raise SystemExit("no push constant block found; every pipeline converted here has one")
     block_name = match.group(1)
     instance = match.group(3)
@@ -109,7 +149,10 @@ def rewrite(src: str, plan: dict, stage: str) -> tuple[str, str, int]:
         + f"{{{body}}} {instance};\n"
         + src[match.end() :]
     )
+    return rewrite_samplers(src, plan, stage), block_name, push_bytes
 
+
+def rewrite_samplers(src: str, plan: dict, stage: str) -> str:
     if stage == "frag":
         names = SAMPLER_DECL_RE.findall(src)
         for index, (set_no, _binding, name) in enumerate(names):
@@ -136,7 +179,45 @@ def rewrite(src: str, plan: dict, stage: str) -> tuple[str, str, int]:
         remaining = SAMPLER_DECL_RE.search(src)
         if remaining:
             raise SystemExit(f"unrewritten combined sampler: {remaining.group(0)}")
-    return src, block_name, push_bytes
+    return src
+
+
+def pin_sample_level(wgsl: str) -> str:
+    """Turn every implicit-LOD `textureSample` into `textureSampleLevel(..., 0.0)`.
+
+    WGSL validates sample uniformity statically: a `textureSample` reached through
+    a branch on non-uniform data (a per-instance varying) is rejected, even though
+    the GLSL it came from is valid Vulkan. Naga converts the GLSL texture call into
+    the implicit-LOD form unconditionally, so the only place to fix it is here.
+    """
+    out = []
+    i = 0
+    needle = "textureSample("
+    while True:
+        j = wgsl.find(needle, i)
+        if j < 0:
+            out.append(wgsl[i:])
+            break
+        # skip `textureSampleLevel` / `textureSampleGrad` / `textureSampleCompare`
+        if wgsl.startswith("textureSampleLevel(", j) or wgsl.startswith("textureSampleGrad(", j):
+            out.append(wgsl[i:j + len(needle)])
+            i = j + len(needle)
+            continue
+        open_idx = j + len(needle) - 1
+        depth = 0
+        k = open_idx
+        while k < len(wgsl):
+            if wgsl[k] == "(":
+                depth += 1
+            elif wgsl[k] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            k += 1
+        out.append(wgsl[i:j])
+        out.append("textureSampleLevel(" + wgsl[open_idx + 1:k] + ", 0.0")
+        i = k
+    return "".join(out)
 
 
 def to_wgsl(glslang: str, naga: str, source: str, suffix: str) -> str:
@@ -148,7 +229,18 @@ def to_wgsl(glslang: str, naga: str, source: str, suffix: str) -> str:
         # glslang prints the shader name on success; keep the tool quiet so only
         # the pipeline summary reaches the caller.
         result = subprocess.run(
-            [glslang, "-V", "--target-env", "vulkan1.0", str(src_path), "-o", str(spv_path)],
+            [
+                glslang,
+                "-V",
+                "--target-env",
+                "vulkan1.0",
+                # Lets a shader keep a Vulkan-only fast path and provide the
+                # uniform-control-flow form WebGPU requires; see `prim2d.frag`.
+                "-DTYCHO_WGSL",
+                str(src_path),
+                "-o",
+                str(spv_path),
+            ],
             capture_output=True,
             text=True,
         )
@@ -192,10 +284,16 @@ def main() -> None:
         frag_src, frag_block, frag_bytes = rewrite(
             (src_dir / frag_name).read_text(encoding="utf-8"), plan, "frag"
         )
-        if (block, push_bytes) != (frag_block, frag_bytes):
+        # The two stages must agree when both have a block. A stage that has none
+        # (path_stencil's fragment) simply takes the other stage's size.
+        if block and frag_block and (block, push_bytes) != (frag_block, frag_bytes):
             raise SystemExit(f"{name}: the vertex and fragment push blocks disagree")
+        push_bytes = max(push_bytes, frag_bytes)
+        storage = plan.get("storage", [])
         for stage, source, suffix in (("vert", vert_src, ".vert"), ("frag", frag_src, ".frag")):
             wgsl = to_wgsl(glslang, naga, source, suffix)
+            if plan.get("sample_level0"):
+                wgsl = pin_sample_level(wgsl)
             lines.append("///|")
             lines.append(f"pub let wgsl_{name}_{stage} : String =")
             lines.append("  " + moonbit_string(wgsl))
@@ -211,6 +309,9 @@ def main() -> None:
         lines.append("")
         lines.append("///|")
         lines.append(f"pub let wgsl_{name}_sampler_base : Int = {plan['samplers'][0] if plan['samplers'] else 0}")
+        lines.append("")
+        lines.append("///|")
+        lines.append(f"pub let wgsl_{name}_storage_base : Int = {min(storage) if storage else 0}")
         lines.append("")
         lines.append("///|")
         lines.append(f"pub let wgsl_{name}_push_binding : Int = {plan['push']}")
