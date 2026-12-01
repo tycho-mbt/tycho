@@ -1,0 +1,115 @@
+# Tycho Backend Matrix Architecture (v2)
+
+This document describes the rendering backend matrix architecture for Tycho across MoonBit's **`native`** and **`js`** compilation targets, covering the active backends (**Vulkan**, **DX12**, **WebGPU-native**, **WebGPU-JS**) and the reserved extension seams for **Metal**, **iOS**, and **Android**.
+
+## 1. Why the Previous Layout Stalled
+
+MoonBit's virtual package system (`virtual(implement: "laplaceliu/tycho/rhi/backend")`) binds **one** implementation package per build target (`rhi/backend/native` for `native`, `rhi/backend/js` for `js`).
+
+Previously, `tycho/rhi/backend/native` tried to implement every native backend inside one flat package:
+- 7+ hand-maintained tagged unions (`NativeDevice`, `NativeSwap`, `NativeBuffer`, `NativeTexture`, `NativeSampler`, `NativePipeline`, `NativeCmd`),
+- 180+ flat `backend_*` ABI functions manually switching on every union,
+- Direct imports of Vulkan, WebGPU, DX12, and window FFI in the same package,
+- Silent zero-returning skeleton stubs in `impl.mbt`.
+
+Every time a backend was added or extended (DX12, WebGPU-native, Metal, mobile), every single resource table and ABI function had to be edited by hand, causing backends to drift and break each other.
+
+## 2. Layered Architecture (Backend Matrix v2)
+
+```
+L5  Renderers & Apps      2d / 3d / ui / examples / tycho/app
+                              │  (target-agnostic, zero graphics API imports)
+L3  Typed RHI Core        tycho/rhi  (Device, Swapchain, Buffer, Texture, Pipeline, CommandBuffer)
+                              │  (calls flat virtual ABI: tycho/rhi/backend)
+L2  Thin Virtual Shims    tycho/rhi/backend/native        tycho/rhi/backend/js
+                          (3 files: moon.pkg,             (3 files: moon.pkg,
+                           router.mbt, abi_generated.mbt)  router.mbt, abi_generated.mbt)
+                              │  (ZERO graphics API imports; 100% generated ABI forwarding)
+L1.5 Driver Contract      tycho/rhi/driver
+     & Router             (RhiDriver trait, DriverRouter, tagged handles, SlotTable, RegionPool)
+                              │  (O(1) trait-object dispatch by 16-bit driver tag)
+L1.5 Isolated Drivers     ┌────────────────┬───────────────┬───────────────────┬───────────────┐
+                          │ driver/vulkan  │ driver/dx12   │ driver/wgpu_native│ driver/metal  │  (native)
+                          │ (@vk + @wsi)   │ (@d3d12)      │ (@wgpu + @win)    │ (planned)     │
+                          └────────────────┴───────────────┴───────────────────┴───────────────┘
+                          ┌────────────────────────────────────────────────────────────────────┐
+                          │ driver/wgpu_js  (Browser navigator.gpu FFI, supported_targets="js")│  (js)
+                          └────────────────────────────────────────────────────────────────────┘
+L1  Pure Data Contracts   tycho/rhi/types  (BackendKind, ShaderLanguage, ExternalSurface, *Desc)
+```
+
+### Key Architectural Invariants
+
+1. **Isolated Driver Packages (`tycho/rhi/driver/*`)**
+   - Each graphics API lives in its own MoonBit package and implements `pub(open) trait RhiDriver`.
+   - No driver can ever import a sibling driver's graphics API bindings (enforced statically by `tools/check-gates.py` gate `driver-isolation`).
+   - Adding or modifying a backend touches **only** its own driver package + 1 line in `router.mbt`.
+
+2. **Tagged 64-bit Handles (`tycho/rhi/driver/handle.mbt`)**
+   - `DriverRouter` packs every driver-local 1-based `SlotTable` ID with its 16-bit driver slot:
+     ```
+     handle = (driver_slot << 48) | local_id
+     ```
+   - `DriverRouter` routes every handle call in **O(1)** time (`drivers[handle_slot(id) - 1]`) with zero `match Native*` boilerplate.
+   - Cross-backend handle misuse (e.g. passing a Vulkan buffer to a DX12 command buffer) is rejected automatically with an explicit error before reaching any driver.
+   - Embedded handles inside descriptors (`PipelineDesc.bindless_heap`, `MeshPipelineDesc.bindless_heap`, `RenderTargetDesc.texture`/`resolve_texture`, `DepthTargetDesc.texture`, `RayGeometryDesc`, `RayInstanceDesc`) are unpacked and validated by `DriverRouter` centrally.
+
+3. **Honest Default Methods (No Silent Stubs)**
+   - Every optional method on `RhiDriver` has a default implementation that records an explicit `"<driver>: <feature> is not supported"` error and returns a failure sentinel (`0` or `-1`).
+   - Drivers only override what they support; unsupported calls never silently return `0` and crash downstream.
+
+4. **Generated Thin Virtual Shims**
+   - `tools/gen-rhi-backend.py --abi-router-out <path>` generates `abi_generated.mbt` directly from `tycho/rhi/backend/pkg.mbti`.
+   - Both `tycho/rhi/backend/native` and `tycho/rhi/backend/js` consist solely of `moon.pkg`, `router.mbt` (~15 lines), and `abi_generated.mbt`.
+
+## 3. Current Matrix Status (`matrix.toml`)
+
+| Target | Backend | Driver Package | Platforms | Status |
+|---|---|---|---|---|
+| `native` | `Vulkan` | `tycho/rhi/driver/vulkan` | Linux (X11/Wayland), Windows, macOS (MoltenVK), Android (planned seam) | `verified` |
+| `native` | `Dx12` | `tycho/rhi/driver/dx12` | Windows (Hardware & WARP) | `compiles` |
+| `native` | `WebGpu` | `tycho/rhi/driver/wgpu_native` | Linux, Windows, macOS (wgpu-native) | `compiles` |
+| `native` | `Metal` | `tycho/rhi/driver/metal` | macOS, iOS | `planned` |
+| `js` | `WebGpu` | `tycho/rhi/driver/wgpu_js` | Browser (`navigator.gpu`) | `verified` |
+
+## 4. Reserved Extension Blueprints (Metal, iOS, Android)
+
+All upper-layer contracts needed for Metal, iOS, and Android are already in place in `tycho/rhi/types` and `tycho/plat`:
+- `BackendKind::Metal` and `ShaderLanguage::Msl` (`tycho/rhi/types/types.mbt`)
+- `ExternalSurface` & `ExternalSurfaceKind` (`MetalLayer`, `AndroidNativeWindow`, `Win32`, `Xlib`, `Xcb`, `Wayland`, `WebCanvas`, `Headless`) on `SwapchainDesc.external_surface`
+- `@tycho_plat.Target` capability helpers (`supports_metal`, `supports_dx12`, `supports_webgpu`, `is_mobile`, `uses_external_surface`)
+- Mobile touch & host lifecycle events (`TouchDown`, `TouchMove`, `TouchUp`, `SurfaceCreated`, `SurfaceDestroyed`, `AppSuspended`, `AppResumed`) in `tycho/plat/input.mbt`
+
+### 4.1 Metal (macOS & iOS)
+1. **Low-level binding module**: add `metal/` (`laplaceliu/tycho_metal`, `kind: "foreign_library"`, `supported_targets = "native"`) wrapping Objective-C/C Metal API (`MTLCreateSystemDefaultDevice`, `MTLCommandQueue`, `MTLBuffer`, `MTLTexture`, `MTLRenderPipelineState`, `MTLComputePipelineState`, `CAMetalLayer`).
+2. **Driver implementation**: implement `tycho/rhi/driver/metal` (already registered in `tycho/rhi/backend/native/router.mbt` and gated by `driver-isolation`).
+   - On macOS desktop: attach `CAMetalLayer` from `@win` or `SwapchainDesc.external_surface` (`ExternalSurfaceKind::MetalLayer`).
+   - On iOS: accept host-provided `UIView.layer` (`CAMetalLayer*`) via `SwapchainDesc.external_surface`.
+3. **Shader pipeline**: add SPIR-V -> MSL compilation in `shader/` when `device.shader_language() == ShaderLanguage::Msl`.
+4. **Zero changes required** to `tycho/rhi`, `tycho/rhi/driver`, `2d`, `3d`, `ui`, or `backend/native/abi_generated.mbt`.
+
+### 4.2 iOS Host Integration
+- Mobile hosts own the OS event loop (`UIApplication` / `CADisplayLink`).
+- Add `tycho/plat/backend/ios` (or host bridge) implementing `plat/backend` to forward UIKit touch/lifecycle events (`TouchDown`/`TouchMove`/`TouchUp`, `SurfaceCreated`/`SurfaceDestroyed`, `AppSuspended`/`AppResumed`) and expose the `CAMetalLayer*` handle via `ExternalSurface::metal_layer(ptr, w, h, scale)`.
+- `tycho/app` drives frames via host display-link callbacks instead of a blocking desktop `while !should_close()` loop.
+
+### 4.3 Android Host Integration
+- Add `tycho/plat/backend/android` (or JNI/GameActivity bridge) translating `ANativeActivity` / `GameActivity` lifecycle & touch events into `tycho/plat` events and passing `ANativeWindow*` via `ExternalSurface::android_native_window(ptr, w, h, scale)`.
+- In `tycho/rhi/driver/vulkan/vk_swapchain.mbt`, handle `Some(ExternalSurface { kind: AndroidNativeWindow, handle, .. })` by calling `vkCreateAndroidSurfaceKHR` (`VK_KHR_android_surface`) instead of opening a desktop `@tycho_plat.Window`.
+- Handle `SurfaceDestroyed` / `SurfaceCreated` by recreating the `VkSurfaceKHR` + `VkSwapchainKHR` while keeping the `VkDevice` and GPU resources alive.
+
+## 5. Verification Gates
+
+Run all architectural gates at any time:
+```bash
+python3 tools/check-gates.py
+```
+This checks:
+- `examples-pure`
+- `math-layering`
+- `3d-layering`
+- `rhi-layering`
+- `driver-isolation` (L1.5 purity, thin shims, per-driver API isolation, JS target declaration)
+- `example-overrides`
+- `rhi-reexport`
+- `matrix-cells`

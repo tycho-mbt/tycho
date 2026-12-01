@@ -1,0 +1,207 @@
+// Isolated Direct3D 12 driver — DXGI swapchain, Win32/external HWND, and frame loop.
+
+fn Dx12Driver::create_swapchain_impl(
+  self : Dx12Driver,
+  state : Dx12DeviceState,
+  desc : @types.SwapchainDesc,
+) -> UInt64 {
+  if desc.depth {
+    self.fail("depth targets are not implemented on the DX12 swapchain yet")
+    return (0 : UInt64)
+  }
+  let (window, hwnd) = match desc.external_surface {
+    Some(ext) =>
+      match ext.kind {
+        @types.ExternalSurfaceKind::Win32 => ((0 : UInt64), ext.handle)
+        _ => {
+          self.fail("DX12 swapchain requires a Win32 HWND external surface")
+          return (0 : UInt64)
+        }
+      }
+    None => {
+      let win = @win.create(desc.width, desc.height, desc.title)
+      if win == (0 : UInt64) {
+        self.fail("no Win32 window for the DX12 swapchain")
+        return (0 : UInt64)
+      }
+      (win, @win.native_handle(win))
+    }
+  }
+  let swapchain = match @d3d12.Swapchain::create(
+    state.device,
+    hwnd,
+    desc.width,
+    desc.height,
+  ) {
+    Some(s) => s
+    None => {
+      if window != (0 : UInt64) {
+        @win.destroy(window)
+      }
+      self.fail("DXGI CreateSwapChainForHwnd failed")
+      return (0 : UInt64)
+    }
+  }
+  let readback = match @d3d12.Readback::create(
+    state.device,
+    desc.width,
+    desc.height,
+  ) {
+    Some(r) => r
+    None => {
+      swapchain.destroy()
+      if window != (0 : UInt64) {
+        @win.destroy(window)
+      }
+      self.fail("DX12 readback buffer allocation failed")
+      return (0 : UInt64)
+    }
+  }
+  let commands = match @d3d12.CommandList::create(state.device) {
+    Some(c) => c
+    None => {
+      readback.destroy()
+      swapchain.destroy()
+      if window != (0 : UInt64) {
+        @win.destroy(window)
+      }
+      self.fail("DX12 swapchain command list creation failed")
+      return (0 : UInt64)
+    }
+  }
+  self.swaps.insert(
+    {
+      device: state.device,
+      swapchain,
+      commands,
+      readback,
+      window,
+      width: desc.width,
+      height: desc.height,
+      clear: desc.clear_color,
+      enable_readback: desc.enable_readback,
+    },
+  )
+}
+
+fn Dx12Driver::begin_frame_commands_impl(
+  self : Dx12Driver,
+  sc : Dx12SwapchainState,
+) -> UInt64 {
+  let target = match sc.swapchain.target(sc.swapchain.current_index()) {
+    Some(t) => t
+    None => {
+      self.fail("DX12 back buffer unavailable")
+      return (0 : UInt64)
+    }
+  }
+  let mut ok = sc.commands.begin()
+  ok = ok && sc.commands.transition(target, @d3d12.ResourceState::RenderTarget)
+  if !ok {
+    target.destroy()
+    self.fail("DX12 begin frame failed")
+    return (0 : UInt64)
+  }
+  self.cmds.insert(
+    {
+      device: sc.device,
+      commands: sc.commands,
+      target: Some(target),
+      bound: None,
+      error: None,
+      ts_pools: [],
+      owned_target: true,
+    },
+  )
+}
+
+fn Dx12Driver::end_frame_impl(
+  self : Dx12Driver,
+  sc : Dx12SwapchainState,
+  cmd_id : UInt64,
+) -> Int32 {
+  let cmd = match self.cmds.remove(cmd_id) {
+    Some(c) => c
+    None => {
+      self.fail("end_frame: unknown DX12 command id")
+      return (-1 : Int32)
+    }
+  }
+  match cmd.error {
+    Some(msg) => {
+      match cmd.target {
+        Some(t) => if cmd.owned_target { t.destroy() }
+        None => ()
+      }
+      self.fail(msg)
+      return (-1 : Int32)
+    }
+    None => ()
+  }
+  let mut ok = true
+  match cmd.target {
+    Some(target) => {
+      if sc.enable_readback {
+        ok = ok &&
+          cmd.commands.transition(target, @d3d12.ResourceState::CopySource)
+        ok = ok && cmd.commands.copy_to_readback(target, sc.readback)
+      }
+      ok = ok && cmd.commands.transition(target, @d3d12.ResourceState::Present)
+    }
+    None => ok = false
+  }
+  ok = ok && cmd.commands.execute_wait(sc.device)
+  match cmd.target {
+    Some(target) => if cmd.owned_target { target.destroy() }
+    None => ()
+  }
+  if !ok {
+    self.fail("DX12 end frame failed")
+    return (-1 : Int32)
+  }
+  match sc.swapchain.present() {
+    @d3d12.PresentResult::Failed => {
+      self.fail("DX12 Present failed")
+      (-1 : Int32)
+    }
+    _ => (0 : Int32)
+  }
+}
+
+fn Dx12Driver::sync_size_impl(
+  self : Dx12Driver,
+  sc : Dx12SwapchainState,
+) -> Int32 {
+  if sc.window == (0 : UInt64) {
+    return (0 : Int32)
+  }
+  let (w, h) = @win.framebuffer_size(sc.window)
+  if w <= 0 || h <= 0 || (w == sc.width && h == sc.height) {
+    return (0 : Int32)
+  }
+  let _ = sc.device.wait_idle()
+  if !sc.swapchain.resize(sc.device, w, h) {
+    self.fail("DX12 swapchain resize failed")
+    return (-1 : Int32)
+  }
+  sc.width = w
+  sc.height = h
+  (0 : Int32)
+}
+
+fn poll_win_events(window : UInt64) -> Array[@tycho_plat.Event] {
+  @win.poll()
+  let out : Array[@tycho_plat.Event] = []
+  let buf : FixedArray[Int32] = FixedArray::make(4, (0 : Int32))
+  while @win.next_event_raw(window, buf) {
+    out.push(
+      @tycho_plat.event_from_code(
+        buf[0].to_int(),
+        buf[1].to_int(),
+        buf[2].to_int(),
+        buf[3].to_int(),
+      ),
+    )
+  }
+  out
+}

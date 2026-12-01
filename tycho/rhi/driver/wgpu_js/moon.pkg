@@ -1,0 +1,12 @@
+import {
+  "laplaceliu/tycho/rhi/driver" @driver,
+  "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho_math" @tycho_math,
+}
+
+// Isolated Browser WebGPU driver (`supported_targets = "js"`).
+//
+// Implements `@driver.RhiDriver` over `navigator.gpu` and HTML5 `<canvas>` with
+// zero native dependencies.
+pkgtype(kind: "library")
+supported_targets = "js"

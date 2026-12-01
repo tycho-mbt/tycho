@@ -12,6 +12,8 @@ pub fn backend_error() -> RhiError
 
 pub fn check(Int32) -> Unit raise RhiError
 
+pub fn external_surface_from_plat(@plat.Surface) -> @types.ExternalSurface
+
 pub fn last_backend_error() -> String
 
 // Errors
@@ -296,6 +298,10 @@ pub using @types {type DepthTargetDesc}
 pub using @types {type DeviceCapabilities}
 
 pub using @types {type DeviceDesc}
+
+pub using @types {type ExternalSurface}
+
+pub using @types {type ExternalSurfaceKind}
 
 pub using @types {type Filter}
 

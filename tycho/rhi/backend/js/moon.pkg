@@ -1,8 +1,14 @@
 import {
   "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho/rhi/driver" @driver,
+  "laplaceliu/tycho/rhi/driver/wgpu_js" @wgpu_js,
   "laplaceliu/tycho/plat" @tycho_plat,
   "laplaceliu/tycho_math" @tycho_math,
 }
 
+// Thin virtual-package shim for the JS compilation target.
+//
+// All WebGPU browser logic lives in the isolated `tycho/rhi/driver/wgpu_js`
+// package; this package only registers it into the shared `DriverRouter`.
 virtual(implement: "laplaceliu/tycho/rhi/backend")
 supported_targets = "js"

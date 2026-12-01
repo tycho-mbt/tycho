@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "laplaceliu/tycho/rhi/driver/metal"
+
+import {
+  "laplaceliu/tycho/rhi/driver",
+  "laplaceliu/tycho/rhi/types",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct MetalDriver {
+  // private fields
+}
+pub fn MetalDriver::new() -> Self
+pub impl @driver.RhiDriver for MetalDriver
+
+// Type aliases
+
+// Traits

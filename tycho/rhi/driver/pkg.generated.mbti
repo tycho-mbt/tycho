@@ -1,0 +1,330 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "laplaceliu/tycho/rhi/driver"
+
+import {
+  "laplaceliu/tycho/plat",
+  "laplaceliu/tycho/rhi/types",
+  "laplaceliu/tycho_math",
+}
+
+// Values
+pub fn empty_capabilities() -> @types.DeviceCapabilities
+
+pub fn handle_local(UInt64) -> UInt64
+
+pub fn handle_slot(UInt64) -> Int32
+
+pub fn pack_handle(Int32, UInt64) -> UInt64
+
+pub fn resolve_slot_bindings(Int32, Array[Int32], Int32) -> FixedArray[Int32]
+
+// Errors
+
+// Types and methods
+pub struct DriverRouter {
+  // private fields
+}
+pub fn DriverRouter::accel_struct_destroy(Self, UInt64) -> Unit
+pub fn DriverRouter::bindless_heap_destroy(Self, UInt64) -> Unit
+pub fn DriverRouter::bindless_heap_register_texture(Self, UInt64, UInt64, UInt64, FixedArray[Int32]) -> Int32
+pub fn DriverRouter::bindless_heap_unregister_texture(Self, UInt64, Int32) -> Unit
+pub fn DriverRouter::buffer_destroy(Self, UInt64) -> Unit
+pub fn DriverRouter::buffer_download(Self, UInt64, FixedArray[Bytes]) -> Int32
+pub fn DriverRouter::buffer_size(Self, UInt64) -> Int32
+pub fn DriverRouter::buffer_upload_bytes(Self, UInt64, Bytes, Int32, Int32) -> Int32
+pub fn DriverRouter::buffer_upload_floats(Self, UInt64, FixedArray[Float], Int32, Int32) -> Int32
+pub fn DriverRouter::buffer_upload_mat4(Self, UInt64, @tycho_math.Mat4, Int32) -> Int32
+pub fn DriverRouter::buffer_upload_uint16(Self, UInt64, FixedArray[UInt16], Int32, Int32) -> Int32
+pub fn DriverRouter::buffer_upload_uint32(Self, UInt64, FixedArray[UInt32], Int32, Int32) -> Int32
+pub fn DriverRouter::command_buffer_barrier(Self, UInt64) -> Unit
+pub fn DriverRouter::command_buffer_begin_render_pass(Self, UInt64, Array[@types.RenderTargetDesc], @types.DepthTargetDesc) -> Int32
+pub fn DriverRouter::command_buffer_begin_swapchain_pass(Self, UInt64, UInt64, @types.LoadOp, @types.ClearColor) -> Unit
+pub fn DriverRouter::command_buffer_bind_accel_struct(Self, UInt64, UInt64, Int32, UInt64) -> Unit
+pub fn DriverRouter::command_buffer_bind_bindless_heap(Self, UInt64, UInt64, UInt64, Int32) -> Unit
+pub fn DriverRouter::command_buffer_bind_index(Self, UInt64, UInt64, @types.IndexType, Int32) -> Unit
+pub fn DriverRouter::command_buffer_bind_pipeline(Self, UInt64, UInt64) -> Unit
+pub fn DriverRouter::command_buffer_bind_storage(Self, UInt64, UInt64, Int32, UInt64, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_bind_storage_image(Self, UInt64, UInt64, Int32, UInt64) -> Unit
+pub fn DriverRouter::command_buffer_bind_texture(Self, UInt64, UInt64, Int32, UInt64, UInt64) -> Unit
+pub fn DriverRouter::command_buffer_bind_uniform(Self, UInt64, UInt64, Int32, UInt64, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_bind_vertex(Self, UInt64, Int32, UInt64, Int32) -> Unit
+pub fn DriverRouter::command_buffer_blit_texture(Self, UInt64, UInt64, UInt64, @types.Filter) -> Unit
+pub fn DriverRouter::command_buffer_blit_to_swapchain(Self, UInt64, UInt64, UInt64) -> Unit
+pub fn DriverRouter::command_buffer_copy_buffer(Self, UInt64, UInt64, UInt64, Int32) -> Unit
+pub fn DriverRouter::command_buffer_dispatch(Self, UInt64, Int32, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_dispatch_indirect(Self, UInt64, UInt64, Int32) -> Unit
+pub fn DriverRouter::command_buffer_draw(Self, UInt64, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_draw_indexed(Self, UInt64, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_draw_indexed_full(Self, UInt64, Int32, Int32, Int32, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_draw_indexed_indirect(Self, UInt64, UInt64, Int32, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_draw_indexed_indirect_count(Self, UInt64, UInt64, UInt64, Int32, Int32, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_draw_indirect(Self, UInt64, UInt64, Int32, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_draw_indirect_count(Self, UInt64, UInt64, UInt64, Int32, Int32, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_draw_instanced(Self, UInt64, Int32, Int32, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_draw_mesh_tasks(Self, UInt64, Int32, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_draw_mesh_tasks_indirect(Self, UInt64, UInt64, Int32, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_end_render_pass(Self, UInt64) -> Unit
+pub fn DriverRouter::command_buffer_end_swapchain_pass(Self, UInt64) -> Unit
+pub fn DriverRouter::command_buffer_first_error(Self, UInt64) -> String?
+pub fn DriverRouter::command_buffer_frame_slot(Self, UInt64) -> Int32
+pub fn DriverRouter::command_buffer_push_constants_bytes(Self, UInt64, UInt64, Bytes, Int32) -> Unit
+pub fn DriverRouter::command_buffer_push_constants_floats(Self, UInt64, UInt64, FixedArray[Float], Int32) -> Unit
+pub fn DriverRouter::command_buffer_push_constants_mat4(Self, UInt64, UInt64, @tycho_math.Mat4, Int32) -> Unit
+pub fn DriverRouter::command_buffer_reset_timestamps(Self, UInt64, UInt64) -> Unit
+pub fn DriverRouter::command_buffer_set_scissor(Self, UInt64, Int32, Int32, Int32, Int32) -> Unit
+pub fn DriverRouter::command_buffer_set_stencil_reference(Self, UInt64, Int32) -> Unit
+pub fn DriverRouter::command_buffer_set_viewport(Self, UInt64, Float, Float, Float, Float) -> Unit
+pub fn DriverRouter::command_buffer_transition_for_compute(Self, UInt64, UInt64) -> Unit
+pub fn DriverRouter::command_buffer_transition_for_sampling(Self, UInt64, UInt64) -> Unit
+pub fn DriverRouter::command_buffer_write_timestamp(Self, UInt64, UInt64, Int32, Bool) -> Unit
+pub fn DriverRouter::device_allocator_stats_a(Self, UInt64) -> Int32
+pub fn DriverRouter::device_allocator_stats_b(Self, UInt64) -> Int32
+pub fn DriverRouter::device_allocator_used_bytes(Self, UInt64) -> UInt64
+pub fn DriverRouter::device_backend(Self, UInt64) -> @types.BackendKind
+pub fn DriverRouter::device_begin_commands(Self, UInt64) -> UInt64
+pub fn DriverRouter::device_capabilities(Self, UInt64) -> @types.DeviceCapabilities
+pub fn DriverRouter::device_create_bindless_heap(Self, UInt64, Int32) -> UInt64
+pub fn DriverRouter::device_create_blas(Self, UInt64, Array[@types.RayGeometryDesc]) -> UInt64
+pub fn DriverRouter::device_create_buffer(Self, UInt64, Int32, @types.BufferKind) -> UInt64
+pub fn DriverRouter::device_create_buffer_usage(Self, UInt64, Int32, @types.BufferUsage, @types.MemoryLocation) -> UInt64
+pub fn DriverRouter::device_create_buffer_with(Self, UInt64, Int32, @types.BufferKind, @types.MemoryLocation) -> UInt64
+pub fn DriverRouter::device_create_compute_pipeline(Self, UInt64, FixedArray[UInt32], Int32, Int32, Int32, Int32, Int32) -> UInt64
+pub fn DriverRouter::device_create_compute_pipeline_auto(Self, UInt64, FixedArray[UInt32]) -> UInt64
+pub fn DriverRouter::device_create_cubemap(Self, UInt64, Int32, @types.TextureFormat, Array[Bytes]) -> UInt64
+pub fn DriverRouter::device_create_cubemap_mipmapped(Self, UInt64, Int32, @types.TextureFormat, Array[Array[Bytes]]) -> UInt64
+pub fn DriverRouter::device_create_depth_texture(Self, UInt64, Int32, Int32, @types.SampleCount) -> UInt64
+pub fn DriverRouter::device_create_depth_texture_format(Self, UInt64, Int32, Int32, @types.TextureFormat, @types.SampleCount) -> UInt64
+pub fn DriverRouter::device_create_fence(Self, UInt64, Bool) -> UInt64
+pub fn DriverRouter::device_create_graphics_pipeline(Self, UInt64, @types.PipelineDesc) -> UInt64
+pub fn DriverRouter::device_create_mesh_pipeline(Self, UInt64, @types.MeshPipelineDesc) -> UInt64
+pub fn DriverRouter::device_create_render_target(Self, UInt64, Int32, Int32, @types.TextureFormat, @types.SampleCount) -> UInt64
+pub fn DriverRouter::device_create_sampler(Self, UInt64) -> UInt64
+pub fn DriverRouter::device_create_sampler_desc(Self, UInt64, @types.SamplerDesc) -> UInt64
+pub fn DriverRouter::device_create_storage_texture(Self, UInt64, Int32, Int32, @types.TextureFormat) -> UInt64
+pub fn DriverRouter::device_create_swapchain(Self, UInt64, String, Int32, Int32) -> UInt64
+pub fn DriverRouter::device_create_swapchain_desc(Self, UInt64, @types.SwapchainDesc) -> UInt64
+pub fn DriverRouter::device_create_texture(Self, UInt64, Int32, Int32, Bytes) -> UInt64
+pub fn DriverRouter::device_create_texture_array(Self, UInt64, Int32, Int32, Int32, @types.TextureFormat, Bytes) -> UInt64
+pub fn DriverRouter::device_create_texture_desc(Self, UInt64, @types.TextureDesc, Bytes) -> UInt64
+pub fn DriverRouter::device_create_texture_format(Self, UInt64, Int32, Int32, @types.TextureFormat, Bytes) -> UInt64
+pub fn DriverRouter::device_create_texture_mipmapped(Self, UInt64, Int32, Int32, @types.TextureFormat, Bytes) -> UInt64
+pub fn DriverRouter::device_create_timestamp_pool(Self, UInt64, Int32) -> UInt64
+pub fn DriverRouter::device_create_tlas(Self, UInt64, Array[@types.RayInstanceDesc]) -> UInt64
+pub fn DriverRouter::device_destroy(Self, UInt64) -> Unit
+pub fn DriverRouter::device_end_commands(Self, UInt64, UInt64) -> Int32
+pub fn DriverRouter::device_new(Self, String, Bool) -> UInt64
+pub fn DriverRouter::device_new_desc(Self, @types.DeviceDesc) -> UInt64
+pub fn DriverRouter::device_pipeline_cache_data(Self, UInt64) -> Bytes
+pub fn DriverRouter::device_raytracing_tier(Self, UInt64) -> Int32
+pub fn DriverRouter::device_submit_commands(Self, UInt64, UInt64, UInt64) -> Int32
+pub fn DriverRouter::device_validation_errors(Self, UInt64) -> Int32
+pub fn DriverRouter::device_wait_idle(Self, UInt64) -> Unit
+pub fn DriverRouter::fence_destroy(Self, UInt64) -> Unit
+pub fn DriverRouter::fence_reset(Self, UInt64) -> Unit
+pub fn DriverRouter::fence_wait(Self, UInt64) -> Unit
+pub fn DriverRouter::last_error(Self) -> String
+pub fn DriverRouter::new(Array[&RhiDriver], allow_default_fallback? : Bool) -> Self
+pub fn DriverRouter::pipeline_destroy(Self, UInt64) -> Unit
+pub fn DriverRouter::sampler_destroy(Self, UInt64) -> Unit
+pub fn DriverRouter::swapchain_begin_frame(Self, UInt64) -> UInt64
+pub fn DriverRouter::swapchain_begin_frame_commands(Self, UInt64) -> UInt64
+pub fn DriverRouter::swapchain_clipboard_text(Self, UInt64) -> String
+pub fn DriverRouter::swapchain_color_format(Self, UInt64) -> @types.TextureFormat
+pub fn DriverRouter::swapchain_content_scale(Self, UInt64) -> Double
+pub fn DriverRouter::swapchain_create_mesh_pipeline(Self, UInt64, @types.MeshPipelineDesc) -> UInt64
+pub fn DriverRouter::swapchain_create_pipeline(Self, UInt64, FixedArray[UInt32], FixedArray[UInt32], Int32) -> UInt64
+pub fn DriverRouter::swapchain_create_pipeline_desc(Self, UInt64, @types.PipelineDesc) -> UInt64
+pub fn DriverRouter::swapchain_depth_format(Self, UInt64) -> @types.TextureFormat
+pub fn DriverRouter::swapchain_destroy(Self, UInt64) -> Unit
+pub fn DriverRouter::swapchain_end_frame(Self, UInt64, UInt64) -> Int32
+pub fn DriverRouter::swapchain_framebuffer_size_a(Self, UInt64) -> Int32
+pub fn DriverRouter::swapchain_framebuffer_size_b(Self, UInt64) -> Int32
+pub fn DriverRouter::swapchain_has_depth(Self, UInt64) -> Bool
+pub fn DriverRouter::swapchain_height(Self, UInt64) -> Int32
+pub fn DriverRouter::swapchain_is_fullscreen(Self, UInt64) -> Bool
+pub fn DriverRouter::swapchain_is_mouse_down(Self, UInt64, @plat.MouseButton) -> Bool
+pub fn DriverRouter::swapchain_mouse_pos_a(Self, UInt64) -> Double
+pub fn DriverRouter::swapchain_mouse_pos_b(Self, UInt64) -> Double
+pub fn DriverRouter::swapchain_poll_events(Self, UInt64) -> Array[@plat.Event]
+pub fn DriverRouter::swapchain_present_texture(Self, UInt64, UInt64) -> Int32
+pub fn DriverRouter::swapchain_readback(Self, UInt64) -> FixedArray[Byte]
+pub fn DriverRouter::swapchain_set_clipboard_text(Self, UInt64, String) -> Unit
+pub fn DriverRouter::swapchain_set_cursor_mode(Self, UInt64, @plat.CursorMode) -> Unit
+pub fn DriverRouter::swapchain_set_cursor_shape(Self, UInt64, @plat.CursorShape) -> Unit
+pub fn DriverRouter::swapchain_set_fullscreen(Self, UInt64, Bool) -> Unit
+pub fn DriverRouter::swapchain_set_title(Self, UInt64, String) -> Unit
+pub fn DriverRouter::swapchain_should_close(Self, UInt64) -> Bool
+pub fn DriverRouter::swapchain_sync_size(Self, UInt64) -> Int32
+pub fn DriverRouter::swapchain_time(Self) -> Double
+pub fn DriverRouter::swapchain_wait_events(Self, Int32) -> Unit
+pub fn DriverRouter::swapchain_width(Self, UInt64) -> Int32
+pub fn DriverRouter::swapchain_window(Self, UInt64) -> UInt64
+pub fn DriverRouter::texture_destroy(Self, UInt64) -> Unit
+pub fn DriverRouter::texture_format(Self, UInt64) -> @types.TextureFormat
+pub fn DriverRouter::texture_height(Self, UInt64) -> Int32
+pub fn DriverRouter::texture_layers(Self, UInt64) -> Int32
+pub fn DriverRouter::texture_mip_levels(Self, UInt64) -> Int32
+pub fn DriverRouter::texture_readback(Self, UInt64, FixedArray[FixedArray[Byte]]) -> Int32
+pub fn DriverRouter::texture_readback_mip(Self, UInt64, Int32, FixedArray[FixedArray[Byte]]) -> Int32
+pub fn DriverRouter::texture_upload_subregion(Self, UInt64, Int32, Int32, Int32, Int32, Bytes, Int32, Int32) -> Int32
+pub fn DriverRouter::texture_width(Self, UInt64) -> Int32
+pub fn DriverRouter::timestamp_pool_destroy(Self, UInt64) -> Unit
+pub fn DriverRouter::timestamp_pool_elapsed_ms(Self, UInt64, Int32, Int32, FixedArray[Double]) -> Int32
+pub fn DriverRouter::timestamp_pool_resolve_ns(Self, UInt64, FixedArray[FixedArray[Double]]) -> Int32
+
+pub struct RegionPool {
+  // private fields
+}
+pub fn RegionPool::active_allocs(Self) -> Int32
+pub fn RegionPool::free(Self, UInt64, UInt64) -> Unit
+pub fn RegionPool::new(UInt64) -> Self
+pub fn RegionPool::try_alloc(Self, UInt64, UInt64) -> UInt64?
+pub fn RegionPool::used_bytes(Self) -> UInt64
+
+pub struct SlotTable[T] {
+  // private fields
+}
+pub fn[T] SlotTable::active_count(Self[T]) -> Int32
+pub fn[T] SlotTable::get(Self[T], UInt64) -> T?
+pub fn[T] SlotTable::insert(Self[T], T) -> UInt64
+pub fn[T] SlotTable::new() -> Self[T]
+pub fn[T] SlotTable::remove(Self[T], UInt64) -> T?
+
+// Type aliases
+
+// Traits
+pub(open) trait RhiDriver {
+  fn kind(Self) -> @types.BackendKind
+  fn name(Self) -> String
+  fn last_error(Self) -> String
+  fn set_error(Self, String) -> Unit
+  fn device_new_desc(Self, @types.DeviceDesc) -> UInt64
+  fn device_destroy(Self, UInt64) -> Unit
+  fn device_capabilities(Self, UInt64) -> @types.DeviceCapabilities
+  fn device_wait_idle(Self, UInt64) -> Unit = _
+  fn device_validation_errors(Self, UInt64) -> Int32 = _
+  fn device_allocator_stats(Self, UInt64) -> (Int32, Int32) = _
+  fn device_allocator_used_bytes(Self, UInt64) -> UInt64 = _
+  fn device_pipeline_cache_data(Self, UInt64) -> Bytes = _
+  fn device_raytracing_tier(Self, UInt64) -> Int32 = _
+  fn device_create_swapchain_desc(Self, UInt64, @types.SwapchainDesc) -> UInt64 = _
+  fn swapchain_destroy(Self, UInt64) -> Unit = _
+  fn swapchain_width(Self, UInt64) -> Int32 = _
+  fn swapchain_height(Self, UInt64) -> Int32 = _
+  fn swapchain_framebuffer_size(Self, UInt64) -> (Int32, Int32) = _
+  fn swapchain_color_format(Self, UInt64) -> @types.TextureFormat = _
+  fn swapchain_depth_format(Self, UInt64) -> @types.TextureFormat = _
+  fn swapchain_has_depth(Self, UInt64) -> Bool = _
+  fn swapchain_content_scale(Self, UInt64) -> Double = _
+  fn swapchain_should_close(Self, UInt64) -> Bool = _
+  fn swapchain_is_fullscreen(Self, UInt64) -> Bool = _
+  fn swapchain_set_fullscreen(Self, UInt64, Bool) -> Unit = _
+  fn swapchain_set_title(Self, UInt64, String) -> Unit = _
+  fn swapchain_poll_events(Self, UInt64) -> Array[@plat.Event] = _
+  fn swapchain_mouse_pos(Self, UInt64) -> (Double, Double) = _
+  fn swapchain_is_mouse_down(Self, UInt64, @plat.MouseButton) -> Bool = _
+  fn swapchain_set_cursor_mode(Self, UInt64, @plat.CursorMode) -> Unit = _
+  fn swapchain_set_cursor_shape(Self, UInt64, @plat.CursorShape) -> Unit = _
+  fn swapchain_clipboard_text(Self, UInt64) -> String = _
+  fn swapchain_set_clipboard_text(Self, UInt64, String) -> Unit = _
+  fn swapchain_window(Self, UInt64) -> UInt64 = _
+  fn swapchain_sync_size(Self, UInt64) -> Int32 = _
+  fn swapchain_begin_frame(Self, UInt64) -> UInt64 = _
+  fn swapchain_begin_frame_commands(Self, UInt64) -> UInt64 = _
+  fn swapchain_end_frame(Self, UInt64, UInt64) -> Int32 = _
+  fn swapchain_present_texture(Self, UInt64, UInt64) -> Int32 = _
+  fn swapchain_readback(Self, UInt64) -> FixedArray[Byte] = _
+  fn swapchain_create_pipeline_desc(Self, UInt64, @types.PipelineDesc) -> UInt64 = _
+  fn swapchain_create_mesh_pipeline(Self, UInt64, @types.MeshPipelineDesc) -> UInt64 = _
+  fn swapchain_time(Self) -> Double = _
+  fn swapchain_wait_events(Self, Int32) -> Unit = _
+  fn device_create_buffer_usage(Self, UInt64, Int32, @types.BufferUsage, @types.MemoryLocation) -> UInt64 = _
+  fn buffer_destroy(Self, UInt64) -> Unit = _
+  fn buffer_size(Self, UInt64) -> Int32 = _
+  fn buffer_upload_bytes(Self, UInt64, Bytes, Int32, Int32) -> Int32 = _
+  fn buffer_upload_floats(Self, UInt64, FixedArray[Float], Int32, Int32) -> Int32 = _
+  fn buffer_upload_uint32(Self, UInt64, FixedArray[UInt32], Int32, Int32) -> Int32 = _
+  fn buffer_upload_uint16(Self, UInt64, FixedArray[UInt16], Int32, Int32) -> Int32 = _
+  fn buffer_upload_mat4(Self, UInt64, @tycho_math.Mat4, Int32) -> Int32 = _
+  fn buffer_download(Self, UInt64, FixedArray[Bytes]) -> Int32 = _
+  fn device_create_texture_desc(Self, UInt64, @types.TextureDesc, Bytes) -> UInt64 = _
+  fn device_create_texture_mipmapped(Self, UInt64, Int32, Int32, @types.TextureFormat, Bytes) -> UInt64 = _
+  fn device_create_texture_array(Self, UInt64, Int32, Int32, Int32, @types.TextureFormat, Bytes) -> UInt64 = _
+  fn device_create_cubemap(Self, UInt64, Int32, @types.TextureFormat, Array[Bytes]) -> UInt64 = _
+  fn device_create_cubemap_mipmapped(Self, UInt64, Int32, @types.TextureFormat, Array[Array[Bytes]]) -> UInt64 = _
+  fn texture_destroy(Self, UInt64) -> Unit = _
+  fn texture_width(Self, UInt64) -> Int32 = _
+  fn texture_height(Self, UInt64) -> Int32 = _
+  fn texture_layers(Self, UInt64) -> Int32 = _
+  fn texture_mip_levels(Self, UInt64) -> Int32 = _
+  fn texture_format(Self, UInt64) -> @types.TextureFormat = _
+  fn texture_upload_subregion(Self, UInt64, Int32, Int32, Int32, Int32, Bytes, Int32, Int32) -> Int32 = _
+  fn texture_readback(Self, UInt64, FixedArray[FixedArray[Byte]]) -> Int32 = _
+  fn texture_readback_mip(Self, UInt64, Int32, FixedArray[FixedArray[Byte]]) -> Int32 = _
+  fn device_create_sampler_desc(Self, UInt64, @types.SamplerDesc) -> UInt64 = _
+  fn sampler_destroy(Self, UInt64) -> Unit = _
+  fn device_create_graphics_pipeline(Self, UInt64, @types.PipelineDesc) -> UInt64 = _
+  fn device_create_compute_pipeline(Self, UInt64, FixedArray[UInt32], Int32, Int32, Int32, Int32, Int32) -> UInt64 = _
+  fn device_create_compute_pipeline_auto(Self, UInt64, FixedArray[UInt32]) -> UInt64 = _
+  fn device_create_mesh_pipeline(Self, UInt64, @types.MeshPipelineDesc) -> UInt64 = _
+  fn pipeline_destroy(Self, UInt64) -> Unit = _
+  fn device_begin_commands(Self, UInt64) -> UInt64 = _
+  fn device_end_commands(Self, UInt64, UInt64) -> Int32 = _
+  fn device_submit_commands(Self, UInt64, UInt64, UInt64) -> Int32 = _
+  fn device_create_fence(Self, UInt64, Bool) -> UInt64 = _
+  fn fence_destroy(Self, UInt64) -> Unit = _
+  fn fence_wait(Self, UInt64) -> Unit = _
+  fn fence_reset(Self, UInt64) -> Unit = _
+  fn command_buffer_first_error(Self, UInt64) -> String? = _
+  fn command_buffer_frame_slot(Self, UInt64) -> Int32 = _
+  fn command_buffer_begin_render_pass(Self, UInt64, Array[@types.RenderTargetDesc], @types.DepthTargetDesc) -> Int32 = _
+  fn command_buffer_end_render_pass(Self, UInt64) -> Unit = _
+  fn command_buffer_begin_swapchain_pass(Self, UInt64, UInt64, @types.LoadOp, @types.ClearColor) -> Unit = _
+  fn command_buffer_end_swapchain_pass(Self, UInt64) -> Unit = _
+  fn command_buffer_bind_pipeline(Self, UInt64, UInt64) -> Unit = _
+  fn command_buffer_bind_vertex(Self, UInt64, Int32, UInt64, Int32) -> Unit = _
+  fn command_buffer_bind_index(Self, UInt64, UInt64, @types.IndexType, Int32) -> Unit = _
+  fn command_buffer_bind_uniform(Self, UInt64, UInt64, Int32, UInt64, Int32, Int32) -> Unit = _
+  fn command_buffer_bind_texture(Self, UInt64, UInt64, Int32, UInt64, UInt64) -> Unit = _
+  fn command_buffer_bind_storage(Self, UInt64, UInt64, Int32, UInt64, Int32, Int32) -> Unit = _
+  fn command_buffer_bind_storage_image(Self, UInt64, UInt64, Int32, UInt64) -> Unit = _
+  fn command_buffer_bind_bindless_heap(Self, UInt64, UInt64, UInt64, Int32) -> Unit = _
+  fn command_buffer_bind_accel_struct(Self, UInt64, UInt64, Int32, UInt64) -> Unit = _
+  fn command_buffer_set_viewport(Self, UInt64, Float, Float, Float, Float) -> Unit = _
+  fn command_buffer_set_scissor(Self, UInt64, Int32, Int32, Int32, Int32) -> Unit = _
+  fn command_buffer_set_stencil_reference(Self, UInt64, Int32) -> Unit = _
+  fn command_buffer_push_constants_bytes(Self, UInt64, UInt64, Bytes, Int32) -> Unit = _
+  fn command_buffer_push_constants_floats(Self, UInt64, UInt64, FixedArray[Float], Int32) -> Unit = _
+  fn command_buffer_push_constants_mat4(Self, UInt64, UInt64, @tycho_math.Mat4, Int32) -> Unit = _
+  fn command_buffer_draw(Self, UInt64, Int32, Int32) -> Unit = _
+  fn command_buffer_draw_instanced(Self, UInt64, Int32, Int32, Int32, Int32) -> Unit = _
+  fn command_buffer_draw_indexed(Self, UInt64, Int32, Int32) -> Unit = _
+  fn command_buffer_draw_indexed_full(Self, UInt64, Int32, Int32, Int32, Int32, Int32) -> Unit = _
+  fn command_buffer_draw_indirect(Self, UInt64, UInt64, Int32, Int32, Int32) -> Unit = _
+  fn command_buffer_draw_indexed_indirect(Self, UInt64, UInt64, Int32, Int32, Int32) -> Unit = _
+  fn command_buffer_draw_indirect_count(Self, UInt64, UInt64, UInt64, Int32, Int32, Int32, Int32) -> Unit = _
+  fn command_buffer_draw_indexed_indirect_count(Self, UInt64, UInt64, UInt64, Int32, Int32, Int32, Int32) -> Unit = _
+  fn command_buffer_draw_mesh_tasks(Self, UInt64, Int32, Int32, Int32) -> Unit = _
+  fn command_buffer_draw_mesh_tasks_indirect(Self, UInt64, UInt64, Int32, Int32, Int32) -> Unit = _
+  fn command_buffer_dispatch(Self, UInt64, Int32, Int32, Int32) -> Unit = _
+  fn command_buffer_dispatch_indirect(Self, UInt64, UInt64, Int32) -> Unit = _
+  fn command_buffer_copy_buffer(Self, UInt64, UInt64, UInt64, Int32) -> Unit = _
+  fn command_buffer_blit_texture(Self, UInt64, UInt64, UInt64, @types.Filter) -> Unit = _
+  fn command_buffer_blit_to_swapchain(Self, UInt64, UInt64, UInt64) -> Unit = _
+  fn command_buffer_transition_for_sampling(Self, UInt64, UInt64) -> Unit = _
+  fn command_buffer_transition_for_compute(Self, UInt64, UInt64) -> Unit = _
+  fn command_buffer_barrier(Self, UInt64) -> Unit = _
+  fn command_buffer_reset_timestamps(Self, UInt64, UInt64) -> Unit = _
+  fn command_buffer_write_timestamp(Self, UInt64, UInt64, Int32, Bool) -> Unit = _
+  fn device_create_timestamp_pool(Self, UInt64, Int32) -> UInt64 = _
+  fn timestamp_pool_destroy(Self, UInt64) -> Unit = _
+  fn timestamp_pool_resolve_ns(Self, UInt64, FixedArray[FixedArray[Double]]) -> Int32 = _
+  fn timestamp_pool_elapsed_ms(Self, UInt64, Int32, Int32, FixedArray[Double]) -> Int32 = _
+  fn device_create_bindless_heap(Self, UInt64, Int32) -> UInt64 = _
+  fn bindless_heap_destroy(Self, UInt64) -> Unit = _
+  fn bindless_heap_register_texture(Self, UInt64, UInt64, UInt64, FixedArray[Int32]) -> Int32 = _
+  fn bindless_heap_unregister_texture(Self, UInt64, Int32) -> Unit = _
+  fn device_create_blas(Self, UInt64, Array[@types.RayGeometryDesc]) -> UInt64 = _
+  fn device_create_tlas(Self, UInt64, Array[@types.RayInstanceDesc]) -> UInt64 = _
+  fn accel_struct_destroy(Self, UInt64) -> Unit = _
+}

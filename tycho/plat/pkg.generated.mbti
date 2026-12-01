@@ -57,6 +57,13 @@ pub(all) enum Event {
   ImePreeditClear
   ImeCommit(String)
   ImeCancel
+  TouchDown(Int32, Int32, Int32)
+  TouchMove(Int32, Int32, Int32)
+  TouchUp(Int32, Int32, Int32)
+  SurfaceCreated
+  SurfaceDestroyed
+  AppSuspended
+  AppResumed
 }
 
 #derive(Eq, @debug.Debug)
@@ -195,7 +202,12 @@ pub(all) struct Target {
   window_system : WindowSystem
 }
 pub fn Target::current() -> Self
+pub fn Target::is_mobile(Self) -> Bool
+pub fn Target::supports_dx12(Self) -> Bool
+pub fn Target::supports_metal(Self) -> Bool
 pub fn Target::supports_vulkan(Self) -> Bool
+pub fn Target::supports_webgpu(Self) -> Bool
+pub fn Target::uses_external_surface(Self) -> Bool
 
 pub struct Window {
   // private fields

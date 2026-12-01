@@ -1,0 +1,16 @@
+import {
+  "laplaceliu/tycho/rhi/driver" @driver,
+  "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho/plat" @tycho_plat,
+  "laplaceliu/tycho_vulkan" @vk,
+  "laplaceliu/tycho_window" @win,
+  "laplaceliu/tycho_window/wsi" @wsi,
+  "laplaceliu/tycho_shader/reflect" @reflect,
+}
+
+// Isolated Vulkan 1.3 driver (Linux X11/Wayland, Windows Win32, macOS MoltenVK,
+// and planned Android ANativeWindow).
+//
+// Zero dependency on DX12 or WebGPU. Implements `@driver.RhiDriver`.
+pkgtype(kind: "library")
+supported_targets = "native"

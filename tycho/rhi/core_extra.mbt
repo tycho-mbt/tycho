@@ -99,9 +99,26 @@ pub fn CommandBuffer::swapchain_pass(
 /// over; `Dxil` is reported honestly so a renderer that only ships SPIR-V and
 /// WGSL can refuse instead of submitting the wrong bytes.
 pub fn Device::shader_language(self : Device) -> @types.ShaderLanguage {
-  match self.backend() {
-    @types.BackendKind::Vulkan => @types.ShaderLanguage::SpirV
-    @types.BackendKind::WebGpu => @types.ShaderLanguage::Wgsl
-    @types.BackendKind::Dx12 => @types.ShaderLanguage::Dxil
+  self.backend().shader_language()
+}
+
+///|
+/// Convert a platform `@tycho_plat.Surface` (desktop window, iOS `CAMetalLayer`,
+/// Android `ANativeWindow`, or web canvas) into an L1 `@types.ExternalSurface`
+/// suitable for `SwapchainDesc::new(..., external_surface=...)`.
+pub fn external_surface_from_plat(
+  surface : @tycho_plat.Surface,
+) -> @types.ExternalSurface {
+  let kind = match surface.kind {
+    @tycho_plat.SurfaceKind::Xlib => @types.ExternalSurfaceKind::Xlib
+    @tycho_plat.SurfaceKind::Xcb => @types.ExternalSurfaceKind::Xcb
+    @tycho_plat.SurfaceKind::Wayland => @types.ExternalSurfaceKind::Wayland
+    @tycho_plat.SurfaceKind::Win32 => @types.ExternalSurfaceKind::Win32
+    @tycho_plat.SurfaceKind::Metal => @types.ExternalSurfaceKind::MetalLayer
+    @tycho_plat.SurfaceKind::Android =>
+      @types.ExternalSurfaceKind::AndroidNativeWindow
+    @tycho_plat.SurfaceKind::CanvasGpu => @types.ExternalSurfaceKind::WebCanvas
+    @tycho_plat.SurfaceKind::Headless => @types.ExternalSurfaceKind::Headless
   }
+  @types.ExternalSurface::new(kind, surface.a, surface.b)
 }

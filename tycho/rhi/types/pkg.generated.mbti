@@ -24,7 +24,10 @@ pub(all) enum BackendKind {
   Vulkan
   Dx12
   WebGpu
+  Metal
 }
+pub fn BackendKind::name(Self) -> String
+pub fn BackendKind::shader_language(Self) -> ShaderLanguage
 
 #derive(Eq, @debug.Debug)
 pub(all) struct BindingLayout {
@@ -203,6 +206,26 @@ pub(all) struct DeviceDesc {
 pub fn DeviceDesc::new(String, validation? : Bool, headless? : Bool, pipeline_cache? : Bytes, backend? : BackendKind) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ExternalSurface {
+  kind : ExternalSurfaceKind
+  display : UInt64
+  handle : UInt64
+}
+pub fn ExternalSurface::new(ExternalSurfaceKind, UInt64, UInt64) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExternalSurfaceKind {
+  Xlib
+  Xcb
+  Wayland
+  Win32
+  MetalLayer
+  AndroidNativeWindow
+  WebCanvas
+  Headless
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Filter {
   Nearest
   Linear
@@ -371,6 +394,7 @@ pub(all) enum ShaderLanguage {
   SpirV
   Wgsl
   Dxil
+  Msl
 }
 
 pub(all) struct StencilFaceState {
@@ -417,8 +441,9 @@ pub(all) struct SwapchainDesc {
   clear_color : ClearColor
   enable_readback : Bool
   present_mode : PresentMode
+  external_surface : ExternalSurface?
 }
-pub fn SwapchainDesc::new(String, Int32, Int32, depth? : Bool, depth_format? : TextureFormat, clear_color? : ClearColor, enable_readback? : Bool, present_mode? : PresentMode) -> Self
+pub fn SwapchainDesc::new(String, Int32, Int32, depth? : Bool, depth_format? : TextureFormat, clear_color? : ClearColor, enable_readback? : Bool, present_mode? : PresentMode, external_surface? : ExternalSurface) -> Self
 
 pub(all) struct TextureDesc {
   width : Int32

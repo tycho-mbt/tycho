@@ -1,0 +1,11 @@
+import {
+  "laplaceliu/tycho/rhi/driver" @driver,
+  "laplaceliu/tycho/rhi/types" @types,
+}
+
+// Planned native Metal driver seam (macOS & iOS).
+//
+// Isolated from Vulkan, DX12, and WebGPU so that adding the Objective-C/Metal
+// binding module (`laplaceliu/tycho_metal`) later only touches this package.
+pkgtype(kind: "library")
+supported_targets = "native"

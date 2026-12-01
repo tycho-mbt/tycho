@@ -1,5 +1,7 @@
 # Tycho Architecture
 
+> For the multi-target (`native` + `js`) rendering backend matrix, isolated `RhiDriver` / `DriverRouter` architecture, and planned **Metal / iOS / Android** extension seams, see [docs/backend-matrix.md](backend-matrix.md).
+
 Tycho is a pure-MoonBit native Vulkan & RHI graphics stack designed so downstream applications import only `"laplaceliu/tycho" @tycho` (or `"laplaceliu/tycho_vulkan" @vk`) with **zero user C** and **zero LunarG Vulkan SDK build dependency**.
 
 ## Workspace Module Graph

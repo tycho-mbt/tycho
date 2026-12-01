@@ -1,0 +1,17 @@
+import {
+  "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho/plat" @tycho_plat,
+  "laplaceliu/tycho_math" @tycho_math,
+}
+
+// L1.5 target-agnostic driver contract and tagged-handle router.
+//
+// Concrete backends (Vulkan, DX12, WebGPU-native, WebGPU-js, planned Metal)
+// each live in their own isolated subpackage and implement `RhiDriver`. The
+// virtual backend shims (`rhi/backend/native` and `rhi/backend/js`) simply
+// register their drivers into a `DriverRouter` and forward the ABI.
+pkgtype(kind: "library")
+
+options(overrides: [
+  "laplaceliu/tycho/plat/backend/native",
+])

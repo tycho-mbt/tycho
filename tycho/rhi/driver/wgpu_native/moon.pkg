@@ -1,0 +1,14 @@
+import {
+  "laplaceliu/tycho/rhi/driver" @driver,
+  "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho/plat" @tycho_plat,
+  "laplaceliu/tycho_webgpu" @wgpu,
+  "laplaceliu/tycho_window" @win,
+}
+
+// Isolated WebGPU-native driver (`wgpu-native` / Dawn).
+//
+// Zero dependency on Vulkan or DX12. Implements `@driver.RhiDriver` with its
+// own recycled `SlotTable` resource registries.
+pkgtype(kind: "library")
+supported_targets = "native"

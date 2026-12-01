@@ -468,7 +468,7 @@ def gate_matrix_cells() -> list[str]:
         backend = cell.get("backend")
         if target not in {"native", "js"}:
             errors.append(f"matrix-cells: {label} has target {target!r}, expected native or js")
-        if backend not in {"Vulkan", "Dx12", "WebGpu"}:
+        if backend not in {"Vulkan", "Dx12", "WebGpu", "Metal"}:
             errors.append(f"matrix-cells: {label} has backend {backend!r}")
         key = (target, backend)
         if key in seen:
@@ -490,6 +490,93 @@ def gate_matrix_cells() -> list[str]:
                 continue
             if not (ROOT / rel / "moon.pkg").is_file():
                 errors.append(f"matrix-cells: {label} {field} '{rel}' is not a package")
+        driver_rel = cell.get("driver")
+        if driver_rel and not (ROOT / driver_rel / "moon.pkg").is_file():
+            errors.append(f"matrix-cells: {label} driver '{driver_rel}' is not a package")
+    return errors
+
+
+# --------------------------------------------------------------------------- #
+# driver-isolation (Backend Matrix v2)
+# --------------------------------------------------------------------------- #
+#
+# Enforces the structural boundary that keeps backends decoupled:
+#   1. `tycho/rhi/driver` (L1.5 contract + DriverRouter) is target-agnostic and
+#      must never import any concrete graphics API or native windowing package.
+#   2. Thin virtual shims (`tycho/rhi/backend/{native,js}`) must only wire
+#      drivers into `DriverRouter` and never import graphics APIs directly.
+#   3. Every isolated driver package (`tycho/rhi/driver/*`) may only touch its
+#      own graphics API — never a sibling backend's API bindings.
+
+_ALL_API_DEPS = {
+    "laplaceliu/tycho_vulkan",
+    "laplaceliu/tycho_dx12",
+    "laplaceliu/tycho_webgpu",
+    "laplaceliu/tycho_metal",
+    "laplaceliu/tycho_window",
+    "laplaceliu/tycho_window/wsi",
+}
+
+_DRIVER_FORBIDDEN_APIS = {
+    "tycho/rhi/driver/vulkan": {
+        "laplaceliu/tycho_dx12",
+        "laplaceliu/tycho_webgpu",
+        "laplaceliu/tycho_metal",
+    },
+    "tycho/rhi/driver/dx12": {
+        "laplaceliu/tycho_vulkan",
+        "laplaceliu/tycho_webgpu",
+        "laplaceliu/tycho_metal",
+    },
+    "tycho/rhi/driver/wgpu_native": {
+        "laplaceliu/tycho_vulkan",
+        "laplaceliu/tycho_dx12",
+        "laplaceliu/tycho_metal",
+    },
+    "tycho/rhi/driver/wgpu_js": _ALL_API_DEPS,
+    "tycho/rhi/driver/metal": {
+        "laplaceliu/tycho_vulkan",
+        "laplaceliu/tycho_dx12",
+        "laplaceliu/tycho_webgpu",
+    },
+}
+
+
+def gate_driver_isolation() -> list[str]:
+    errors: list[str] = []
+
+    # 1. L1.5 driver contract + router stays graphics-API and target-agnostic.
+    for dep in _imports(_pkg_file("tycho/rhi/driver")):
+        if dep in _ALL_API_DEPS:
+            errors.append(
+                f"ISOLATION: tycho/rhi/driver must stay API-agnostic but imports '{dep}'"
+            )
+
+    # 2. Thin virtual shims only register isolated drivers into DriverRouter.
+    for shim in ("tycho/rhi/backend/native", "tycho/rhi/backend/js"):
+        for dep in _imports(_pkg_file(shim)):
+            if dep in _ALL_API_DEPS:
+                errors.append(
+                    f"ISOLATION: {shim} is a thin router shim and must not directly import '{dep}'"
+                )
+
+    # 3. Each isolated driver never imports a sibling backend's API.
+    for drv, forbidden in _DRIVER_FORBIDDEN_APIS.items():
+        pkg = _pkg_file(drv)
+        if not pkg.is_file():
+            errors.append(f"ISOLATION: expected isolated driver package '{drv}' is missing")
+            continue
+        for dep in _imports(pkg):
+            if dep in forbidden:
+                errors.append(
+                    f"ISOLATION: {drv} leaks sibling graphics API '{dep}'"
+                )
+
+    # 4. JS driver must declare `supported_targets = "js"`.
+    js_drv = _pkg_file("tycho/rhi/driver/wgpu_js")
+    if js_drv.is_file() and 'supported_targets = "js"' not in read(js_drv):
+        errors.append('ISOLATION: tycho/rhi/driver/wgpu_js must declare supported_targets = "js"')
+
     return errors
 
 
@@ -502,6 +589,7 @@ GATES = {
     "math-layering": gate_math_layering,
     "3d-layering": gate_3d_layering,
     "rhi-layering": gate_rhi_layering,
+    "driver-isolation": gate_driver_isolation,
     "example-overrides": gate_example_overrides,
     "rhi-reexport": gate_rhi_reexport,
     "matrix-cells": gate_matrix_cells,

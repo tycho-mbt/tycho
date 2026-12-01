@@ -13,6 +13,28 @@ pub(all) enum BackendKind {
   Vulkan
   Dx12
   WebGpu
+  /// Apple Metal (macOS / iOS). Planned native driver seam.
+  Metal
+}
+
+///|
+pub fn BackendKind::name(self : BackendKind) -> String {
+  match self {
+    BackendKind::Vulkan => "vulkan"
+    BackendKind::Dx12 => "dx12"
+    BackendKind::WebGpu => "webgpu"
+    BackendKind::Metal => "metal"
+  }
+}
+
+///|
+pub fn BackendKind::shader_language(self : BackendKind) -> ShaderLanguage {
+  match self {
+    BackendKind::Vulkan => ShaderLanguage::SpirV
+    BackendKind::Dx12 => ShaderLanguage::Dxil
+    BackendKind::WebGpu => ShaderLanguage::Wgsl
+    BackendKind::Metal => ShaderLanguage::Msl
+  }
 }
 
 ///|
@@ -125,6 +147,8 @@ pub(all) enum ShaderLanguage {
   SpirV
   Wgsl
   Dxil
+  /// Metal Shading Language (macOS / iOS).
+  Msl
 }
 
 ///|
@@ -1319,6 +1343,51 @@ pub fn MeshPipelineDesc::new(
 }
 
 ///|
+/// Native surface kind for externally owned surfaces (iOS `CAMetalLayer`,
+/// Android `ANativeWindow`, embedded desktop windows, or an existing web
+/// canvas). Pure L1 data so `rhi/types` stays independent of `plat`.
+#derive(Eq, Debug)
+pub(all) enum ExternalSurfaceKind {
+  Xlib
+  Xcb
+  Wayland
+  Win32
+  /// `CAMetalLayer*` on macOS / iOS (UIKit).
+  MetalLayer
+  /// `ANativeWindow*` on Android (NDK).
+  AndroidNativeWindow
+  /// Browser canvas registry id on the JS target.
+  WebCanvas
+  Headless
+}
+
+///|
+/// Host-owned surface handle passed into `SwapchainDesc` when the OS/app owns
+/// window creation (mandatory on iOS/Android, optional on desktop/web).
+/// `display` / `handle` meanings match `ExternalSurfaceKind`:
+/// - `Xlib`: `(Display*, Window)`
+/// - `Wayland`: `(wl_display*, wl_surface*)`
+/// - `Win32`: `(HINSTANCE, HWND)`
+/// - `MetalLayer`: `(0, CAMetalLayer*)`
+/// - `AndroidNativeWindow`: `(0, ANativeWindow*)`
+/// - `WebCanvas`: `(canvas_id, 0)`
+#derive(Eq, Debug)
+pub(all) struct ExternalSurface {
+  kind : ExternalSurfaceKind
+  display : UInt64
+  handle : UInt64
+}
+
+///|
+pub fn ExternalSurface::new(
+  kind : ExternalSurfaceKind,
+  display : UInt64,
+  handle : UInt64,
+) -> ExternalSurface {
+  { kind, display, handle }
+}
+
+///|
 pub(all) struct SwapchainDesc {
   title : String
   width : Int
@@ -1328,6 +1397,9 @@ pub(all) struct SwapchainDesc {
   clear_color : ClearColor
   enable_readback : Bool
   present_mode : PresentMode
+  /// Optional host-owned native surface (for iOS UIKit, Android NDK, or
+  /// embedded views). When `None`, the backend creates its own window/canvas.
+  external_surface : ExternalSurface?
 }
 
 ///|
@@ -1340,6 +1412,7 @@ pub fn SwapchainDesc::new(
   clear_color? : ClearColor = ClearColor::black(),
   enable_readback? : Bool = false,
   present_mode? : PresentMode = PresentMode::Fifo,
+  external_surface? : ExternalSurface,
 ) -> SwapchainDesc {
   {
     title,
@@ -1350,6 +1423,7 @@ pub fn SwapchainDesc::new(
     clear_color,
     enable_readback,
     present_mode,
+    external_surface,
   }
 }
 

@@ -1,20 +1,20 @@
 import {
   "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho/rhi/driver" @driver,
+  "laplaceliu/tycho/rhi/driver/vulkan" @vk_drv,
+  "laplaceliu/tycho/rhi/driver/dx12" @dx12_drv,
+  "laplaceliu/tycho/rhi/driver/wgpu_native" @wgpu_drv,
+  "laplaceliu/tycho/rhi/driver/metal" @metal_drv,
   "laplaceliu/tycho/plat" @tycho_plat,
   "laplaceliu/tycho_math" @tycho_math,
-  "laplaceliu/tycho_vulkan" @vk,
-  "laplaceliu/tycho_window" @win,
-  "laplaceliu/tycho_window/wsi" @wsi,
-  "laplaceliu/tycho_webgpu" @wgpu,
 }
 
-// Native implementation of the RHI backend ABI.
+// Thin virtual-package shim for the native compilation target.
 //
-// A virtual package has exactly one implementation per build, so the three
-// BackendKind values cannot each get their own impl package: this package serves
-// all of them and dispatches on DeviceDesc.backend. Vulkan is ported; DX12 and
-// WebGPU still answer with an explicit "not ported" error instead of silently
-// building a Vulkan device.
+// Each concrete native graphics API lives in its own isolated package under
+// `tycho/rhi/driver/*` and implements `@driver.RhiDriver`. This package has
+// zero direct dependency on Vulkan, DX12, WebGPU, or window FFI bindings —
+// it simply registers the native drivers into the shared `DriverRouter`.
 virtual(implement: "laplaceliu/tycho/rhi/backend")
 supported_targets = "native"
 

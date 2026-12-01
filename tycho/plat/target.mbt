@@ -83,6 +83,38 @@ pub fn Target::supports_vulkan(self : Target) -> Bool {
 }
 
 ///|
+/// Whether Direct3D 12 can exist on this OS.
+pub fn Target::supports_dx12(self : Target) -> Bool {
+  self.os == Os::Windows
+}
+
+///|
+/// Whether Apple Metal can exist on this OS (macOS / iOS).
+pub fn Target::supports_metal(self : Target) -> Bool {
+  self.os == Os::MacOS || self.os == Os::IOS
+}
+
+///|
+/// Whether WebGPU (browser or wgpu-native / Dawn) is part of the target matrix.
+pub fn Target::supports_webgpu(self : Target) -> Bool {
+  self.os != Os::Android && self.os != Os::IOS
+}
+
+///|
+/// Whether this target is a mobile OS (iOS / Android) with host-driven
+/// lifecycle and touch input.
+pub fn Target::is_mobile(self : Target) -> Bool {
+  self.os == Os::IOS || self.os == Os::Android
+}
+
+///|
+/// Whether the OS owns the render surface (`CAMetalLayer` on iOS,
+/// `ANativeWindow` on Android) rather than the engine creating a desktop window.
+pub fn Target::uses_external_surface(self : Target) -> Bool {
+  self.os == Os::IOS || self.os == Os::Android
+}
+
+///|
 pub fn Os::name(self : Os) -> String {
   match self {
     Linux => "linux"

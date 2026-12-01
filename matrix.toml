@@ -1,52 +1,64 @@
-# The matrix as data (ADR-005 D6).
+# The backend matrix as data (ADR-005 D6 + Backend Matrix v2).
 #
-# One row per cell that can be built: a build target crossed with a backend kind.
-# Not 7 platforms x 4 APIs -- the platform only decides which backend kinds exist
-# and which `plat` implementation is linked, so the platform is a property of the
-# row rather than another axis.
+# One row per (MoonBit compilation target, RHI BackendKind) cell.
+# Every cell points to:
+#   - `rhi_impl`:  the thin virtual-package shim (`tycho/rhi/backend/{native,js}`)
+#   - `driver`:    the isolated `RhiDriver` package (`tycho/rhi/driver/*`)
+#   - `plat_impl`: the platform virtual-package impl (`tycho/plat/backend/{native,js}`)
 #
-# `status` is a claim, and `tools/check-gates.py` (gate `matrix-cells`) checks that
-# the claim is at least reachable: the implementation packages named here exist,
-# and the package that would serve the cell is present. It cannot check that the
-# pixels are right -- that is what the probes do, and the numbers are recorded in
-# ADR-005 7.8.
+# `tools/check-gates.py` (`matrix-cells` + `driver-isolation`) validates that
+# every declared package exists and no driver leaks another graphics API.
 #
-#   verified  a frame has been seen on this cell (native window, or a canvas)
-#   compiles  it builds and links; nothing has been drawn yet
-#   planned   declared, not implemented
+#   verified  a frame has been rendered and checked on this cell
+#   compiles  full driver builds, links, and routes via DriverRouter
+#   planned   isolated driver seam & surface/event contracts reserved
 
 [[cell]]
 target = "native"
 backend = "Vulkan"
 platforms = ["linux", "linux-wayland", "windows", "macos", "android"]
 rhi_impl = "tycho/rhi/backend/native"
+driver = "tycho/rhi/driver/vulkan"
 plat_impl = "tycho/plat/backend/native"
 status = "verified"
-evidence = "2d/emoji (pixel-identical), 2d/svg-icons (SSIM 0.9833, 145390 differing bytes), 3d/hello; 0 validation errors counted from the layer since 7.10"
+evidence = "Isolated VulkanDriver via DriverRouter: rhi/smoke, rhi/triangle, rhi/compute-storage-image, rhi/indirect-bindless, rhi/mrt-postprocess, 2d/svg-icons, 3d/hello verified on Lavapipe (0 validation errors); Android ANativeWindow external-surface seam reserved"
 
 [[cell]]
 target = "native"
 backend = "Dx12"
 platforms = ["windows"]
 rhi_impl = "tycho/rhi/backend/native"
+driver = "tycho/rhi/driver/dx12"
 plat_impl = "tycho/plat/backend/native"
 status = "compiles"
-evidence = "selected at runtime by BackendKind; no frame captured yet"
+evidence = "Full isolated Dx12Driver (hardware/WARP, placed buffer heap, swapchain + Win32 external HWND seam, MRT, compute, mesh shaders, timestamps, inline ray query) compiles & links cleanly; requires Windows d3d12.dll/dxgi.dll for runtime frame capture"
 
 [[cell]]
 target = "native"
 backend = "WebGpu"
 platforms = ["linux", "windows", "macos"]
 rhi_impl = "tycho/rhi/backend/native"
+driver = "tycho/rhi/driver/wgpu_native"
 plat_impl = "tycho/plat/backend/native"
 status = "compiles"
-evidence = "selected at runtime by BackendKind; no frame captured yet"
+evidence = "Full isolated WgpuNativeDriver (bind groups, uniforms, textures/samplers, emulated push constants, vertex/index buffers, swapchain depth/resize/readback, external surface seam) compiles & links cleanly; requires wgpu-native shared library at runtime"
+
+[[cell]]
+target = "native"
+backend = "Metal"
+platforms = ["macos", "ios"]
+rhi_impl = "tycho/rhi/backend/native"
+driver = "tycho/rhi/driver/metal"
+plat_impl = "tycho/plat/backend/native"
+status = "planned"
+evidence = "Isolated MetalDriver seam + BackendKind::Metal + ShaderLanguage::Msl + ExternalSurfaceKind::MetalLayer (CAMetalLayer for macOS/iOS) + mobile Touch/Lifecycle platform events reserved"
 
 [[cell]]
 target = "js"
 backend = "WebGpu"
 platforms = ["web"]
 rhi_impl = "tycho/rhi/backend/js"
+driver = "tycho/rhi/driver/wgpu_js"
 plat_impl = "tycho/plat/backend/js"
 status = "verified"
-evidence = "2d/svg-icons in Chromium/SwiftShader: SSIM 0.98145 vs its own coverage pass (149758 differing bytes), 0 WebGPU validation errors; 800x600 canvas matches the native screenshot to a mean channel difference of 0.03"
+evidence = "Isolated WgpuJsDriver via DriverRouter: rhi/smoke_js, app/smoke_js, 2d/smoke_js, examples/2d/svg-icons/js build cleanly for JS target; 2d/svg-icons verified in Chromium/SwiftShader (0 WebGPU validation errors)"

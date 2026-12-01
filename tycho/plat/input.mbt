@@ -352,6 +352,19 @@ pub(all) enum Event {
   ImePreeditClear
   ImeCommit(String)
   ImeCancel
+  // Mobile touch and lifecycle events reserved for iOS (UIKit) and Android (NDK).
+  /// `(pointer_id, x, y)` in logical surface coordinates.
+  TouchDown(Int, Int, Int)
+  TouchMove(Int, Int, Int)
+  TouchUp(Int, Int, Int)
+  /// OS surface became available (e.g. Android `onNativeWindowCreated`, iOS view attach).
+  SurfaceCreated
+  /// OS surface is being torn down (e.g. Android `onNativeWindowDestroyed`); drop swapchain.
+  SurfaceDestroyed
+  /// App entered background; pause rendering and release transient GPU work.
+  AppSuspended
+  /// App returned to foreground.
+  AppResumed
 }
 
 ///|
@@ -380,6 +393,13 @@ pub fn event_from_code(kind : Int, a : Int, b : Int, c : Int) -> Event {
       Event::ImeCommit(ch.to_string())
     }
     14 => Event::ImeCancel
+    15 => Event::TouchDown(a, b, c)
+    16 => Event::TouchMove(a, b, c)
+    17 => Event::TouchUp(a, b, c)
+    18 => Event::SurfaceCreated
+    19 => Event::SurfaceDestroyed
+    20 => Event::AppSuspended
+    21 => Event::AppResumed
     _ => Event::CloseRequested
   }
 }

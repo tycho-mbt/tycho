@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "laplaceliu/tycho/rhi/driver/dx12"
+
+import {
+  "laplaceliu/tycho/plat",
+  "laplaceliu/tycho/rhi/driver",
+  "laplaceliu/tycho/rhi/types",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Dx12Driver {
+  // private fields
+}
+pub fn Dx12Driver::new() -> Self
+pub impl @driver.RhiDriver for Dx12Driver
+
+// Type aliases
+
+// Traits

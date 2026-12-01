@@ -1,0 +1,14 @@
+import {
+  "laplaceliu/tycho/rhi/driver" @driver,
+  "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho/plat" @tycho_plat,
+  "laplaceliu/tycho_dx12" @d3d12,
+  "laplaceliu/tycho_window" @win,
+}
+
+// Isolated Direct3D 12 driver (Windows, hardware & WARP).
+//
+// Zero dependency on Vulkan or WebGPU. Implements `@driver.RhiDriver` with its
+// own recycled `SlotTable` resource registries and shared `@driver.RegionPool`.
+pkgtype(kind: "library")
+supported_targets = "native"

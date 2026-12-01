@@ -32,6 +32,8 @@ pub using @types {
   type DepthTargetDesc,
   type DeviceCapabilities,
   type DeviceDesc,
+  type ExternalSurface,
+  type ExternalSurfaceKind,
   type Filter,
   type FrontFace,
   type IndexType,

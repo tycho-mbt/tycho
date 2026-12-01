@@ -1025,20 +1025,58 @@ fn wgpu_pipeline_diag_probe() -> Unit {
   }
 }
 
+fn timestamp_probe() -> Unit {
+  let desc = @types.DeviceDesc::new("tycho-rhi-timestamps", headless=true)
+  try {
+    let dev = @rhi.Device::new_desc(desc)
+    let pool = dev.create_timestamp_pool(2)
+    let cmd = dev.begin_commands()
+    cmd.reset_timestamps(pool)
+    cmd.write_timestamp(pool, 0, true)
+    cmd.write_timestamp(pool, 1, false)
+    dev.end_commands(cmd)
+    let elapsed = pool.elapsed_ms(0, 1)
+    println("timestamps: elapsed_ms=\{elapsed}")
+    pool.destroy()
+    dev.wait_idle()
+    dev.destroy()
+    println("timestamps: OK")
+  } catch {
+    _ => println("SKIP: timestamps (\{@rhi.last_backend_error()})")
+  }
+}
+
 fn backend_guard_probe() -> Unit {
-  // DX12 is the backend that is still unported. Asking for it must fail loudly
-  // instead of handing back a device that ignores the caller's choice.
-  let desc = @types.DeviceDesc::new(
-    "tycho-rhi-guard",
+  // DX12 has a full isolated driver (`tycho/rhi/driver/dx12`): on Windows it
+  // creates a D3D12 device; on non-Windows hosts it reports the missing DLLs
+  // cleanly instead of silently falling back to Vulkan.
+  let dx12_desc = @types.DeviceDesc::new(
+    "tycho-rhi-dx12-probe",
     headless=true,
     backend=@types.BackendKind::Dx12,
   )
   try {
-    let dev = @rhi.Device::new_desc(desc)
+    let dev = @rhi.Device::new_desc(dx12_desc)
+    let ok = dev.backend() == @types.BackendKind::Dx12
     dev.destroy()
-    println("backend guard: FAIL (dx12 request produced a device)")
+    println("dx12 driver probe: CREATED backend_match=\{ok}")
   } catch {
-    _ => println("backend guard: OK (\{@rhi.last_backend_error()})")
+    _ => println("dx12 driver probe: SKIP (\{@rhi.last_backend_error()})")
+  }
+
+  // Metal is a reserved architecture seam (`tycho/rhi/driver/metal`): asking
+  // for it must fail explicitly with its planned-seam message.
+  let metal_desc = @types.DeviceDesc::new(
+    "tycho-rhi-metal-guard",
+    headless=true,
+    backend=@types.BackendKind::Metal,
+  )
+  try {
+    let dev = @rhi.Device::new_desc(metal_desc)
+    dev.destroy()
+    println("metal guard: FAIL (planned metal seam produced a device)")
+  } catch {
+    _ => println("metal guard: OK (\{@rhi.last_backend_error()})")
   }
 }
 
@@ -1063,6 +1101,7 @@ fn main {
   wgpu_offscreen_probe()
   wgpu_frame_probe()
   wgpu_pipeline_diag_probe()
-  // Last: the guard intentionally fails, and `last_backend_error` is sticky.
+  timestamp_probe()
+  // Last: guards intentionally exercise unavailable/planned drivers.
   backend_guard_probe()
 }
