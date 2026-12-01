@@ -265,6 +265,8 @@ pub using @types {type AddressMode}
 
 pub using @types {type BackendKind}
 
+pub using @types {type BindingLayout}
+
 pub using @types {type BlendFactor}
 
 pub using @types {type BlendMode}
