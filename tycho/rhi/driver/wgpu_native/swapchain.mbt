@@ -52,16 +52,16 @@ fn WgpuNativeDriver::create_swapchain_impl(
       (win, surf)
     }
   }
-  let format = wgpu_format_rhi(
+  let format = @wgpu_common.from_wgpu_format(
     surface.preferred_format(@wgpu.TextureFormat::RGBA8),
   )
-  let present_mode = wgpu_present_mode_of(desc.present_mode)
+  let present_mode = @wgpu_common.to_wgpu_present_mode(desc.present_mode)
   try {
     surface.configure(
       dev.device,
       desc.width,
       desc.height,
-      wgpu_format_of(format),
+      @wgpu_common.to_wgpu_format(format),
       present_mode~,
       copy_src=desc.enable_readback,
     )
@@ -135,7 +135,7 @@ fn WgpuNativeDriver::ensure_swapchain_depth(
     sc.device.device.create_texture(
       sc.width,
       sc.height,
-      format=wgpu_format_of(format),
+      format=@wgpu_common.to_wgpu_format(format),
       usage=@wgpu.TextureUsage::render_attachment(),
     )
   } catch {
@@ -305,7 +305,7 @@ fn WgpuNativeDriver::sync_size_impl(
       sc.device.device,
       width,
       height,
-      wgpu_format_of(sc.format),
+      @wgpu_common.to_wgpu_format(sc.format),
       present_mode=sc.present_mode,
       copy_src=sc.enable_readback,
     )

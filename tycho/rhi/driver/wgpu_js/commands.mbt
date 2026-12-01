@@ -1,239 +1,847 @@
-// Browser RHI backend — command recording and the swapchain frame.
-//
-// WebGPU records into a `GPUCommandEncoder` and submits once; the virtual ABI
-// reaches the backend one call at a time. A command buffer id therefore owns one
-// encoder plus the render pass currently open on it, which is enough for the
-// linear recording the ABI describes (pass, binds, draws, end pass, submit).
-//
-// Drawing is recorded, not executed: WebGPU validates on submit, so failures from
-// this batch arrive through the error scope and land in `last_backend_error`.
+// Browser WebGPU RHI driver — command recording, render/compute passes,
+// push-constant emulation, resampling blits, and queue submission.
 
-extern "js" fn js_frame_begin(dev : Int, sc : Int) -> Int =
-  "(devId, scId) => { const r = globalThis.__tycho_rhi; const d = r && r.devs ? r.devs[devId - 1] : null; if (!d || d.state !== 1) return 0; if (r.retired) { for (const b of r.retired) { try { b.destroy(); } catch (e) {} } r.retired = null; } if (!r.cmds) r.cmds = []; let encoder; try { encoder = d.dev.createCommandEncoder(); } catch (e) { r.err = 'createCommandEncoder failed: ' + (e && e.message ? e.message : String(e)); return 0; } r.cmds.push({ dev: d, encoder, sc: scId > 0 ? r.scs[scId - 1] : null, pass: null, pipe: null }); return r.cmds.length; }"
+fn slot_nonneg(slot : Int32) -> Int {
+  if slot < 0 { 0 } else { slot.to_int() }
+}
 
-extern "js" fn js_cmd_begin_swapchain_pass(
-  cmd : Int,
-  clear_mode : Int,
-  red : Float,
-  green : Float,
-  blue : Float,
-  alpha : Float,
-) -> Int =
-  "(id, mode, red, green, blue, alpha) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) return -2; if (!c.sc) return -3; c.binds = {}; c.bindsDirty = false; c.bindsPass = (c.bindsPass || 0) + 1; let view; try { view = c.sc.ctx.getCurrentTexture().createView(); } catch (e) { r.err = 'getCurrentTexture failed: ' + (e && e.message ? e.message : String(e)); return -4; } const loadOp = mode === 0 ? 'clear' : 'load'; const clearValue = mode === 0 ? { r: red, g: green, b: blue, a: alpha } : undefined; try { c.pass = c.encoder.beginRenderPass({ colorAttachments: [{ view, loadOp, storeOp: 'store', clearValue }] }); } catch (e) { r.err = 'beginRenderPass failed: ' + (e && e.message ? e.message : String(e)); return -5; } return 0; }"
-
-extern "js" fn js_cmd_bind_pipeline(cmd : Int, pipe : Int) -> Int =
-  "(id, pipeId) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !p.pipe) return -1; if (p.isCompute) { c.cpipe = p; return 0; } if (!c.pass) return -1; c.pass.setPipeline(p.pipe); c.pipe = p; return 0; }"
-
-extern "js" fn js_cmd_draw(
-  cmd : Int,
-  vertices : Int,
-  instances : Int,
-  indexed : Bool,
-  first : Int,
-  base_vertex : Int,
-  first_instance : Int,
-) -> Int =
-  "(id, vertices, instances, indexed, first, baseVertex, firstInstance) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c || !c.pass) return -1; if (!c.pipe) return -2; if (c.bindsDirty && c.binds) { const entries = Object.keys(c.binds).map((k) => c.binds[k]); try { c.pass.setBindGroup(0, c.dev.dev.createBindGroup({ layout: c.pipe.pipe.getBindGroupLayout(0), entries })); c.bindsDirty = false; } catch (e) { r.err = 'createBindGroup failed: ' + (e && e.message ? e.message : String(e)); return -3; } } if (indexed) { if (!c.indexed) return -4; c.pass.drawIndexed(vertices, instances, first, baseVertex, firstInstance); } else { c.pass.draw(vertices, instances, first, firstInstance); } return 0; }"
-
-extern "js" fn js_bind_vertex(cmd : Int, slot : Int, buf : Int, offset : Int) -> Int =
-  "(id, slot, bufId, offset) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const b = r && r.bufs ? r.bufs[bufId - 1] : null; if (!c || !b || !c.pass) return -1; c.pass.setVertexBuffer(slot, b.buf, offset); return 0; }"
-
-extern "js" fn js_bind_index(cmd : Int, buf : Int, format : String, offset : Int) -> Int =
-  "(id, bufId, format, offset) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const b = r && r.bufs ? r.bufs[bufId - 1] : null; if (!c || !b || !c.pass) return -1; c.pass.setIndexBuffer(b.buf, format, offset); c.indexed = true; return 0; }"
-
-extern "js" fn js_cmd_end_pass(cmd : Int) -> Int =
-  "(id) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (!c.pass) return 0; try { c.pass.end(); } catch (e) { r.err = 'endPass failed: ' + (e && e.message ? e.message : String(e)); return -2; } c.pass = null; return 0; }"
-
-extern "js" fn js_frame_end(cmd : Int) -> Int =
-  "(id) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) { try { c.pass.end(); } catch (e) {} c.pass = null; } if (c.computePass) { try { c.computePass.end(); } catch (e) {} c.computePass = null; } if (r.bufs) { for (const b of r.bufs) { if (b) flushDirty(b); } } let buffer; try { buffer = c.encoder.finish(); } catch (e) { r.err = 'encoder.finish failed: ' + (e && e.message ? e.message : String(e)); return -2; } try { c.dev.dev.queue.submit([buffer]); } catch (e) { r.err = 'queue.submit failed: ' + (e && e.message ? e.message : String(e)); return -3; } if (c.tmpBufs) { (r.retired = r.retired || []).push(...c.tmpBufs); c.tmpBufs = null; } r.cmds[id - 1] = null; return 0; }"
-
-extern "js" fn js_cmds_err() -> String =
-  "() => { const r = globalThis.__tycho_rhi; const e = r && r.err ? r.err : ''; if (r) r.err = ''; return e; }"
-
-extern "js" fn js_console_error(text : String) -> Unit =
-  "(t) => { try { console.error('[tycho rhi] ' + t); } catch (e) {} }"
-
-fn report_rc(what : String, rc : Int) -> Unit {
-  if rc != 0 {
-    let why = js_cmds_err()
-    let msg = if why == "" {
-      what + " failed with code " + rc.to_string()
-    } else {
-      what + ": " + why
+fn WgpuJsDriver::begin_encoder_impl(
+  self : WgpuJsDriver,
+  dev : JsDevState,
+  swap : JsSwapState?,
+) -> UInt64 {
+  self.retire_transient_buffers()
+  match dev.device.create_command_encoder() {
+    Some(encoder) =>
+      self.cmds.insert(
+        {
+          dev,
+          swap,
+          encoder,
+          rpass: None,
+          cpass: None,
+          rpipe: None,
+          cpipe: None,
+          indexed: false,
+          rbinds: {},
+          rbinds_dirty: false,
+          cbinds: {},
+          cbinds_dirty: false,
+          tmp_bufs: [],
+        },
+      )
+    None => {
+      let _ = self.take_device_error(
+        dev,
+        "begin_commands: the device is not ready yet",
+      )
+      (0 : UInt64)
     }
-    set_error(msg)
-    // A browser has no stderr, and this ABI returns `Unit` for most recording
-    // calls: without a channel of its own, a failed bind or draw is stored and
-    // then silently replaced by the next successful call. Measured cost of not
-    // having this -- an empty canvas with `validation_errors() == 0`.
-    js_console_error(msg)
   }
 }
 
-///|
-fn backend_device_begin_commands(dev : UInt64) -> UInt64 {
-  let id = js_frame_begin(dev.to_int(), 0)
-  if id == 0 {
-    let why = js_cmds_err()
-    set_error(
-      if why == "" { "begin_commands: the device is not ready yet" } else { why },
-    )
-    return (0 : UInt64)
-  }
-  id.to_uint64()
-}
-
-///|
-fn backend_swapchain_begin_frame(sc : UInt64) -> UInt64 {
-  backend_swapchain_begin_frame_commands(sc)
-}
-
-///|
-fn backend_swapchain_begin_frame_commands(sc : UInt64) -> UInt64 {
-  let dev = js_swapchain_dev(sc.to_int() - 1)
-  if dev == 0 {
-    set_error("begin_frame: unknown swapchain id")
-    return (0 : UInt64)
-  }
-  let id = js_frame_begin(dev, sc.to_int())
-  if id == 0 {
-    let why = js_cmds_err()
-    set_error(
-      if why == "" { "begin_frame: the device is not ready yet" } else { why },
-    )
-    return (0 : UInt64)
-  }
-  id.to_uint64()
-}
-
-extern "js" fn js_swapchain_dev(sc : Int) -> Int =
-  "(scId) => { const r = globalThis.__tycho_rhi; const s = r && r.scs ? r.scs[scId] : null; if (!s || !s.dev) return 0; const i = r.devs.indexOf(s.dev); return i < 0 ? 0 : i + 1; }"
-
-///|
-fn backend_command_buffer_begin_swapchain_pass(
-  cmd : UInt64,
-  _sc : UInt64,
+fn WgpuJsDriver::begin_swapchain_pass_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
   load_op : @types.LoadOp,
   clear : @types.ClearColor,
 ) -> Unit {
-  let mode = match load_op {
-    Clear => 0
-    Load => 1
-    DontCare => 1
+  let c = match self.cmds.get(cmd_id) {
+    Some(c) => c
+    None => {
+      self.fail_log("begin_swapchain_pass: unknown command id")
+      return
+    }
   }
-  report_rc(
-    "begin_swapchain_pass",
-    js_cmd_begin_swapchain_pass(
-      cmd.to_int(),
-      mode,
-      clear.r,
-      clear.g,
-      clear.b,
-      clear.a,
-    ),
-  )
+  if c.rpass is Some(_) {
+    self.fail_log("begin_swapchain_pass: a render pass is already open")
+    return
+  }
+  let sc = match c.swap {
+    Some(s) => s
+    None => {
+      self.fail_log("begin_swapchain_pass: command buffer has no swapchain")
+      return
+    }
+  }
+  c.rbinds.clear()
+  c.rbinds_dirty = false
+  let view = match sc.surface.current_texture_view() {
+    Some(v) => v
+    None => {
+      let msg = self.take_device_error(
+        c.dev,
+        "begin_swapchain_pass: getCurrentTexture failed",
+      )
+      self.fail_log(msg)
+      return
+    }
+  }
+  let att : @wgpu.ColorAttachmentDesc = {
+    view,
+    load_op: @wgpu_common.to_wgpu_load_op(load_op),
+    store_op: @wgpu_types.StoreOp::Store,
+    r: clear.r.to_double(),
+    g: clear.g.to_double(),
+    b: clear.b.to_double(),
+    a: clear.a.to_double(),
+    resolve_view: None,
+  }
+  match c.encoder.begin_render_pass([att]) {
+    Some(pass) => c.rpass = Some(pass)
+    None => {
+      let msg = self.take_device_error(
+        c.dev,
+        "begin_swapchain_pass: beginRenderPass failed",
+      )
+      self.fail_log(msg)
+    }
+  }
 }
 
-///|
-fn backend_command_buffer_end_swapchain_pass(cmd : UInt64) -> Unit {
-  report_rc("end_swapchain_pass", js_cmd_end_pass(cmd.to_int()))
+fn WgpuJsDriver::begin_render_pass_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
+  targets : Array[@types.RenderTargetDesc],
+  depth : @types.DepthTargetDesc,
+) -> Int32 {
+  let c = match self.cmds.get(cmd_id) {
+    Some(c) => c
+    None => {
+      self.fail_log("begin_render_pass: unknown command id")
+      return (-1 : Int32)
+    }
+  }
+  if c.rpass is Some(_) {
+    self.fail_log("begin_render_pass: a render pass is already open")
+    return (-2 : Int32)
+  }
+  let colors : Array[@wgpu.ColorAttachmentDesc] = []
+  for target in targets {
+    let t = match self.textures.get(target.texture) {
+      Some(t) => t
+      None => {
+        self.fail_log("begin_render_pass: unknown colour texture id")
+        return (-3 : Int32)
+      }
+    }
+    t.tex.mark_rendered()
+    let resolve_view : @wgpu.TextureView? = match target.resolve_texture {
+      Some(rid) =>
+        match self.textures.get(rid) {
+          Some(rt) => {
+            rt.tex.mark_rendered()
+            Some(rt.tex.create_view())
+          }
+          None => {
+            self.fail_log("begin_render_pass: unknown resolve texture id")
+            return (-7 : Int32)
+          }
+        }
+      None => None
+    }
+    colors.push(
+      {
+        view: t.tex.create_view(),
+        load_op: @wgpu_common.to_wgpu_load_op(target.load_op),
+        store_op: @wgpu_common.to_wgpu_store_op(target.store_op),
+        r: target.clear_color.r.to_double(),
+        g: target.clear_color.g.to_double(),
+        b: target.clear_color.b.to_double(),
+        a: target.clear_color.a.to_double(),
+        resolve_view,
+      },
+    )
+  }
+  if colors.length() == 0 {
+    self.fail_log("begin_render_pass: at least one colour target is required")
+    return (-4 : Int32)
+  }
+  let ds_att : @wgpu.DepthStencilAttachmentDesc? = if depth.texture == (0 : UInt64) {
+    None
+  } else {
+    match self.textures.get(depth.texture) {
+      Some(dt) => {
+        dt.tex.mark_rendered()
+        Some(
+          {
+            view: dt.tex.create_view(),
+            depth_load_op: @wgpu_common.to_wgpu_load_op(depth.load_op),
+            depth_store_op: @wgpu_common.to_wgpu_store_op(depth.store_op),
+            depth_clear: depth.clear_depth.to_double(),
+            has_stencil: dt.tex.format() ==
+            @wgpu_types.TextureFormat::Depth24Stencil8,
+            stencil_load_op: @wgpu_common.to_wgpu_load_op(depth.stencil_load_op),
+            stencil_store_op: @wgpu_common.to_wgpu_store_op(
+              depth.stencil_store_op,
+            ),
+            stencil_clear: depth.clear_stencil,
+          },
+        )
+      }
+      None => {
+        self.fail_log("begin_render_pass: unknown depth texture id")
+        return (-6 : Int32)
+      }
+    }
+  }
+  c.rbinds.clear()
+  c.rbinds_dirty = false
+  match c.encoder.begin_render_pass(colors, depth=ds_att) {
+    Some(pass) => {
+      c.rpass = Some(pass)
+      (0 : Int32)
+    }
+    None => {
+      let msg = self.take_device_error(
+        c.dev,
+        "begin_render_pass: beginRenderPass failed",
+      )
+      self.fail_log(msg)
+      (-5 : Int32)
+    }
+  }
 }
 
-///|
-fn backend_command_buffer_bind_pipeline(cmd : UInt64, pipe : UInt64) -> Unit {
-  report_rc("bind_pipeline", js_cmd_bind_pipeline(cmd.to_int(), pipe.to_int()))
-}
-
-///|
-fn backend_command_buffer_draw(cmd : UInt64, vertices : Int32, instances : Int32) -> Unit {
-  report_rc("draw", js_cmd_draw(cmd.to_int(), vertices, instances, false, 0, 0, 0))
-}
-
-///|
-fn backend_command_buffer_draw_instanced(
-  cmd : UInt64,
-  vertices : Int32,
-  instances : Int32,
-  first_vertex : Int32,
-  first_instance : Int32,
+fn WgpuJsDriver::end_render_pass_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
 ) -> Unit {
-  // The 2D renderer submits every batch through this entry point, so leaving it
-  // as the skeleton's no-op made a frame that had bound everything correctly
-  // still draw nothing -- silent in a way no error message could point at.
-  report_rc(
-    "draw_instanced",
-    js_cmd_draw(
-      cmd.to_int(),
-      vertices,
-      instances,
-      false,
-      first_vertex,
-      0,
-      first_instance,
-    ),
-  )
+  match self.cmds.get(cmd_id) {
+    Some(c) =>
+      match c.rpass {
+        Some(pass) => {
+          c.rpass = None
+          if !pass.end() {
+            let msg = self.take_device_error(c.dev, "end_render_pass failed")
+            self.fail_log(msg)
+          }
+        }
+        None => ()
+      }
+    None => self.fail_log("end_render_pass: unknown command id")
+  }
 }
 
-///|
-fn backend_command_buffer_draw_indexed(
-  cmd : UInt64,
+fn WgpuJsDriver::flush_render_bindings(
+  self : WgpuJsDriver,
+  c : JsCmdState,
+  pass : @wgpu.RenderPass,
+  pipe : JsPipeState,
+) -> Bool {
+  if !c.rbinds_dirty || c.rbinds.is_empty() {
+    return true
+  }
+  let rpipe = match pipe.render {
+    Some(p) => p
+    None => return false
+  }
+  let entries : Array[@wgpu.BindEntry] = []
+  c.rbinds.each(fn(_k, entry) { entries.push(entry) })
+  match c.dev.device.create_bind_group(rpipe.bind_group_layout(0), entries) {
+    Some(bg) => {
+      pass.set_bind_group(0, bg)
+      c.rbinds_dirty = false
+      true
+    }
+    None => {
+      let msg = self.take_device_error(c.dev, "draw: createBindGroup failed")
+      self.fail_log(msg)
+      false
+    }
+  }
+}
+
+fn WgpuJsDriver::bind_pipeline_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
+  pipe_id : UInt64,
+) -> Unit {
+  match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id)) {
+    (Some(c), Some(p)) =>
+      match p.compute {
+        Some(_) => c.cpipe = Some(p)
+        None =>
+          match (c.rpass, p.render) {
+            (Some(pass), Some(rp)) => {
+              pass.set_pipeline(rp)
+              c.rpipe = Some(p)
+            }
+            _ => self.fail_log("bind_pipeline: no active render pass")
+          }
+      }
+    _ => self.fail_log("bind_pipeline: unknown command or pipeline id")
+  }
+}
+
+fn WgpuJsDriver::bind_uniform_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
+  pipe_id : UInt64,
+  slot : Int32,
+  buf_id : UInt64,
+  offset : Int32,
+  size : Int32,
+) -> Unit {
+  let binding = slot_nonneg(slot)
+  match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id), self.buffers.get(buf_id)) {
+    (Some(c), Some(p), Some(b)) =>
+      match p.compute {
+        Some(_) => {
+          c.cbinds["u" + binding.to_string()] = @wgpu.BindEntry::Buffer(
+            binding,
+            b.buffer,
+            offset.to_int(),
+            size.to_int(),
+          )
+          c.cbinds_dirty = true
+        }
+        None => {
+          c.rbinds["u" + binding.to_string()] = @wgpu.BindEntry::Buffer(
+            binding,
+            b.buffer,
+            offset.to_int(),
+            size.to_int(),
+          )
+          c.rbinds_dirty = true
+        }
+      }
+    _ => self.fail_log("bind_uniform: unknown command, pipeline or buffer id")
+  }
+}
+
+fn WgpuJsDriver::bind_storage_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
+  pipe_id : UInt64,
+  slot : Int32,
+  buf_id : UInt64,
+  offset : Int32,
+  size : Int32,
+) -> Unit {
+  match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id), self.buffers.get(buf_id)) {
+    (Some(c), Some(p), Some(b)) =>
+      match p.compute {
+        Some(_) => {
+          let binding = slot_nonneg(slot)
+          c.cbinds["s" + binding.to_string()] = @wgpu.BindEntry::Buffer(
+            binding,
+            b.buffer,
+            offset.to_int(),
+            size.to_int(),
+          )
+          c.cbinds_dirty = true
+        }
+        None => {
+          let binding = p.plan.storage_base + slot_nonneg(slot)
+          c.rbinds["u" + binding.to_string()] = @wgpu.BindEntry::Buffer(
+            binding,
+            b.buffer,
+            offset.to_int(),
+            size.to_int(),
+          )
+          c.rbinds_dirty = true
+        }
+      }
+    _ => self.fail_log("bind_storage: unknown command, pipeline or buffer id")
+  }
+}
+
+fn WgpuJsDriver::bind_texture_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
+  pipe_id : UInt64,
+  slot : Int32,
+  tex_id : UInt64,
+  sampler_id : UInt64,
+) -> Unit {
+  match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id), self.textures.get(tex_id)) {
+    (Some(c), Some(p), Some(t)) => {
+      let s_idx = slot_nonneg(slot)
+      let tex_binding = p.plan.texture_base + s_idx
+      let sampler_binding = p.plan.sampler_base + s_idx
+      c.rbinds["t" + tex_binding.to_string()] = @wgpu.BindEntry::TextureView(
+        tex_binding,
+        t.tex.create_view(),
+      )
+      let samp = match self.samplers.get(sampler_id) {
+        Some(s) => Some(s.sampler)
+        None => self.ensure_default_sampler(c.dev)
+      }
+      match samp {
+        Some(s) => {
+          c.rbinds["s" + sampler_binding.to_string()] = @wgpu.BindEntry::Sampler(
+            sampler_binding,
+            s,
+          )
+          c.rbinds_dirty = true
+        }
+        None => self.fail_log("bind_texture: could not obtain sampler")
+      }
+    }
+    _ => self.fail_log("bind_texture: unknown command, pipeline or texture id")
+  }
+}
+
+fn WgpuJsDriver::bind_storage_image_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
+  slot : Int32,
+  tex_id : UInt64,
+) -> Unit {
+  match (self.cmds.get(cmd_id), self.textures.get(tex_id)) {
+    (Some(c), Some(t)) => {
+      let binding = slot_nonneg(slot)
+      c.cbinds["i" + binding.to_string()] = @wgpu.BindEntry::TextureView(
+        binding,
+        t.tex.create_view(),
+      )
+      c.cbinds_dirty = true
+    }
+    _ => self.fail_log("bind_storage_image: unknown command or texture id")
+  }
+}
+
+fn WgpuJsDriver::push_constants_bytes_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
+  pipe_id : UInt64,
+  data : Bytes,
+  offset : Int32,
+) -> Unit {
+  match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id)) {
+    (Some(c), Some(p)) => {
+      if c.rpass is None && p.compute is None {
+        self.fail_log("push_constants_bytes: no active render pass")
+        return
+      }
+      match
+        c.dev.device.create_uniform_bytes(
+          256,
+          data,
+          offset.to_int(),
+          data.length(),
+        ) {
+        Some(buf) => {
+          c.tmp_bufs.push(buf)
+          let binding = p.plan.push_binding
+          c.rbinds["u" + binding.to_string()] = @wgpu.BindEntry::Buffer(
+            binding,
+            buf,
+            0,
+            256,
+          )
+          c.rbinds_dirty = true
+        }
+        None => {
+          let msg = self.take_device_error(
+            c.dev,
+            "push_constants_bytes: uniform buffer creation failed",
+          )
+          self.fail_log(msg)
+        }
+      }
+    }
+    _ => self.fail_log("push_constants_bytes: unknown command or pipeline id")
+  }
+}
+
+fn WgpuJsDriver::push_constants_floats_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
+  pipe_id : UInt64,
+  data : FixedArray[Float],
+  offset : Int32,
+) -> Unit {
+  match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id)) {
+    (Some(c), Some(p)) => {
+      if c.rpass is None && p.compute is None {
+        self.fail_log("push_constants_floats: no active render pass")
+        return
+      }
+      match
+        c.dev.device.create_uniform_floats(
+          256,
+          data,
+          offset.to_int(),
+          data.length(),
+        ) {
+        Some(buf) => {
+          c.tmp_bufs.push(buf)
+          let binding = p.plan.push_binding
+          c.rbinds["u" + binding.to_string()] = @wgpu.BindEntry::Buffer(
+            binding,
+            buf,
+            0,
+            256,
+          )
+          c.rbinds_dirty = true
+        }
+        None => {
+          let msg = self.take_device_error(
+            c.dev,
+            "push_constants_floats: uniform buffer creation failed",
+          )
+          self.fail_log(msg)
+        }
+      }
+    }
+    _ => self.fail_log("push_constants_floats: unknown command or pipeline id")
+  }
+}
+
+fn WgpuJsDriver::draw_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
   count : Int32,
   instances : Int32,
-) -> Unit {
-  backend_command_buffer_draw_indexed_full(cmd, count, instances, 0, 0, 0)
-}
-
-///|
-fn backend_command_buffer_draw_indexed_full(
-  cmd : UInt64,
-  count : Int32,
-  instances : Int32,
-  first_index : Int32,
+  indexed : Bool,
+  first : Int32,
   base_vertex : Int32,
   first_instance : Int32,
 ) -> Unit {
-  report_rc(
-    "draw_indexed",
-    js_cmd_draw(
-      cmd.to_int(),
-      count,
-      instances,
-      true,
-      first_index,
-      base_vertex,
-      first_instance,
-    ),
-  )
+  let c = match self.cmds.get(cmd_id) {
+    Some(c) => c
+    None => {
+      self.fail_log("draw: unknown command id")
+      return
+    }
+  }
+  match (c.rpass, c.rpipe) {
+    (Some(pass), Some(pipe)) => {
+      if !self.flush_render_bindings(c, pass, pipe) {
+        return
+      }
+      if indexed {
+        if !c.indexed {
+          self.fail_log("draw_indexed: no index buffer bound")
+          return
+        }
+        pass.draw_indexed(
+          count.to_int(),
+          instances=instances.to_int(),
+          first_index=first.to_int(),
+          base_vertex=base_vertex.to_int(),
+          first_instance=first_instance.to_int(),
+        )
+      } else {
+        pass.draw(
+          count.to_int(),
+          instances=instances.to_int(),
+          first_vertex=first.to_int(),
+          first_instance=first_instance.to_int(),
+        )
+      }
+    }
+    _ => self.fail_log("draw: requires an active render pass and bound pipeline")
+  }
 }
 
-///|
-fn backend_swapchain_end_frame(_sc : UInt64, cmd : UInt64) -> Int32 {
-  let rc = js_frame_end(cmd.to_int())
-  report_rc("end_frame", rc)
-  rc
+fn WgpuJsDriver::draw_indirect_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
+  buf_id : UInt64,
+  offset : Int32,
+  indexed : Bool,
+) -> Unit {
+  match (self.cmds.get(cmd_id), self.buffers.get(buf_id)) {
+    (Some(c), Some(b)) =>
+      match (c.rpass, c.rpipe) {
+        (Some(pass), Some(pipe)) => {
+          if !self.flush_render_bindings(c, pass, pipe) {
+            return
+          }
+          if indexed {
+            if !c.indexed {
+              self.fail_log("draw_indexed_indirect: no index buffer bound")
+              return
+            }
+            pass.draw_indexed_indirect(b.buffer, offset.to_int())
+          } else {
+            pass.draw_indirect(b.buffer, offset.to_int())
+          }
+        }
+        _ =>
+          self.fail_log(
+            "draw_indirect: requires an active render pass and bound pipeline",
+          )
+      }
+    _ => self.fail_log("draw_indirect: unknown command or buffer id")
+  }
 }
 
-///|
-fn backend_swapchain_present_texture(_sc : UInt64, _tex : UInt64) -> Int32 {
-  // A canvas presents itself when the frame's commands are submitted, so there is
-  // nothing left to do; a real present would double-present.
+fn WgpuJsDriver::dispatch_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
+  x : Int32,
+  y : Int32,
+  z : Int32,
+  indirect_buf : UInt64,
+  indirect_offset : Int32,
+) -> Unit {
+  let c = match self.cmds.get(cmd_id) {
+    Some(c) => c
+    None => {
+      self.fail_log("dispatch: unknown command id")
+      return
+    }
+  }
+  if c.rpass is Some(_) {
+    self.fail_log("dispatch: cannot dispatch while a render pass is open")
+    return
+  }
+  let cpipe = match c.cpipe {
+    Some(p) =>
+      match p.compute {
+        Some(cp) => cp
+        None => {
+          self.fail_log("dispatch: bound pipeline is not a compute pipeline")
+          return
+        }
+      }
+    None => {
+      self.fail_log("dispatch: no compute pipeline bound")
+      return
+    }
+  }
+  let pass = match c.cpass {
+    Some(p) => p
+    None =>
+      match c.encoder.begin_compute_pass() {
+        Some(p) => {
+          p.set_pipeline(cpipe)
+          c.cpass = Some(p)
+          p
+        }
+        None => {
+          let msg = self.take_device_error(
+            c.dev,
+            "dispatch: beginComputePass failed",
+          )
+          self.fail_log(msg)
+          return
+        }
+      }
+  }
+  if c.cbinds_dirty && !c.cbinds.is_empty() {
+    let entries : Array[@wgpu.BindEntry] = []
+    c.cbinds.each(fn(_k, entry) { entries.push(entry) })
+    match c.dev.device.create_bind_group(cpipe.bind_group_layout(0), entries) {
+      Some(bg) => {
+        pass.set_bind_group(0, bg)
+        c.cbinds_dirty = false
+      }
+      None => {
+        let msg = self.take_device_error(
+          c.dev,
+          "dispatch: createBindGroup failed",
+        )
+        self.fail_log(msg)
+        return
+      }
+    }
+  }
+  if indirect_buf != (0 : UInt64) {
+    match self.buffers.get(indirect_buf) {
+      Some(b) => pass.dispatch_workgroups_indirect(b.buffer, indirect_offset.to_int())
+      None => self.fail_log("dispatch_indirect: unknown buffer id")
+    }
+  } else {
+    pass.dispatch_workgroups(x.to_int(), y.to_int(), z.to_int())
+  }
+}
+
+fn WgpuJsDriver::get_or_create_blit_pipeline(
+  self : WgpuJsDriver,
+  dev : JsDevState,
+  dst_format : @wgpu_types.TextureFormat,
+  filter : @wgpu_types.Filter,
+) -> (@wgpu.RenderPipeline, @wgpu.Sampler)? {
+  let key = dst_format.wgpu_name() + "|" + filter.wgpu_name()
+  match self.blit_cache.get(key) {
+    Some(pair) => Some(pair)
+    None => {
+      let shader = match dev.device.create_shader_module(@wgpu_common.BLIT_WGSL) {
+        Some(m) => m
+        None => return None
+      }
+      let pipe = match
+        dev.device.create_render_pipeline(
+          shader,
+          Some(shader),
+          vs_entry="vs_main",
+          fs_entry="fs_main",
+          color_format=dst_format,
+          topology=@wgpu_types.Topology::TriangleList,
+        ) {
+        Some(p) => p
+        None => return None
+      }
+      let sdesc = @wgpu_types.SamplerDesc::new(
+        mag=filter,
+        min=filter,
+        address=@wgpu_types.AddressMode::ClampToEdge,
+      )
+      let sampler = match dev.device.create_sampler(desc=sdesc) {
+        Some(s) => s
+        None => return None
+      }
+      self.blit_cache[key] = (pipe, sampler)
+      Some((pipe, sampler))
+    }
+  }
+}
+
+fn WgpuJsDriver::blit_resample_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
+  src_id : UInt64,
+  dst_id : UInt64,
+  filter : @types.Filter,
+) -> Unit {
+  let c = match self.cmds.get(cmd_id) {
+    Some(c) => c
+    None => {
+      self.fail_log("blit: unknown command id")
+      return
+    }
+  }
+  if c.rpass is Some(_) || c.cpass is Some(_) {
+    self.fail("blit: cannot blit while a render or compute pass is open")
+    return
+  }
+  let src = match self.textures.get(src_id) {
+    Some(t) => t
+    None => {
+      self.fail_log("blit: unknown source texture id")
+      return
+    }
+  }
+  let (dst_view, dst_fmt) = if dst_id != (0 : UInt64) {
+    match self.textures.get(dst_id) {
+      Some(t) => {
+        t.tex.mark_rendered()
+        (t.tex.create_view(), t.tex.format())
+      }
+      None => {
+        self.fail_log("blit: unknown destination texture id")
+        return
+      }
+    }
+  } else {
+    match c.swap {
+      Some(sc) =>
+        match sc.surface.current_texture_view() {
+          Some(v) => (v, sc.surface.format())
+          None => {
+            let msg = self.take_device_error(
+              c.dev,
+              "blit_to_swapchain: getCurrentTexture failed",
+            )
+            self.fail_log(msg)
+            return
+          }
+        }
+      None => {
+        self.fail_log("blit_to_swapchain: command buffer has no swapchain")
+        return
+      }
+    }
+  }
+  let wfilter = @wgpu_common.to_wgpu_filter(filter)
+  let (pipe, sampler) = match
+    self.get_or_create_blit_pipeline(c.dev, dst_fmt, wfilter) {
+    Some(pair) => pair
+    None => {
+      let msg = self.take_device_error(c.dev, "blit: pipeline creation failed")
+      self.fail_log(msg)
+      return
+    }
+  }
+  let att : @wgpu.ColorAttachmentDesc = {
+    view: dst_view,
+    load_op: @wgpu_types.LoadOp::Clear,
+    store_op: @wgpu_types.StoreOp::Store,
+    r: 0.0,
+    g: 0.0,
+    b: 0.0,
+    a: 1.0,
+    resolve_view: None,
+  }
+  let pass = match c.encoder.begin_render_pass([att]) {
+    Some(p) => p
+    None => {
+      let msg = self.take_device_error(c.dev, "blit: beginRenderPass failed")
+      self.fail_log(msg)
+      return
+    }
+  }
+  pass.set_pipeline(pipe)
+  match
+    c.dev.device.create_bind_group(
+      pipe.bind_group_layout(0),
+      [
+        @wgpu.BindEntry::Sampler(0, sampler),
+        @wgpu.BindEntry::TextureView(1, src.tex.create_view()),
+      ],
+    ) {
+    Some(bg) => {
+      pass.set_bind_group(0, bg)
+      pass.draw(3)
+    }
+    None => {
+      let msg = self.take_device_error(c.dev, "blit: createBindGroup failed")
+      self.fail_log(msg)
+    }
+  }
+  let _ = pass.end()
+}
+
+fn WgpuJsDriver::finish_and_submit_impl(
+  self : WgpuJsDriver,
+  cmd_id : UInt64,
+) -> Int32 {
+  let c = match self.cmds.remove(cmd_id) {
+    Some(c) => c
+    None => {
+      self.fail_log("submit: unknown command id")
+      return (-1 : Int32)
+    }
+  }
+  match c.rpass {
+    Some(pass) => {
+      let _ = pass.end()
+      c.rpass = None
+    }
+    None => ()
+  }
+  match c.cpass {
+    Some(pass) => {
+      pass.end()
+      c.cpass = None
+    }
+    None => ()
+  }
+  self.flush_all_buffers()
+  let cmd_buf = match c.encoder.finish() {
+    Some(cb) => cb
+    None => {
+      let msg = self.take_device_error(c.dev, "encoder.finish failed")
+      self.fail_log(msg)
+      for b in c.tmp_bufs {
+        self.retired_bufs.push(b)
+      }
+      return (-2 : Int32)
+    }
+  }
+  let ok = c.dev.device.submit(cmd_buf)
+  for b in c.tmp_bufs {
+    self.retired_bufs.push(b)
+  }
+  if !ok {
+    let msg = self.take_device_error(c.dev, "queue.submit failed")
+    self.fail_log(msg)
+    return (-3 : Int32)
+  }
   (0 : Int32)
-}
-
-///|
-///|
-/// A command buffer recorded outside a swapchain frame is finished and submitted by
-/// the same path: there is nothing else to do with it, and WebGPU validates on
-/// submit. `backend_device_end_commands` forwards here.
-fn backend_device_end_commands(_dev : UInt64, cmd : UInt64) -> Int32 {
-  let rc = js_frame_end(cmd.to_int())
-  report_rc("end_commands", rc)
-  (if rc == 0 { 0 } else { -1 } : Int32)
-}
-
-///|
-fn backend_device_submit_commands(_dev : UInt64, cmd : UInt64, _fence : UInt64) -> Int32 {
-  let rc = js_frame_end(cmd.to_int())
-  report_rc("submit_commands", rc)
-  rc
 }

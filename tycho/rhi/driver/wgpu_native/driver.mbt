@@ -544,7 +544,13 @@ pub impl @driver.RhiDriver for WgpuNativeDriver with buffer_upload_uint32(
 ) {
   let n = if count < 0 { data.length() } else { count }
   match self.buffers.get(id) {
-    Some(b) => self.upload_bytes_impl(b, pack_uint32(data, n), offset, n * 4)
+    Some(b) =>
+      self.upload_bytes_impl(
+        b,
+        @wgpu_common.pack_uint32(data, n),
+        offset,
+        n * 4,
+      )
     None => {
       self.fail("buffer_upload_uint32: unknown WebGPU buffer id")
       (-1 : Int32)
@@ -562,7 +568,13 @@ pub impl @driver.RhiDriver for WgpuNativeDriver with buffer_upload_uint16(
 ) {
   let n = if count < 0 { data.length() } else { count }
   match self.buffers.get(id) {
-    Some(b) => self.upload_bytes_impl(b, pack_uint16(data, n), offset, n * 2)
+    Some(b) =>
+      self.upload_bytes_impl(
+        b,
+        @wgpu_common.pack_uint16(data, n),
+        offset,
+        n * 2,
+      )
     None => {
       self.fail("buffer_upload_uint16: unknown WebGPU buffer id")
       (-1 : Int32)

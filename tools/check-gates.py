@@ -212,6 +212,9 @@ _GRAPHICS_API = {
     "laplaceliu/tycho_vulkan",
     "laplaceliu/tycho_dx12",
     "laplaceliu/tycho_webgpu",
+    "laplaceliu/tycho_webgpu/native",
+    "laplaceliu/tycho_webgpu/js",
+    "laplaceliu/tycho_metal",
 }
 
 # A renderer branching on the OS instead of on a capability is how the platform
@@ -512,32 +515,50 @@ _ALL_API_DEPS = {
     "laplaceliu/tycho_vulkan",
     "laplaceliu/tycho_dx12",
     "laplaceliu/tycho_webgpu",
+    "laplaceliu/tycho_webgpu/native",
+    "laplaceliu/tycho_webgpu/js",
     "laplaceliu/tycho_metal",
     "laplaceliu/tycho_window",
     "laplaceliu/tycho_window/wsi",
 }
 
+_WGPU_API_DEPS = {
+    "laplaceliu/tycho_webgpu",
+    "laplaceliu/tycho_webgpu/native",
+    "laplaceliu/tycho_webgpu/js",
+}
+
 _DRIVER_FORBIDDEN_APIS = {
     "tycho/rhi/driver/vulkan": {
         "laplaceliu/tycho_dx12",
-        "laplaceliu/tycho_webgpu",
         "laplaceliu/tycho_metal",
+        *_WGPU_API_DEPS,
     },
     "tycho/rhi/driver/dx12": {
         "laplaceliu/tycho_vulkan",
-        "laplaceliu/tycho_webgpu",
         "laplaceliu/tycho_metal",
+        *_WGPU_API_DEPS,
     },
+    "tycho/rhi/driver/wgpu_common": _ALL_API_DEPS,
     "tycho/rhi/driver/wgpu_native": {
         "laplaceliu/tycho_vulkan",
         "laplaceliu/tycho_dx12",
         "laplaceliu/tycho_metal",
+        "laplaceliu/tycho_webgpu/js",
     },
-    "tycho/rhi/driver/wgpu_js": _ALL_API_DEPS,
+    "tycho/rhi/driver/wgpu_js": {
+        "laplaceliu/tycho_vulkan",
+        "laplaceliu/tycho_dx12",
+        "laplaceliu/tycho_metal",
+        "laplaceliu/tycho_webgpu",
+        "laplaceliu/tycho_webgpu/native",
+        "laplaceliu/tycho_window",
+        "laplaceliu/tycho_window/wsi",
+    },
     "tycho/rhi/driver/metal": {
         "laplaceliu/tycho_vulkan",
         "laplaceliu/tycho_dx12",
-        "laplaceliu/tycho_webgpu",
+        *_WGPU_API_DEPS,
     },
 }
 
@@ -572,10 +593,24 @@ def gate_driver_isolation() -> list[str]:
                     f"ISOLATION: {drv} leaks sibling graphics API '{dep}'"
                 )
 
-    # 4. JS driver must declare `supported_targets = "js"`.
-    js_drv = _pkg_file("tycho/rhi/driver/wgpu_js")
-    if js_drv.is_file() and 'supported_targets = "js"' not in read(js_drv):
-        errors.append('ISOLATION: tycho/rhi/driver/wgpu_js must declare supported_targets = "js"')
+    # 4. Target declarations for JS and native WebGPU packages.
+    for rel, target in (
+        ("tycho/rhi/driver/wgpu_js", "js"),
+        ("webgpu/js", "js"),
+        ("webgpu/native", "native"),
+    ):
+        pkg = _pkg_file(rel)
+        if not pkg.is_file():
+            errors.append(f"ISOLATION: expected package '{rel}' is missing")
+        elif f'supported_targets = "{target}"' not in read(pkg):
+            errors.append(f'ISOLATION: {rel} must declare supported_targets = "{target}"')
+
+    # 5. Browser RHI driver must delegate all JS FFI to `laplaceliu/tycho_webgpu/js`.
+    for path in (ROOT / "tycho/rhi/driver/wgpu_js").glob("*.mbt"):
+        if 'extern "js"' in read(path):
+            errors.append(
+                f'ISOLATION: {path.relative_to(ROOT)} contains raw extern "js" (move L0 bindings into webgpu/js)'
+            )
 
     return errors
 

@@ -102,6 +102,17 @@ pub fn[T] SlotTable::active_count(self : SlotTable[T]) -> Int {
 }
 
 ///|
+/// Visit every live entry in the table.
+pub fn[T] SlotTable::for_each(self : SlotTable[T], f : (T) -> Unit) -> Unit {
+  for item in self.items {
+    match item {
+      Some(val) => f(val)
+      None => ()
+    }
+  }
+}
+
+///|
 /// Shared empty capabilities struct for uninitialized or missing devices.
 pub fn empty_capabilities() -> @types.DeviceCapabilities {
   {

@@ -1,0 +1,11 @@
+import {
+  "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho_webgpu/types" @wgpu_types,
+}
+
+// Target-agnostic WebGPU RHI mapping, validation, and binding layout planner.
+//
+// Shared by both `tycho/rhi/driver/wgpu_native` (`native`) and
+// `tycho/rhi/driver/wgpu_js` (`js`). Contains zero FFI and zero dependency on
+// either native `webgpu.h` or browser JS bindings.
+pkgtype(kind: "library")

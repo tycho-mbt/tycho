@@ -1,0 +1,89 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "laplaceliu/tycho/rhi/driver/wgpu_common"
+
+// Values
+pub const BLIT_WGSL : String = "@group(0) @binding(0) var blit_sampler : sampler;\n@group(0) @binding(1) var blit_tex : texture_2d<f32>;\nstruct VOut {\n  @builtin(position) pos : vec4<f32>,\n  @location(0) uv : vec2<f32>,\n}\n@vertex\nfn vs_main(@builtin(vertex_index) i : u32) -> VOut {\n  var pts = array<vec2<f32>, 3>(vec2<f32>(-1.0, -3.0), vec2<f32>(-1.0, 1.0), vec2<f32>(3.0, 1.0));\n  var out : VOut;\n  out.pos = vec4<f32>(pts[i], 0.0, 1.0);\n  out.uv = vec2<f32>((pts[i].x + 1.0) * 0.5, 1.0 - (pts[i].y + 1.0) * 0.5);\n  return out;\n}\n@fragment\nfn fs_main(in : VOut) -> @location(0) vec4<f32> {\n  return textureSample(blit_tex, blit_sampler, in.uv);\n}"
+
+pub fn aligned_bytes_per_row(Int32, Int32) -> Int32
+
+pub fn compute_push_binding(FixedArray[Int32], FixedArray[Int32], Int32) -> Int32
+
+pub fn from_wgpu_format(@laplaceliu/tycho_webgpu/types.TextureFormat) -> @laplaceliu/tycho/rhi/types.TextureFormat
+
+pub fn is_depth_format(@laplaceliu/tycho/rhi/types.TextureFormat) -> Bool
+
+pub fn layer_count(@laplaceliu/tycho/rhi/types.TextureDimension) -> Int32
+
+pub fn pack_uint16(FixedArray[UInt16], Int32) -> Bytes
+
+pub fn pack_uint32(FixedArray[UInt32], Int32) -> Bytes
+
+pub fn plan_pipeline_bindings(@laplaceliu/tycho/rhi/types.PipelineDesc) -> BindingPlan
+
+pub fn resolve_mip_levels(Int32, Int32, Int32) -> Int32
+
+pub fn to_wgpu_blend_factor(@laplaceliu/tycho/rhi/types.BlendFactor) -> @laplaceliu/tycho_webgpu/types.BlendFactor
+
+pub fn to_wgpu_blend_op(@laplaceliu/tycho/rhi/types.BlendOp) -> @laplaceliu/tycho_webgpu/types.BlendOp
+
+pub fn to_wgpu_blend_state(@laplaceliu/tycho/rhi/types.ColorTargetState) -> @laplaceliu/tycho_webgpu/types.BlendState?
+
+pub fn to_wgpu_buffer_usage(@laplaceliu/tycho/rhi/types.BufferUsage, always_copy? : Bool) -> @laplaceliu/tycho_webgpu/types.BufferUsage
+
+pub fn to_wgpu_compare_op(@laplaceliu/tycho/rhi/types.CompareOp) -> @laplaceliu/tycho_webgpu/types.CompareOp
+
+pub fn to_wgpu_cull_mode(@laplaceliu/tycho/rhi/types.CullMode) -> @laplaceliu/tycho_webgpu/types.CullMode
+
+pub fn to_wgpu_depth_stencil(@laplaceliu/tycho/rhi/types.DepthStencilState) -> @laplaceliu/tycho_webgpu/types.DepthStencilState
+
+pub fn to_wgpu_filter(@laplaceliu/tycho/rhi/types.Filter) -> @laplaceliu/tycho_webgpu/types.Filter
+
+pub fn to_wgpu_format(@laplaceliu/tycho/rhi/types.TextureFormat) -> @laplaceliu/tycho_webgpu/types.TextureFormat
+
+pub fn to_wgpu_front_face(@laplaceliu/tycho/rhi/types.FrontFace) -> @laplaceliu/tycho_webgpu/types.FrontFace
+
+pub fn to_wgpu_index_format(@laplaceliu/tycho/rhi/types.IndexType) -> @laplaceliu/tycho_webgpu/types.IndexFormat
+
+pub fn to_wgpu_load_op(@laplaceliu/tycho/rhi/types.LoadOp) -> @laplaceliu/tycho_webgpu/types.LoadOp
+
+pub fn to_wgpu_present_mode(@laplaceliu/tycho/rhi/types.PresentMode) -> @laplaceliu/tycho_webgpu/types.PresentMode
+
+pub fn to_wgpu_sampler_desc(@laplaceliu/tycho/rhi/types.SamplerDesc, allow_border_clamp? : Bool) -> Result[@laplaceliu/tycho_webgpu/types.SamplerDesc, String]
+
+pub fn to_wgpu_samples(@laplaceliu/tycho/rhi/types.SampleCount) -> Int32
+
+pub fn to_wgpu_stencil_face(@laplaceliu/tycho/rhi/types.StencilFaceState) -> @laplaceliu/tycho_webgpu/types.StencilFaceState
+
+pub fn to_wgpu_stencil_op(@laplaceliu/tycho/rhi/types.StencilOp) -> @laplaceliu/tycho_webgpu/types.StencilOp
+
+pub fn to_wgpu_step_mode(@laplaceliu/tycho/rhi/types.VertexStepMode) -> @laplaceliu/tycho_webgpu/types.StepMode
+
+pub fn to_wgpu_store_op(@laplaceliu/tycho/rhi/types.StoreOp) -> @laplaceliu/tycho_webgpu/types.StoreOp
+
+pub fn to_wgpu_texture_usage(@laplaceliu/tycho/rhi/types.TextureUsage, @laplaceliu/tycho/rhi/types.TextureFormat, superset? : Bool) -> @laplaceliu/tycho_webgpu/types.TextureUsage
+
+pub fn to_wgpu_topology(@laplaceliu/tycho/rhi/types.PrimitiveTopology) -> @laplaceliu/tycho_webgpu/types.Topology
+
+pub fn to_wgpu_vertex_format(@laplaceliu/tycho/rhi/types.VertexFormat) -> @laplaceliu/tycho_webgpu/types.VertexFormat
+
+pub fn to_wgpu_vertex_layouts(@laplaceliu/tycho/rhi/types.PipelineDesc) -> Array[@laplaceliu/tycho_webgpu/types.VertexBufferLayout]
+
+pub fn validate_wgsl_words(FixedArray[UInt32], String) -> Result[String, String]
+
+// Errors
+
+// Types and methods
+pub(all) struct BindingPlan {
+  uniform_bindings : FixedArray[Int32]
+  texture_bindings : FixedArray[Int32]
+  texture_slots : Int32
+  texture_base : Int32
+  sampler_base : Int32
+  storage_base : Int32
+  push_binding : Int32
+  push_bytes : Int32
+}
+
+// Type aliases
+
+// Traits

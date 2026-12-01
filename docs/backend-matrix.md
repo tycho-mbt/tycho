@@ -30,13 +30,26 @@ L1.5 Driver Contract      tycho/rhi/driver
                               │  (O(1) trait-object dispatch by 16-bit driver tag)
 L1.5 Isolated Drivers     ┌────────────────┬───────────────┬───────────────────┬───────────────┐
                           │ driver/vulkan  │ driver/dx12   │ driver/wgpu_native│ driver/metal  │  (native)
-                          │ (@vk + @wsi)   │ (@d3d12)      │ (@wgpu + @win)    │ (planned)     │
+                          │ (@vk + @wsi)   │ (@d3d12)      │ (tycho_webgpu/    │ (planned)     │
+                          │                │               │  native + common) │               │
                           └────────────────┴───────────────┴───────────────────┴───────────────┘
                           ┌────────────────────────────────────────────────────────────────────┐
-                          │ driver/wgpu_js  (Browser navigator.gpu FFI, supported_targets="js")│  (js)
+                          │ driver/wgpu_js  (tycho_webgpu/js + wgpu_common, supported="js")    │  (js)
                           └────────────────────────────────────────────────────────────────────┘
-L1  Pure Data Contracts   tycho/rhi/types  (BackendKind, ShaderLanguage, ExternalSurface, *Desc)
+L1.5 WebGPU Shared Logic  tycho/rhi/driver/wgpu_common  (target-agnostic mappings, layout, WGSL validation)
+L0   WebGPU L0 Module     webgpu/{types, native, js}    (one module, target-scoped subpackages)
+L1   Pure Data Contracts  tycho/rhi/types               (BackendKind, ShaderLanguage, ExternalSurface, *Desc)
 ```
+
+### WebGPU Native & JS Unification
+
+Rather than splitting `webgpu-js` into a separate repository, the single L0 module `laplaceliu/tycho_webgpu` (`webgpu/`) is organized into target-scoped subpackages:
+- `laplaceliu/tycho_webgpu/types`: pure MoonBit WebGPU enums, usage bitflags (`bits()` for C ABI + `js_bits()` for browser), descriptors, and WGSL word helpers (compiles on both `native` and `js`).
+- `laplaceliu/tycho_webgpu/native`: `supported_targets = "native"`, `foreign_library` wrapping `webgpu.h` via `wgpu_stub.c`.
+- `laplaceliu/tycho_webgpu/js`: `supported_targets = "js"`, typed opaque JS handle wrappers (`Device`, `Surface`, `Buffer`, `Texture`, `Sampler`, `RenderPipeline`, `ComputePipeline`, `CommandEncoder`, `RenderPass`, `ComputePass`) with zero global `globalThis` registries.
+- `laplaceliu/tycho_webgpu` (root): backward-compatible native facade re-exporting `types` + `native`.
+
+At L1.5, `tycho/rhi/driver/wgpu_common` (target-agnostic) owns all RHI ↔ WebGPU format/usage/blend/depth/stencil/vertex-layout mappings, `@group(0)` binding & emulated push-constant slot planning, WGSL word validation, and shared blit WGSL — consumed by both `driver/wgpu_native` (synchronous `webgpu.h` + `@win`) and `driver/wgpu_js` (asynchronous browser Promise lifecycle + dirty buffer flush).
 
 ### Key Architectural Invariants
 

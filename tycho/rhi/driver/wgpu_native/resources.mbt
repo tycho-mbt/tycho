@@ -1,26 +1,5 @@
-// Native WebGPU driver — buffers, textures, samplers, and pipelines.
-
-fn pack_uint32(data : FixedArray[UInt32], count : Int) -> Bytes {
-  let out = FixedArray::make(count * 4, (0 : Byte))
-  for i = 0; i < count; i = i + 1 {
-    let v = data[i]
-    out[i * 4] = (v & (0xFF : UInt32)).to_byte()
-    out[i * 4 + 1] = ((v >> 8) & (0xFF : UInt32)).to_byte()
-    out[i * 4 + 2] = ((v >> 16) & (0xFF : UInt32)).to_byte()
-    out[i * 4 + 3] = ((v >> 24) & (0xFF : UInt32)).to_byte()
-  }
-  Bytes::from_array(out[:])
-}
-
-fn pack_uint16(data : FixedArray[UInt16], count : Int) -> Bytes {
-  let out = FixedArray::make(count * 2, (0 : Byte))
-  for i = 0; i < count; i = i + 1 {
-    let v = data[i].to_int()
-    out[i * 2] = (v & 0xFF).to_byte()
-    out[i * 2 + 1] = ((v >> 8) & 0xFF).to_byte()
-  }
-  Bytes::from_array(out[:])
-}
+// Native WebGPU driver — buffers, textures, samplers, and pipelines
+// (delegating shared type/layout/usage mapping to `@wgpu_common`).
 
 fn WgpuNativeDriver::create_buffer_impl(
   self : WgpuNativeDriver,
@@ -29,7 +8,7 @@ fn WgpuNativeDriver::create_buffer_impl(
   usage : @types.BufferUsage,
 ) -> UInt64 {
   let buffer = try {
-    dev.device.create_buffer(size, usage=wgpu_buffer_usage(usage))
+    dev.device.create_buffer(size, usage=@wgpu_common.to_wgpu_buffer_usage(usage))
   } catch {
     e => {
       self.fail(wgpu_error_text("creating the WebGPU buffer", e))
@@ -114,30 +93,29 @@ fn WgpuNativeDriver::create_texture_impl(
     self.fail("mip chains are not implemented on the WebGPU backend yet")
     return (0 : UInt64)
   }
-  let samples = match desc.samples {
-    @types.SampleCount::X1 => 1
-    _ => 4
-  }
-  let is_depth = is_depth_format(desc.format)
+  let samples = @wgpu_common.to_wgpu_samples(desc.samples)
+  let is_depth = @wgpu_common.is_depth_format(desc.format)
   if is_depth && desc.format != @types.TextureFormat::Depth32F {
     self.fail("the WebGPU depth path only allocates Depth32F so far")
     return (0 : UInt64)
   }
+  let wfmt = @wgpu_common.to_wgpu_format(desc.format)
+  let wusage = @wgpu_common.to_wgpu_texture_usage(desc.usage, desc.format)
   let tex = try {
     if data.length() > 0 {
       dev.device.create_texture_with_data(
         desc.width,
         desc.height,
-        format=wgpu_format_of(desc.format),
-        usage=wgpu_texture_usage(desc.usage),
+        format=wfmt,
+        usage=wusage,
         data~,
       )
     } else {
       dev.device.create_texture(
         desc.width,
         desc.height,
-        format=wgpu_format_of(desc.format),
-        usage=wgpu_texture_usage(desc.usage),
+        format=wfmt,
+        usage=wusage,
         samples~,
       )
     }
@@ -190,26 +168,13 @@ fn WgpuNativeDriver::create_sampler_impl(
   dev : WgpuDeviceState,
   desc : @types.SamplerDesc,
 ) -> UInt64 {
-  let address = match desc.address {
-    @types.AddressMode::Repeat => @wgpu.AddressMode::Repeat
-    @types.AddressMode::ClampToEdge => @wgpu.AddressMode::ClampToEdge
-    @types.AddressMode::ClampToBorder => {
-      self.fail("WebGPU has no border address mode")
+  let webgpu_desc = match
+    @wgpu_common.to_wgpu_sampler_desc(desc, allow_border_clamp=false) {
+    Ok(sd) => sd
+    Err(msg) => {
+      self.fail(msg)
       return (0 : UInt64)
     }
-  }
-  let webgpu_desc : @wgpu.SamplerDesc = {
-    mag: wgpu_filter(desc.mag),
-    min: wgpu_filter(desc.min),
-    mipmap: wgpu_filter(desc.mipmap),
-    address,
-    min_lod: desc.min_lod,
-    max_lod: desc.max_lod,
-    anisotropy: desc.anisotropy,
-    compare: match desc.compare_op {
-      Some(op) => Some(wgpu_compare_op(op))
-      None => None
-    },
   }
   let sampler = try {
     dev.device.create_sampler(desc=webgpu_desc)
@@ -220,68 +185,6 @@ fn WgpuNativeDriver::create_sampler_impl(
     }
   }
   self.samplers.insert({ sampler, })
-}
-
-fn wgpu_vertex_layouts(
-  desc : @types.PipelineDesc,
-) -> Array[@wgpu.VertexBufferLayout] {
-  let out : Array[@wgpu.VertexBufferLayout] = []
-  if desc.vertex_layouts.length() > 0 {
-    for layout in desc.vertex_layouts {
-      let attributes : Array[@wgpu.VertexAttribute] = []
-      for attribute in layout.attributes {
-        attributes.push(
-          @wgpu.VertexAttribute::new(
-            attribute.location,
-            wgpu_vertex_format(attribute.format),
-            attribute.offset,
-          ),
-        )
-      }
-      out.push(
-        @wgpu.VertexBufferLayout::new(
-          layout.stride,
-          attributes,
-          step_mode=wgpu_step_mode(layout.step_mode),
-        ),
-      )
-    }
-  } else if desc.vertex_formats.length() > 0 {
-    let attributes : Array[@wgpu.VertexAttribute] = []
-    let mut offset = 0
-    for i = 0; i < desc.vertex_formats.length(); i = i + 1 {
-      let format = desc.vertex_formats[i]
-      attributes.push(
-        @wgpu.VertexAttribute::new(i, wgpu_vertex_format(format), offset),
-      )
-      offset = offset + format.bytes()
-    }
-    out.push(@wgpu.VertexBufferLayout::new(offset, attributes))
-  }
-  out
-}
-
-fn wgpu_push_binding(
-  uniform_bindings : FixedArray[Int],
-  texture_bindings : FixedArray[Int],
-  texture_slots : Int,
-) -> Int {
-  let mut highest = -1
-  for binding in uniform_bindings {
-    if binding > highest {
-      highest = binding
-    }
-  }
-  for binding in texture_bindings {
-    if binding > highest {
-      highest = binding
-    }
-    let sampler = binding + texture_slots
-    if sampler > highest {
-      highest = sampler
-    }
-  }
-  highest + 1
 }
 
 fn WgpuNativeDriver::create_pipeline_impl(
@@ -309,10 +212,7 @@ fn WgpuNativeDriver::create_pipeline_impl(
     self.fail("a depth-only pipeline needs a depth format")
     return (0 : UInt64)
   }
-  let samples = match desc.raster.samples {
-    @types.SampleCount::X1 => 1
-    _ => 4
-  }
+  let samples = @wgpu_common.to_wgpu_samples(desc.raster.samples)
   if desc.color_target_states().length() > 1 {
     self.fail("the WebGPU backend writes one colour target so far")
     return (0 : UInt64)
@@ -348,33 +248,35 @@ fn WgpuNativeDriver::create_pipeline_impl(
     }
     Some(shader)
   }
-  let layouts = wgpu_vertex_layouts(desc)
+  let layouts = @wgpu_common.to_wgpu_vertex_layouts(desc)
   let pipe = try {
     match ds.format {
-      Some(depth_format) =>
+      Some(_) => {
+        let wds = @wgpu_common.to_wgpu_depth_stencil(ds)
         dev.device.create_render_pipeline(
           vs,
           fs,
           vs_entry=desc.vert_entry,
           fs_entry=desc.frag_entry,
-          format=wgpu_format_of(color_fmt),
-          topology=wgpu_topology(desc.raster.topology),
+          format=@wgpu_common.to_wgpu_format(color_fmt),
+          topology=@wgpu_common.to_wgpu_topology(desc.raster.topology),
           vertex_layouts=layouts,
           samples~,
-          depth_format=Some(wgpu_format_of(depth_format)),
-          depth_write=ds.write,
-          depth_compare=wgpu_compare_op(ds.compare),
-          depth_bias=if ds.bias { ds.bias_constant.to_int() } else { 0 },
-          depth_bias_slope=if ds.bias { ds.bias_slope.to_double() } else { 0.0 },
+          depth_format=Some(wds.format),
+          depth_write=wds.depth_write,
+          depth_compare=wds.depth_compare,
+          depth_bias=wds.depth_bias,
+          depth_bias_slope=wds.depth_bias_slope,
         )
+      }
       None =>
         dev.device.create_render_pipeline(
           vs,
           fs,
           vs_entry=desc.vert_entry,
           fs_entry=desc.frag_entry,
-          format=wgpu_format_of(color_fmt),
-          topology=wgpu_topology(desc.raster.topology),
+          format=@wgpu_common.to_wgpu_format(color_fmt),
+          topology=@wgpu_common.to_wgpu_topology(desc.raster.topology),
           vertex_layouts=layouts,
           samples~,
         )
@@ -399,29 +301,16 @@ fn WgpuNativeDriver::create_pipeline_impl(
   for i = 0; i < layouts.length(); i = i + 1 {
     strides[i] = layouts[i].stride
   }
-  let uniform_bindings = @driver.resolve_slot_bindings(
-    desc.uniform_slots,
-    desc.uniform_bindings,
-    0,
-  )
-  let texture_bindings = @driver.resolve_slot_bindings(
-    desc.texture_slots,
-    desc.texture_bindings,
-    desc.uniform_slots,
-  )
+  let plan = @wgpu_common.plan_pipeline_bindings(desc)
   self.pipelines.insert(
     {
       pipe,
-      push_binding: wgpu_push_binding(
-        uniform_bindings,
-        texture_bindings,
-        desc.texture_slots,
-      ),
-      push_bytes: desc.push_constant_size,
+      push_binding: plan.push_binding,
+      push_bytes: plan.push_bytes,
       strides,
-      uniform_bindings,
-      texture_bindings,
-      texture_slots: desc.texture_slots,
+      uniform_bindings: plan.uniform_bindings,
+      texture_bindings: plan.texture_bindings,
+      texture_slots: plan.texture_slots,
     },
   )
 }

@@ -185,6 +185,7 @@ pub struct SlotTable[T] {
   // private fields
 }
 pub fn[T] SlotTable::active_count(Self[T]) -> Int32
+pub fn[T] SlotTable::for_each(Self[T], (T) -> Unit) -> Unit
 pub fn[T] SlotTable::get(Self[T], UInt64) -> T?
 pub fn[T] SlotTable::insert(Self[T], T) -> UInt64
 pub fn[T] SlotTable::new() -> Self[T]

@@ -1,12 +1,15 @@
 import {
   "laplaceliu/tycho/rhi/driver" @driver,
+  "laplaceliu/tycho/rhi/driver/wgpu_common" @wgpu_common,
   "laplaceliu/tycho/rhi/types" @types,
-  "laplaceliu/tycho_math" @tycho_math,
+  "laplaceliu/tycho_webgpu/js" @wgpu,
+  "laplaceliu/tycho_webgpu/types" @wgpu_types,
 }
 
-// Isolated Browser WebGPU driver (`supported_targets = "js"`).
+// Isolated Browser WebGPU RHI driver (`navigator.gpu`).
 //
-// Implements `@driver.RhiDriver` over `navigator.gpu` and HTML5 `<canvas>` with
-// zero native dependencies.
+// Depends on typed L0 bindings `laplaceliu/tycho_webgpu/js` and shared
+// target-agnostic `@wgpu_common`. Zero inline `extern "js"` FFI lives here,
+// and zero dependency on any native graphics API.
 pkgtype(kind: "library")
 supported_targets = "js"
