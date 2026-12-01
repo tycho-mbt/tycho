@@ -182,6 +182,9 @@ pub fn backend_device_create_cubemap_mipmapped(
         while f < 6 && f < faces.length() {
           let rc = backend_texture_upload_subregion(tex, 0, 0, dim, dim, faces[f], f, m)
           if rc != (0 : Int32) {
+            set_error(
+              "create_cubemap_mipmapped: uploading mip \{m} face \{f} failed with rc \{rc}",
+            )
             return 0
           }
           f = f + 1
@@ -232,6 +235,9 @@ pub fn backend_device_create_cubemap(
       while i < 6 && i < faces.length() {
         let rc = backend_texture_upload_subregion(tex, 0, 0, size, size, faces[i], i, 0)
         if rc != (0 : Int32) {
+          // The rc is the only thing that says *what* went wrong, and returning
+          // 0 without it surfaces as a bare `RhiError:` at the call site.
+          set_error("create_cubemap: uploading face \{i} failed with rc \{rc}")
           return 0
         }
         i = i + 1
@@ -391,6 +397,10 @@ pub fn backend_texture_destroy(id : UInt64) -> Unit {
     None => set_error("texture destroy: unknown texture id")
     Some(t) => {
       let na = @vk.VkAllocationCallbacks::null()
+      match t.sample_view {
+        Some(v) => (t.d.dfn.vkDestroyImageView)(t.d.dev, v, na)
+        None => ()
+      }
       (t.d.dfn.vkDestroyImageView)(t.d.dev, t.view, na)
       (t.d.dfn.vkDestroyImage)(t.d.dev, t.image, na)
       t.d.alloc.free(t.alloc)

@@ -19,6 +19,22 @@ fn NativeDevice::kind(self : NativeDevice) -> @types.BackendKind {
 let g_devices : Ref[Array[NativeDevice?]] = Ref([])
 let g_last_error : Ref[String] = Ref("")
 
+// Validation-layer messages, counted instead of only printed.
+//
+// `Device::validation_errors()` is the single acceptance signal every example
+// ends with, and on Vulkan it used to return a literal 0 ("Vulkan reports
+// nothing here, its errors surface on the create calls"). That is not what
+// happens: the layer reports draw-time problems too -- a sampled image still in
+// COLOR_ATTACHMENT layout is the classic one -- and those arrived only as
+// stderr text no assertion reads. A frame could trip a dozen errors and still
+// print "0 validation errors".
+//
+// The counter is process-wide and reset when a device is created, which matches
+// how every example uses it (one device for the whole run, queried at the end).
+// Two devices alive at once would share it; nothing in this tree does that, and
+// over-reporting is the safe direction if something ever starts to.
+let g_vk_validation_errors : Ref[Int32] = Ref(0)
+
 fn set_error(msg : String) -> Unit {
   g_last_error.val = msg
 }

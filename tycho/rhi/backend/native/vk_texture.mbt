@@ -7,6 +7,10 @@ priv struct VkTextureState {
   image : @vk.VkImage
   alloc : MemAlloc
   view : @vk.VkImageView
+  // Set only for combined depth-stencil images: the attachment view carries both
+  // aspects (the depth and stencil attachment points share it), but a *sampled*
+  // view must name exactly one, or `vkUpdateDescriptorSets` rejects the write.
+  sample_view : @vk.VkImageView?
   format : @types.TextureFormat
   samples : @types.SampleCount
   width : Int
@@ -15,6 +19,51 @@ priv struct VkTextureState {
   layers : Int
   aspect : UInt32
   mut layout : UInt32
+  // Vulkan tracks layout per *subresource*; this is that table, indexed
+  // `mip * layers + layer`. A cubemap is filled one (mip, face) at a time, and
+  // the old whole-image `layout` could not describe the window in which some
+  // faces are in SHADER_READ_ONLY and others are still UNDEFINED -- using it as
+  // `oldLayout` for a range spanning both is what the validation layer rejected
+  // at queue submit. `layout` stays as the uniform-image shortcut the pass and
+  // transition paths use; `refresh_layout` republishes it whenever the table
+  // agrees again.
+  sub_layout : Array[UInt32]
+}
+
+fn sub_layout_at(t : VkTextureState, mip : Int, layer : Int) -> UInt32 {
+  let i = mip * t.layers + layer
+  if i < 0 || i >= t.sub_layout.length() {
+    t.layout
+  } else {
+    t.sub_layout[i]
+  }
+}
+
+fn set_sub_layout(t : VkTextureState, mip : Int, layer : Int, l : UInt32) -> Unit {
+  let i = mip * t.layers + layer
+  if i >= 0 && i < t.sub_layout.length() {
+    t.sub_layout[i] = l
+  }
+}
+
+fn fill_sub_layout(t : VkTextureState, l : UInt32) -> Unit {
+  for i = 0; i < t.sub_layout.length(); i = i + 1 {
+    t.sub_layout[i] = l
+  }
+  t.layout = l
+}
+
+fn refresh_layout(t : VkTextureState) -> Unit {
+  if t.sub_layout.length() == 0 {
+    return
+  }
+  let first = t.sub_layout[0]
+  for i = 1; i < t.sub_layout.length(); i = i + 1 {
+    if t.sub_layout[i] != first {
+      return
+    }
+  }
+  t.layout = first
 }
 
 
@@ -83,6 +132,12 @@ fn vk_image_usage(usage : @types.TextureUsage, depth : Bool) -> UInt32 {
     } else {
       @vk.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
     })
+    // Every render target in this tree is a blit destination or source: the 3D
+    // renderer copies its scene buffer, the environment filter blits between
+    // mips. `vkCmdBlitImage` into an image without TRANSFER_DST is not a warning
+    // -- the layer rejects it and the driver may drop the copy, which is what
+    // `3d/transmission` and `3d/iridescence-lamp` were doing.
+    flags = flags | @vk.VK_IMAGE_USAGE_TRANSFER_SRC_BIT | @vk.VK_IMAGE_USAGE_TRANSFER_DST_BIT
   }
   if usage.contains(@types.TextureUsage::copy_src()) {
     flags = flags | @vk.VK_IMAGE_USAGE_TRANSFER_SRC_BIT
@@ -120,11 +175,13 @@ fn image_barrier_mips(
   old_layout : UInt32,
   new_layout : UInt32,
   layer_count : Int,
+  base_layer? : Int = 0,
 ) -> Unit {
   let range = @vk.VkImageSubresourceRange::new()
   range.set_aspectMask(aspect)
   range.set_baseMipLevel(base_mip.reinterpret_as_uint())
   range.set_levelCount(mip_count.reinterpret_as_uint())
+  range.set_baseArrayLayer(base_layer.reinterpret_as_uint())
   range.set_layerCount(layer_count.reinterpret_as_uint())
   let barrier = @vk.VkImageMemoryBarrier2::new()
   barrier.set_srcStageMask(src_stage)
@@ -280,7 +337,7 @@ fn upload_region(
           return false
         }
       }
-      let previous = t.layout
+      let previous = sub_layout_at(t, mip, layer)
       image_barrier_mips(
         d,
         cmd,
@@ -294,8 +351,10 @@ fn upload_region(
         @vk.VK_ACCESS_2_TRANSFER_WRITE_BIT,
         previous,
         @vk.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        t.layers,
+        1,
+        base_layer=layer,
       )
+      set_sub_layout(t, mip, layer, @vk.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
       let offset = @vk.VkOffset3D::new()
       offset.set_x(x)
       offset.set_y(y)
@@ -340,7 +399,8 @@ fn upload_region(
         @vk.VK_ACCESS_2_SHADER_READ_BIT,
         @vk.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         restore,
-        t.layers,
+        1,
+        base_layer=layer,
       )
       one_time_end(d, cmd)
       offset.free()
@@ -348,7 +408,8 @@ fn upload_region(
       sub.free()
       region.free()
       destroy_buffer(staging)
-      t.layout = restore
+      set_sub_layout(t, mip, layer, restore)
+      refresh_layout(t)
       true
     }
   }
@@ -375,24 +436,32 @@ fn generate_mips(t : VkTextureState, first_mip : Int) -> Bool {
       Some(c) => c
       None => return false
     }
-    image_barrier_mips(
-      t.d,
-      cmd,
-      t.image,
-      t.aspect,
-      first_mip,
-      1,
-      @vk.VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
-      @vk.VK_ACCESS_2_TRANSFER_WRITE_BIT,
-      @vk.VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
-      @vk.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-      @vk.VK_ACCESS_2_SHADER_READ_BIT,
-      @vk.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-      @vk.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-      t.layers,
-    )
+    // Per layer, with each one's own tracked layout: `upload_subregion` writes a
+    // single layer, so a layered texture arrives here with some layers already
+    // published as sampled and others still untouched. A whole-image barrier
+    // claiming TRANSFER_DST would be wrong for the first group.
+    for layer = 0; layer < t.layers; layer = layer + 1 {
+      image_barrier_mips(
+        t.d,
+        cmd,
+        t.image,
+        t.aspect,
+        first_mip,
+        1,
+        @vk.VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+        @vk.VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        @vk.VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+        @vk.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+        @vk.VK_ACCESS_2_SHADER_READ_BIT,
+        sub_layout_at(t, first_mip, layer),
+        @vk.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        1,
+        base_layer=layer,
+      )
+      set_sub_layout(t, first_mip, layer, @vk.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+    }
     one_time_end(t.d, cmd)
-    t.layout = @vk.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+    refresh_layout(t)
     return true
   }
   let d = t.d
@@ -577,11 +646,36 @@ fn create_texture_from_desc(
       return 0
     }
   }
+  // Sampling needs its own view: the combined one is legal for attachments but
+  // not for descriptors.
+  let sample_view = if aspect ==
+    (@vk.VK_IMAGE_ASPECT_DEPTH_BIT | @vk.VK_IMAGE_ASPECT_STENCIL_BIT) {
+    match create_view(
+      d,
+      image,
+      vk_format,
+      @vk.VK_IMAGE_ASPECT_DEPTH_BIT,
+      levels,
+      layers,
+      view_type,
+    ) {
+      Some(v) => Some(v)
+      None => {
+        (d.dfn.vkDestroyImageView)(d.dev, view, @vk.VkAllocationCallbacks::null())
+        d.alloc.free(alloc)
+        (d.dfn.vkDestroyImage)(d.dev, image, @vk.VkAllocationCallbacks::null())
+        return 0
+      }
+    }
+  } else {
+    None
+  }
   let state : VkTextureState = {
     d,
     image,
     alloc,
     view,
+    sample_view,
     format: desc.format,
     samples: desc.samples,
     width: desc.width,
@@ -590,6 +684,7 @@ fn create_texture_from_desc(
     layers,
     aspect,
     layout: @vk.VK_IMAGE_LAYOUT_UNDEFINED,
+    sub_layout: Array::make(levels * layers, @vk.VK_IMAGE_LAYOUT_UNDEFINED),
   }
   if data.length() > 0 {
     let expected = desc.width * desc.height * format_bytes(desc.format)
@@ -662,6 +757,7 @@ fn create_texture_mipmapped(
     image,
     alloc,
     view,
+    sample_view: None,
     format,
     samples: @types.SampleCount::X1,
     width,
@@ -670,6 +766,7 @@ fn create_texture_mipmapped(
     layers: 1,
     aspect: @vk.VK_IMAGE_ASPECT_COLOR_BIT,
     layout: @vk.VK_IMAGE_LAYOUT_UNDEFINED,
+    sub_layout: Array::make(levels, @vk.VK_IMAGE_LAYOUT_UNDEFINED),
   }
   if !upload_region(state, 0, 0, width, height, pixels, 0, 0) {
     (d.dfn.vkDestroyImageView)(d.dev, view, @vk.VkAllocationCallbacks::null())

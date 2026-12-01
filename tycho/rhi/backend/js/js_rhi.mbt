@@ -38,7 +38,15 @@ extern "js" fn js_gpu_available() -> Bool =
   "() => (typeof navigator !== 'undefined' && !!navigator.gpu)"
 
 extern "js" fn js_device_begin(app : String) -> Int =
-  "(app) => { const g = globalThis; if (!g.__tycho_rhi) { g.__tycho_rhi = { devs: [], scs: [] }; } if (typeof navigator === 'undefined' || !navigator.gpu) return 0; const d = { app, state: 0, dev: null, name: '', max2d: 0, align: 0 }; g.__tycho_rhi.devs.push(d); const i = g.__tycho_rhi.devs.length - 1; navigator.gpu.requestAdapter().then((a) => { if (!a) { d.state = 2; return null; } return a.requestDevice().then((dev) => { d.dev = dev; d.state = 1; d.max2d = 2048; d.align = 256; dev.limits && (d.max2d = dev.limits.maxTextureDimension2D || 2048); d.name = (a.info && a.info.device) ? (a.info.device + ' ' + (a.info.description || '')).trim() : 'webgpu-adapter'; }); }).catch(() => { d.state = 2; }); return i + 1; }"
+  "(app) => { const g = globalThis; if (!g.__tycho_rhi) { g.__tycho_rhi = { devs: [], scs: [] }; } if (typeof navigator === 'undefined' || !navigator.gpu) return 0; const d = { app, state: 0, dev: null, name: '', max2d: 0, align: 0 }; g.__tycho_rhi.devs.push(d); const i = g.__tycho_rhi.devs.length - 1; navigator.gpu.requestAdapter().then((a) => { if (!a) { d.state = 2; return null; } return a.requestDevice().then((dev) => { d.dev = dev; d.state = 1; d.max2d = 2048; d.align = 256; d.verrs = 0; try { dev.addEventListener('uncapturederror', (ev) => { d.verrs = (d.verrs || 0) + 1; const m = ev && ev.error && ev.error.message ? ev.error.message : String(ev && ev.error); const r1 = globalThis.__tycho_rhi; if (r1 && !r1.err) r1.err = 'WebGPU: ' + m; try { console.error('[tycho_rhi/wgpu] VALIDATION: ' + m); } catch (e2) {} }); } catch (e) {} dev.limits && (d.max2d = dev.limits.maxTextureDimension2D || 2048); d.name = (a.info && a.info.device) ? (a.info.device + ' ' + (a.info.description || '')).trim() : 'webgpu-adapter'; }); }).catch(() => { d.state = 2; }); return i + 1; }"
+
+// The validation signal, the same way the Vulkan backend gets it from the
+// layer's debug messenger. WebGPU reports device errors as `uncapturederror`
+// events instead of throwing, so without a listener a rejected run looked
+// clean: `validation_errors()` was a literal 0 while the browser was quietly
+// invalidating command buffers.
+extern "js" fn js_validation_errors(id : Int) -> Int =
+  "(id) => { const r = globalThis.__tycho_rhi; const d = r && r.devs ? r.devs[id - 1] : null; return d && d.verrs ? d.verrs : 0; }"
 
 extern "js" fn js_device_state(id : Int) -> Int =
   "(id) => { const d = globalThis.__tycho_rhi.devs[id - 1]; return d ? d.state : 2; }"

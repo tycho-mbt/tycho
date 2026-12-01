@@ -244,8 +244,15 @@ pub fn RenderTargetPool::acquire_depth(
   slot? : Int = 0,
   depth_format? : @rhi.TextureFormat = @rhi.TextureFormat::Depth24Stencil8,
 ) -> @rhi.Texture raise @rhi.RhiError {
-  let bw = bucket_dim(width)
-  let bh = bucket_dim(height)
+  // Exact size, not bucketed: this depth is paired with a colour target the
+  // caller already owns and allocated at its own size, and a render pass needs
+  // every attachment to have the same extent. Bucketing here produced an
+  // 832x640 depth next to an 800x600 colour target -- WebGPU rejected the whole
+  // pass (and with it the command buffer, so the frame silently rendered
+  // nothing), while Vulkan merely tolerated it. `acquire` can keep bucketing
+  // because it hands back the colour target at the same bucketed size.
+  let bw = width
+  let bh = height
   for d in self.depths {
     if d.owner_slot < 0 &&
       d.width == bw &&

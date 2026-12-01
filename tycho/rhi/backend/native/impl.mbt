@@ -269,11 +269,14 @@ pub fn backend_device_raytracing_tier(_0 : UInt64) -> Int32 {
 }
 
 pub fn backend_device_validation_errors(id : UInt64) -> Int32 {
-  // Vulkan reports nothing here: its errors surface on the create calls. wgpu
-  // collects them and only complains when the object is used.
   match peek_native(id) {
     Some(Wgpu(_)) => wgpu_device_validation_errors(id)
-    _ => (0 : Int32)
+    // Vulkan reaches here through the debug messenger, which is the only place
+    // the layer talks to this process. Returning a constant 0 made the signal
+    // that every example asserts on meaningless on this backend: `3d/hello`
+    // printed 22 layout errors and "OK" in the same run.
+    Some(Vulkan(_)) => g_vk_validation_errors.val
+    None => (0 : Int32)
   }
 }
 

@@ -61,7 +61,14 @@ fn write_image_descriptor(
           None => set_error("descriptor write: unknown sampler id")
         }
       }
-      info.set_imageView(t.view)
+      // A sampled view names one aspect; the combined depth-stencil view is for
+      // attachments only (see `sample_view`).
+      info.set_imageView(
+        match t.sample_view {
+          Some(v) => v
+          None => t.view
+        },
+      )
       info.set_imageLayout(layout)
       let write = @vk.VkWriteDescriptorSet::new()
       write.set_dstSet(set)

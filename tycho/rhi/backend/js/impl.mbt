@@ -125,8 +125,11 @@ pub fn backend_device_raytracing_tier(_0 : UInt64) -> Int32 {
   0
 }
 
-pub fn backend_device_validation_errors(_0 : UInt64) -> Int32 {
-  0
+pub fn backend_device_validation_errors(id : UInt64) -> Int32 {
+  // Every example ends with `validation_errors() == 0`, and this used to be a
+  // constant -- so a run the browser had rejected read as clean. Counted from
+  // `uncapturederror` now; see `js_validation_errors`.
+  (js_validation_errors(id.to_int()) : Int32)
 }
 
 pub fn backend_device_wait_idle(_0 : UInt64) -> Unit {

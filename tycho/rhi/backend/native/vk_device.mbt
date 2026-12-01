@@ -105,6 +105,8 @@ fn has_instance_layer(name : String) -> Bool {
 }
 
 fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
+  // Messages from instance creation onwards belong to this device's lifetime.
+  g_vk_validation_errors.val = (0 : Int32)
   let na = @vk.VkAllocationCallbacks::null()
   let app = @vk.VkApplicationInfo::new()
   app.set_pApplicationName(@vk.cstr(desc.app_name))
@@ -173,6 +175,10 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
         let msg = @vk.read_cstr(data.get_pMessage())
         if (sev & @vk.VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) !=
           (0 : UInt32) {
+          // Printed for a human, counted for the assertion. Warnings are still
+          // printed only: they cover advisories (unused attachments, suboptimal
+          // paths) that are not this project's to fix on every driver.
+          g_vk_validation_errors.val = g_vk_validation_errors.val + (1 : Int32)
           println("[tycho_rhi/vk] VALIDATION: \{msg}")
         }
         (0 : UInt32)

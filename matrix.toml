@@ -22,7 +22,7 @@ platforms = ["linux", "linux-wayland", "windows", "macos", "android"]
 rhi_impl = "tycho/rhi/backend/native"
 plat_impl = "tycho/plat/backend/native"
 status = "verified"
-evidence = "2d/emoji, 3d/hello, 2d/svg-icons on a real Vulkan device"
+evidence = "2d/emoji (pixel-identical), 2d/svg-icons (SSIM 0.9833, 145390 differing bytes), 3d/hello; 0 validation errors counted from the layer since 7.10"
 
 [[cell]]
 target = "native"
@@ -49,4 +49,4 @@ platforms = ["web"]
 rhi_impl = "tycho/rhi/backend/js"
 plat_impl = "tycho/plat/backend/js"
 status = "verified"
-evidence = "2d/svg-icons: 800x600 canvas matches the native screenshot to a mean channel difference of 0.03"
+evidence = "2d/svg-icons in Chromium/SwiftShader: SSIM 0.98145 vs its own coverage pass (149758 differing bytes), 0 WebGPU validation errors; 800x600 canvas matches the native screenshot to a mean channel difference of 0.03"

@@ -295,6 +295,42 @@ pub fn backend_command_buffer_end_render_pass(cmd_id : UInt64) -> Unit {
       None => ()
     }
   }
+  // A resolved MSAA pass leaves its resolve target behind in COLOR_ATTACHMENT
+  // layout. `begin_render_pass` moved it there (it is a rendering attachment in
+  // its own right), but the loop above deliberately skips anything with
+  // samples > 1, and the resolve target is precisely the image the next pass
+  // samples. `3d/hello` renders HDR into an MSAA attachment, resolves it, then
+  // tonemaps from it -- without this barrier the sample read a store-time layout
+  // the driver had never been told about, which Vulkan only rejects at draw time.
+  for target in c.active_colors {
+    match target.resolve_texture {
+      Some(resolve_id) =>
+        match peek_vk_texture(resolve_id) {
+          Some(r) => {
+            image_barrier_mips(
+              d,
+              c.cmd,
+              r.image,
+              @vk.VK_IMAGE_ASPECT_COLOR_BIT,
+              0,
+              r.mip_levels,
+              @vk.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+              @vk.VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+              @vk.VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+              @vk.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
+              @vk.VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+              @vk.VK_ACCESS_2_SHADER_READ_BIT | @vk.VK_ACCESS_2_TRANSFER_READ_BIT,
+              r.layout,
+              @vk.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+              r.layers,
+            )
+            r.layout = @vk.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+          }
+          None => ()
+        }
+      None => ()
+    }
+  }
   match c.active_depth {
     Some(depth) =>
       if depth.store_op == @types.StoreOp::Store {
