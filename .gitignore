@@ -2,6 +2,8 @@ _build/
 target/
 .mooncakes/
 .toolchain/
+.toolchain-android/
+.toolchain-ios/
 third_party/slang
 *.spv
 *.log
@@ -10,3 +12,6 @@ third_party/slang
 docs/original-design/
 docs/roadmap/
 __pycache__
+# Android cross-build local artifacts
+tools/android/.config.json
+tools/android/debug.keystore

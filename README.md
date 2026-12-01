@@ -233,6 +233,22 @@ quick loop while developing (it asserts each example prints `OK`, i.e. zero
 validation errors). `python3 tools/run-ci-suite.py --mode all` is the release gate and
 walks every example; set `VK_DRIVER_FILES` to choose the driver.
 
+## Quick Start (Android)
+
+Android is served by the same `native + Vulkan` cell of the backend matrix
+(NativeActivity host, `VK_KHR_android_surface`, touch + lifecycle events). See
+[docs/android-design.md](docs/android-design.md) for the full design.
+
+```bash
+# Requires Android SDK + NDK (ANDROID_NDK_HOME); min API 28, arm64-v8a.
+python3 tools/android/build.py examples/android/headless-smoke   # cross-compile
+adb push _build/native/debug/build/laplaceliu/tycho_examples/android/headless-smoke/headless-smoke.exe /data/local/tmp/tycho-smoke
+adb shell chmod 755 /data/local/tmp/tycho-smoke && adb shell /data/local/tmp/tycho-smoke
+
+# On-screen APK + touch + lifecycle verification (needs an attached device/emulator):
+python3 tools/android/run-device-suite.py
+```
+
 ## Quick Start (Windows)
 
 ```powershell

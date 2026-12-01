@@ -79,7 +79,7 @@ At L1.5, `tycho/rhi/driver/wgpu_common` (target-agnostic) owns all RHI ↔ WebGP
 
 | Target | Backend | Driver Package | Platforms | Status |
 |---|---|---|---|---|
-| `native` | `Vulkan` | `tycho/rhi/driver/vulkan` | Linux (X11/Wayland), Windows, macOS (MoltenVK), Android (planned seam) | `verified` |
+| `native` | `Vulkan` | `tycho/rhi/driver/vulkan` | Linux (X11/Wayland), Windows, macOS (MoltenVK), Android (NativeActivity, verified on emulator) | `verified` |
 | `native` | `Dx12` | `tycho/rhi/driver/dx12` | Windows (Hardware & WARP) | `compiles` |
 | `native` | `WebGpu` | `tycho/rhi/driver/wgpu_native` | Linux, Windows, macOS (wgpu-native) | `compiles` |
 | `native` | `Metal` | `tycho/rhi/driver/metal` | macOS, iOS | `planned` |
@@ -106,10 +106,11 @@ All upper-layer contracts needed for Metal, iOS, and Android are already in plac
 - Add `tycho/plat/backend/ios` (or host bridge) implementing `plat/backend` to forward UIKit touch/lifecycle events (`TouchDown`/`TouchMove`/`TouchUp`, `SurfaceCreated`/`SurfaceDestroyed`, `AppSuspended`/`AppResumed`) and expose the `CAMetalLayer*` handle via `ExternalSurface::metal_layer(ptr, w, h, scale)`.
 - `tycho/app` drives frames via host display-link callbacks instead of a blocking desktop `while !should_close()` loop.
 
-### 4.3 Android Host Integration
-- Add `tycho/plat/backend/android` (or JNI/GameActivity bridge) translating `ANativeActivity` / `GameActivity` lifecycle & touch events into `tycho/plat` events and passing `ANativeWindow*` via `ExternalSurface::android_native_window(ptr, w, h, scale)`.
-- In `tycho/rhi/driver/vulkan/vk_swapchain.mbt`, handle `Some(ExternalSurface { kind: AndroidNativeWindow, handle, .. })` by calling `vkCreateAndroidSurfaceKHR` (`VK_KHR_android_surface`) instead of opening a desktop `@tycho_plat.Window`.
-- Handle `SurfaceDestroyed` / `SurfaceCreated` by recreating the `VkSurfaceKHR` + `VkSwapchainKHR` while keeping the `VkDevice` and GPU resources alive.
+### 4.3 Android Host Integration — IMPLEMENTED (see `docs/android-design.md`)
+- `window/window_android.c` (NativeActivity + vendored `android_native_app_glue`) exports the desktop `tycho_win_*` ABI; `plat/backend/native` forwards unchanged, `tycho_window.Platform::Android` maps to `Os::Android` / `WindowSystem::Android` / `SurfaceKind::Android`. Lifecycle & touch arrive as the reserved `plat` events (codes 15–21).
+- `window/wsi` creates the surface via `vkCreateAndroidSurfaceKHR` (`VK_KHR_android_surface`), both for the managed path (`Window::new` adopts the host `ANativeWindow`) and for `ExternalSurfaceKind::AndroidNativeWindow` injection (`create_surface_from_handles`).
+- `vk_swapchain.mbt` recreates `VkSurfaceKHR` + `VkSwapchainKHR` on `SurfaceDestroyed` / `SurfaceCreated` while keeping the `VkDevice` and GPU resources alive (`surface_valid` / `owns_window`); `tycho/app` pauses on `AppSuspended` and resumes on `AppResumed`.
+- Cross-build: `tools/android/` (NDK cc wrapper + mimalloc v2.1.7 rebuild + backtrace stub + aapt2 APK packaging); verify with `python3 tools/android/run-device-suite.py`.
 
 ## 5. Verification Gates
 

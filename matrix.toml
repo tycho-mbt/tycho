@@ -21,7 +21,7 @@ rhi_impl = "tycho/rhi/backend/native"
 driver = "tycho/rhi/driver/vulkan"
 plat_impl = "tycho/plat/backend/native"
 status = "verified"
-evidence = "Isolated VulkanDriver via DriverRouter: rhi/smoke, rhi/triangle, rhi/compute-storage-image, rhi/indirect-bindless, rhi/mrt-postprocess, 2d/svg-icons, 3d/hello verified on Lavapipe (0 validation errors); Android ANativeWindow external-surface seam reserved"
+evidence = "Isolated VulkanDriver via DriverRouter: rhi/smoke, rhi/triangle, rhi/compute-storage-image, rhi/indirect-bindless, rhi/mrt-postprocess, 2d/svg-icons, 3d/hello verified on Lavapipe (0 validation errors); Android arm64 verified on API-36 emulator (SwiftShader Vulkan 1.3): android/headless-smoke adb-executable offscreen pixel OK, android/window-smoke NativeActivity APK on-screen readback pixel_check=true, touch push-constant colour change, HOME/resume SurfaceDestroyed->SurfaceCreated swapchain recreation with device retained (tools/android/run-device-suite.py)"
 
 [[cell]]
 target = "native"
