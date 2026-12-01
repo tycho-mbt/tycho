@@ -1,0 +1,186 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "laplaceliu/tycho"
+
+import {
+  "laplaceliu/tycho/plat",
+  "laplaceliu/tycho/rhi",
+  "laplaceliu/tycho/rhi/types",
+}
+
+// Values
+pub fn backend_error() -> @rhi.RhiError
+
+pub fn check(Int32) -> Unit raise @rhi.RhiError
+
+pub fn event_from_code(Int32, Int32, Int32, Int32) -> @plat.Event
+
+pub fn external_surface_from_plat(@plat.Surface) -> @types.ExternalSurface
+
+pub fn last_backend_error() -> String
+
+pub fn surface_candidates(@plat.SurfaceKind) -> Array[String]
+
+pub fn surface_extensions_for(@plat.SurfaceKind, Array[String]) -> Array[String]
+
+pub fn surface_supported(@plat.SurfaceKind, Array[String]) -> Bool
+
+pub fn wait_events(Int32) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @rhi {type AccelStruct}
+
+pub using @types {type AddressMode}
+
+pub using @types {type BackendKind}
+
+pub using @types {type BindingLayout}
+
+pub using @rhi {type BindlessHeap}
+
+pub using @types {type BlendFactor}
+
+pub using @types {type BlendMode}
+
+pub using @types {type BlendOp}
+
+pub using @types {type BlendState}
+
+pub using @types {type BorderColor}
+
+pub using @rhi {type Buffer}
+
+pub using @types {type BufferKind}
+
+pub using @types {type BufferUsage}
+
+pub using @types {type ClearColor}
+
+pub using @types {type ColorTargetState}
+
+pub using @rhi {type CommandBuffer}
+
+pub using @types {type CompareOp}
+
+pub using @rhi {type ComputePass}
+
+pub using @types {type CullMode}
+
+pub using @plat {type CursorMode}
+
+pub using @plat {type CursorShape}
+
+pub using @types {type DepthStencilState}
+
+pub using @types {type DepthTargetDesc}
+
+pub using @rhi {type Device}
+
+pub using @types {type DeviceCapabilities}
+
+pub using @types {type DeviceDesc}
+
+pub using @plat {type Event}
+
+pub using @types {type ExternalSurface}
+
+pub using @types {type ExternalSurfaceKind}
+
+pub using @rhi {type Fence}
+
+pub using @types {type Filter}
+
+pub using @types {type FrontFace}
+
+pub using @types {type IndexType}
+
+pub using @plat {type KeyCode}
+
+pub using @types {type LoadOp}
+
+pub using @types {type MemoryLocation}
+
+pub using @types {type MeshPipelineDesc}
+
+pub using @plat {type Modifiers}
+
+pub using @plat {type MouseButton}
+
+pub using @plat {type Os}
+
+pub using @rhi {type Pipeline}
+
+pub using @types {type PipelineDesc}
+
+pub using @types {type PresentMode}
+
+pub using @types {type PrimitiveTopology}
+
+pub using @types {type RasterState}
+
+pub using @types {type RayGeometryDesc}
+
+pub using @types {type RayInstanceDesc}
+
+pub using @rhi {type RenderPass}
+
+pub using @types {type RenderTargetDesc}
+
+pub using @rhi {type RhiError}
+
+pub using @types {type SampleCount}
+
+pub using @rhi {type Sampler}
+
+pub using @types {type SamplerDesc}
+
+pub using @types {type ShaderLanguage}
+
+pub using @types {type StencilFaceState}
+
+pub using @types {type StencilOp}
+
+pub using @types {type StencilState}
+
+pub using @types {type StoreOp}
+
+pub using @plat {type Surface}
+
+pub using @plat {type SurfaceKind}
+
+pub using @rhi {type Swapchain}
+
+pub using @types {type SwapchainDesc}
+
+pub using @plat {type Target}
+
+pub using @rhi {type Texture}
+
+pub using @types {type TextureDesc}
+
+pub using @types {type TextureDimension}
+
+pub using @types {type TextureFormat}
+
+pub using @types {type TextureUsage}
+
+pub using @rhi {type TimestampPool}
+
+pub using @types {type VertexAttribute}
+
+pub using @types {type VertexBufferLayout}
+
+pub using @types {type VertexFormat}
+
+pub using @types {type VertexStepMode}
+
+pub using @plat {type Window}
+
+pub using @plat {type WindowError}
+
+pub using @plat {type WindowSystem}
+
+// Traits

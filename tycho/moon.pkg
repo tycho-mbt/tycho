@@ -1,0 +1,14 @@
+import {
+  "laplaceliu/tycho/rhi" @rhi,
+  "laplaceliu/tycho/plat" @plat,
+}
+
+// Root facade: re-exports the isolated RHI and platform packages so consumers
+// keep the single `laplaceliu/tycho` import (see reexport.mbt). No
+// implementation lives here; the retired monolith's logic is in rhi/driver/*.
+pkgtype(kind: "library")
+
+options(overrides: [
+  "laplaceliu/tycho/rhi/backend/native",
+  "laplaceliu/tycho/plat/backend/native",
+])
