@@ -35,6 +35,23 @@ import tempfile
 # listed; storage buffers are not expressible on the WebGPU backend yet.
 PIPELINES = {
     "vertices": ("vertices.vert", "vertices.frag", 1),
+    "blur": ("blur.vert", "blur.frag", 1),
+    "path_cover": ("path_cover.vert", "path_cover.frag", 0),
+}
+
+# `path_stencil` is deliberately absent: its fragment shader has no push-constant
+# block, and the rewrite below requires one in both stages. Converting it needs a
+# plan that can leave a stage alone, which this generator cannot express yet.
+#
+# Per-pipeline binding plans, for shaders that already occupy binding numbers of
+# their own. `plan_for` above is the global default and only fits a shader whose
+# bindings start empty; `blur.frag` keeps a storage buffer at 1, so its sampler
+# and push block have to go after it. Each plan is emitted into the generated
+# .mbt as `wgsl_<name>_texture_base` / `_sampler_base` / `_push_binding`, which is
+# what lets `PipelineDesc.layout` describe the shader instead of guessing.
+PLANS = {
+    "blur": {"textures": [0], "samplers": [2], "push": 3},
+    "path_cover": {"textures": [], "samplers": [], "push": 0},
 }
 
 PUSH_BLOCK_RE = re.compile(
@@ -168,7 +185,7 @@ def main() -> None:
         "",
     ]
     for name, (vert_name, frag_name, texture_slots) in sorted(PIPELINES.items()):
-        plan = plan_for(texture_slots)
+        plan = PLANS.get(name) or plan_for(texture_slots)
         vert_src, block, push_bytes = rewrite(
             (src_dir / vert_name).read_text(encoding="utf-8"), plan, "vert"
         )
@@ -188,6 +205,15 @@ def main() -> None:
         lines.append("")
         lines.append("///|")
         lines.append(f"pub let wgsl_{name}_push_bytes : Int = {push_bytes}")
+        lines.append("")
+        lines.append("///|")
+        lines.append(f"pub let wgsl_{name}_texture_base : Int = {plan['textures'][0] if plan['textures'] else 0}")
+        lines.append("")
+        lines.append("///|")
+        lines.append(f"pub let wgsl_{name}_sampler_base : Int = {plan['samplers'][0] if plan['samplers'] else 0}")
+        lines.append("")
+        lines.append("///|")
+        lines.append(f"pub let wgsl_{name}_push_binding : Int = {plan['push']}")
         lines.append("")
         print(f"{name}: {push_bytes} B push block, {texture_slots} texture slot(s)")
 
