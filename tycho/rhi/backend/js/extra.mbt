@@ -41,18 +41,6 @@ extern "js" fn js_blit_resample(cmd : Int, src : Int, dst : Int, linear : Bool) 
 extern "js" fn js_draw_indirect(cmd : Int, buf : Int, offset : Int, indexed : Bool) -> Int =
   "(id, bufId, offset, indexed) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const b = r && r.bufs ? r.bufs[bufId - 1] : null; if (!c || !b || !c.pass) return -1; if (indexed) { if (!c.indexed) return -4; c.pass.drawIndexedIndirect(b.buf, offset); } else { c.pass.drawIndirect(b.buf, offset); } return 0; }"
 
-extern "js" fn js_compute_pipeline(dev : Int, code : String, entry : String) -> Int =
-  "(devId, code, entryPoint) => { const r = globalThis.__tycho_rhi; const d = r && r.devs ? r.devs[devId - 1] : null; if (!d || d.state !== 1) return 0; if (!r.cpipes) r.cpipes = []; d.dev.pushErrorScope('validation'); let pipe = null; try { pipe = d.dev.createComputePipeline({ layout: 'auto', compute: { module: d.dev.createShaderModule({ code }), entryPoint } }); } catch (e) { r.err = 'createComputePipeline: ' + (e && e.message ? e.message : String(e)); } r.cpipes.push({ dev: d, pipe }); d.dev.popErrorScope().then((e) => { if (e) r.err = 'compute pipeline: ' + e.message; }).catch(() => {}); return r.cpipes.length; }"
-
-extern "js" fn js_dispatch(cmd : Int, x : Int, y : Int, z : Int) -> Int =
-  "(id, x, y, z) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) return -2; if (!c.cpipe || !c.cpipe.pipe) return -3; if (!c.computePass) { c.computePass = c.encoder.beginComputePass(); if (c.bindsDirty && c.binds) { const entries = Object.keys(c.binds).map((k) => c.binds[k]); c.computePass.setBindGroup(0, c.dev.dev.createBindGroup({ layout: c.cpipe.pipe.getBindGroupLayout(0), entries })); c.bindsDirty = false; } c.computePass.setPipeline(c.cpipe.pipe); } c.computePass.dispatchWorkgroups(x, y, z); return 0; }"
-
-extern "js" fn js_bind_storage_image(cmd : Int, tex : Int, binding : Int) -> Int =
-  "(id, texId, binding) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const t = r && r.texs ? r.texs[texId - 1] : null; if (!c || !t) return -1; if (!c.binds) c.binds = {}; c.binds['i' + binding] = { binding, resource: t.tex.createView() }; c.bindsDirty = true; return 0; }"
-
-extern "js" fn js_end_compute(cmd : Int) -> Int =
-  "(id) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c || !c.computePass) return 0; try { c.computePass.end(); } catch (e) { r.err = 'compute pass end: ' + (e && e.message ? e.message : String(e)); return -1; } c.computePass = null; return 0; }"
-
 ///|
 pub fn backend_command_buffer_blit_texture(
   cmd : UInt64,
@@ -143,5 +131,192 @@ pub fn backend_command_buffer_draw_indexed_indirect_count(
   let _ = cmd
   set_error(
     "draw_indexed_indirect_count: WebGPU has no indirect count draw; the draw list must be compacted by a compute pass first",
+  )
+}
+
+// Compute.
+//
+// `CommandBuffer::compute_pass` hands out `ComputePass { id: cmd.id }`, so these
+// entry points address the same record as the render path and the compute pass is
+// opened lazily on the first dispatch. Bindings are collected first and turned into
+// one bind group when the pass opens, because WebGPU takes them in a single call.
+
+extern "js" fn js_cpass_bind_pipeline(cmd : Int, pipe : Int) -> Int =
+  "(id, pipeId) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.cpipes ? r.cpipes[pipeId - 1] : null; if (!c || !p || !p.pipe) return -1; c.cpipe = p; return 0; }"
+
+extern "js" fn js_cpass_bind(key : String, cmd : Int, binding : Int, buf : Int, offset : Int, size : Int) -> Int =
+  "(key, id, binding, bufId, offset, size) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const b = r && r.bufs ? r.bufs[bufId - 1] : null; if (!c || !b) return -1; c.cbinds = c.cbinds || {}; c.cbinds[key + binding] = { binding, resource: { buffer: b.buf, offset: offset, size: size > 0 ? size : undefined } }; c.cbindsDirty = true; return 0; }"
+
+extern "js" fn js_cpass_bind_image(cmd : Int, tex : Int, binding : Int) -> Int =
+  "(id, texId, binding) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const t = r && r.texs ? r.texs[texId - 1] : null; if (!c || !t) return -1; c.cbinds = c.cbinds || {}; c.cbinds['i' + binding] = { binding, resource: t.tex.createView() }; c.cbindsDirty = true; return 0; }"
+
+extern "js" fn js_cpass_dispatch(cmd : Int, x : Int, y : Int, z : Int, indirect_buf : Int, indirect_offset : Int) -> Int =
+  "(id, x, y, z, indirectBuf, indirectOffset) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) return -2; if (!c.cpipe || !c.cpipe.pipe) return -3; if (!c.computePass) { c.computePass = c.encoder.beginComputePass(); c.computePass.setPipeline(c.cpipe.pipe); if (c.cbinds && c.cbindsDirty) { const entries = Object.keys(c.cbinds).map((k) => c.cbinds[k]); c.computePass.setBindGroup(0, c.dev.dev.createBindGroup({ layout: c.cpipe.pipe.getBindGroupLayout(0), entries })); c.cbindsDirty = false; } } if (indirectBuf > 0) { const b = r.bufs[indirectBuf - 1]; if (!b) return -4; c.computePass.dispatchWorkgroupsIndirect(b.buf, indirectOffset); } else { c.computePass.dispatchWorkgroups(x, y, z); } return 0; }"
+
+extern "js" fn js_compute_pipeline(dev : Int, code : String) -> Int =
+  "(devId, code) => { const r = globalThis.__tycho_rhi; const d = r && r.devs ? r.devs[devId - 1] : null; if (!d || d.state !== 1) return 0; if (!r.cpipes) r.cpipes = []; d.dev.pushErrorScope('validation'); let pipe = null; try { pipe = d.dev.createComputePipeline({ layout: 'auto', compute: { module: d.dev.createShaderModule({ code }), entryPoint: 'main' } }); } catch (e) { r.err = 'createComputePipeline: ' + (e && e.message ? e.message : String(e)); } r.cpipes.push({ dev: d, pipe }); const slot = r.cpipes.length - 1; d.dev.popErrorScope().then((e) => { if (e) { r.cpipes[slot] = { dev: d, pipe: null }; r.err = 'compute pipeline: ' + e.message; } }).catch(() => {}); return r.cpipes.length; }"
+
+///|
+pub fn backend_compute_pass_bind_pipeline(cmd : UInt64, pipe : UInt64) -> Unit {
+  report_rc("compute bind_pipeline", js_cpass_bind_pipeline(cmd.to_int(), pipe.to_int()))
+}
+
+///|
+pub fn backend_compute_pass_bind_uniform(
+  cmd : UInt64,
+  _pipe : UInt64,
+  slot : Int32,
+  buf : UInt64,
+  offset : Int32,
+  size : Int32,
+) -> Unit {
+  report_rc(
+    "compute bind_uniform",
+    js_cpass_bind("u", cmd.to_int(), binding_of_slot(slot), buf.to_int(), offset.to_int(), size.to_int()),
+  )
+}
+
+///|
+pub fn backend_compute_pass_bind_storage(
+  cmd : UInt64,
+  _pipe : UInt64,
+  slot : Int32,
+  buf : UInt64,
+  offset : Int32,
+  size : Int32,
+) -> Unit {
+  report_rc(
+    "compute bind_storage",
+    js_cpass_bind("s", cmd.to_int(), binding_of_slot(slot), buf.to_int(), offset.to_int(), size.to_int()),
+  )
+}
+
+///|
+pub fn backend_compute_pass_bind_storage_image(
+  cmd : UInt64,
+  _pipe : UInt64,
+  slot : Int32,
+  tex : UInt64,
+) -> Unit {
+  report_rc(
+    "compute bind_storage_image",
+    js_cpass_bind_image(cmd.to_int(), tex.to_int(), binding_of_slot(slot)),
+  )
+}
+
+///|
+pub fn backend_compute_pass_bind_bindless_heap(
+  cmd : UInt64,
+  _pipe : UInt64,
+  _heap : UInt64,
+  _set : Int32,
+) -> Unit {
+  let _ = cmd
+  set_error(
+    "compute bind_bindless_heap: WebGPU has no bindless descriptors; a fixed-size texture array in the generated WGSL is required first",
+  )
+}
+
+///|
+pub fn backend_compute_pass_push_constants_bytes(
+  cmd : UInt64,
+  pipe : UInt64,
+  data : Bytes,
+  offset : Int32,
+) -> Unit {
+  backend_command_buffer_push_constants_bytes(cmd, pipe, data, offset)
+}
+
+///|
+pub fn backend_compute_pass_push_constants_floats(
+  cmd : UInt64,
+  pipe : UInt64,
+  data : FixedArray[Float],
+  offset : Int32,
+) -> Unit {
+  backend_command_buffer_push_constants_floats(cmd, pipe, data, offset)
+}
+
+///|
+pub fn backend_compute_pass_dispatch(cmd : UInt64, x : Int32, y : Int32, z : Int32) -> Unit {
+  report_rc(
+    "dispatch",
+    js_cpass_dispatch(cmd.to_int(), x.to_int(), y.to_int(), z.to_int(), 0, 0),
+  )
+}
+
+///|
+pub fn backend_compute_pass_dispatch_indirect(cmd : UInt64, buf : UInt64, offset : Int32) -> Unit {
+  report_rc(
+    "dispatch_indirect",
+    js_cpass_dispatch(cmd.to_int(), 0, 0, 0, buf.to_int(), offset.to_int()),
+  )
+}
+
+///|
+pub fn backend_compute_pass_transition_for_compute(cmd : UInt64, _tex : UInt64) -> Unit {
+  // WebGPU tracks resource transitions itself, so recording one is a no-op rather
+  // than a claim the backend cannot back up.
+  let _ = cmd
+}
+
+///|
+pub fn backend_compute_pass_write_timestamp(
+  cmd : UInt64,
+  _pool : UInt64,
+  _index : Int32,
+  _start : Bool,
+) -> Unit {
+  let _ = cmd
+  set_error("write_timestamp: the js backend has no timestamp query support yet")
+}
+
+///|
+pub fn backend_device_create_compute_pipeline_auto(dev : UInt64, words : FixedArray[UInt32]) -> UInt64 {
+  backend_device_create_compute_pipeline(dev, words, 0, 0, 0, 0, 0)
+}
+
+///|
+pub fn backend_device_create_compute_pipeline(
+  dev : UInt64,
+  words : FixedArray[UInt32],
+  _uniforms : Int32,
+  _textures : Int32,
+  _storage : Int32,
+  _storage_images : Int32,
+  _accel : Int32,
+) -> UInt64 {
+  if words.length() == 0 {
+    set_error("create_compute_pipeline: no shader was supplied")
+    return (0 : UInt64)
+  }
+  if words[0] == (0x07230203 : UInt32) {
+    set_error("create_compute_pipeline: the shader is SPIR-V; a browser needs WGSL words")
+    return (0 : UInt64)
+  }
+  let code = js_words_to_text(words)
+  if code == "" {
+    set_error("create_compute_pipeline: could not decode the WGSL words")
+    return (0 : UInt64)
+  }
+  let id = js_compute_pipeline(dev.to_int(), code)
+  if id == 0 {
+    let why = js_cmds_err()
+    set_error(if why == "" { "create_compute_pipeline: the device is not ready yet" } else { why })
+    return (0 : UInt64)
+  }
+  id.to_uint64()
+}
+
+///|
+pub fn backend_command_buffer_bind_storage_image(
+  cmd : UInt64,
+  _pipe : UInt64,
+  slot : Int32,
+  tex : UInt64,
+) -> Unit {
+  report_rc(
+    "bind_storage_image",
+    js_cpass_bind_image(cmd.to_int(), tex.to_int(), binding_of_slot(slot)),
   )
 }

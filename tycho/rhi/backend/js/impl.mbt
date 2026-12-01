@@ -32,10 +32,6 @@ pub fn backend_command_buffer_bind_storage(_0 : UInt64, _1 : UInt64, _2 : Int32,
   ()
 }
 
-pub fn backend_command_buffer_bind_storage_image(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64) -> Unit {
-  ()
-}
-
 pub fn backend_command_buffer_copy_buffer(_0 : UInt64, _1 : UInt64, _2 : UInt64, _3 : Int32) -> Unit {
   ()
 }
@@ -96,63 +92,11 @@ pub fn backend_command_buffer_write_timestamp(_0 : UInt64, _1 : UInt64, _2 : Int
   ()
 }
 
-pub fn backend_compute_pass_bind_bindless_heap(_0 : UInt64, _1 : UInt64, _2 : UInt64, _3 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_compute_pass_bind_pipeline(_0 : UInt64, _1 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_compute_pass_bind_storage(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64, _4 : Int32, _5 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_compute_pass_bind_storage_image(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_compute_pass_bind_uniform(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : UInt64, _4 : Int32, _5 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_compute_pass_dispatch(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_compute_pass_dispatch_indirect(_0 : UInt64, _1 : UInt64, _2 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_compute_pass_push_constants_bytes(_0 : UInt64, _1 : UInt64, _2 : Bytes, _3 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_compute_pass_push_constants_floats(_0 : UInt64, _1 : UInt64, _2 : FixedArray[Float], _3 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_compute_pass_transition_for_compute(_0 : UInt64, _1 : UInt64) -> Unit {
-  ()
-}
-
-pub fn backend_compute_pass_write_timestamp(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : Bool) -> Unit {
-  ()
-}
-
 pub fn backend_device_create_bindless_heap(_0 : UInt64, _1 : Int32) -> UInt64 {
   0
 }
 
 pub fn backend_device_create_blas(_0 : UInt64, _1 : Array[@types.RayGeometryDesc]) -> UInt64 {
-  0
-}
-
-pub fn backend_device_create_compute_pipeline(_0 : UInt64, _1 : FixedArray[UInt32], _2 : Int32, _3 : Int32, _4 : Int32, _5 : Int32, _6 : Int32) -> UInt64 {
-  0
-}
-
-pub fn backend_device_create_compute_pipeline_auto(_0 : UInt64, _1 : FixedArray[UInt32]) -> UInt64 {
   0
 }
 
