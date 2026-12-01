@@ -1,0 +1,6 @@
+import {
+  "laplaceliu/tycho_io" @io,
+}
+
+pkgtype(kind: "executable")
+supported_targets = "js"

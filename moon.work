@@ -5,6 +5,7 @@ members = [
   "window",
   "shader",
   "image",
+  "io",
   "tycho",
   "math",
   "geometry",

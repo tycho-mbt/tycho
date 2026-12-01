@@ -1,0 +1,24 @@
+import {
+  "moonbitlang/core/encoding/utf8" @utf8,
+}
+
+pkgtype(kind: "library")
+
+// Four stateless functions, two implementations, one package.
+//
+// A virtual package would have been the "clean" layering answer, but it is the
+// wrong trade here: a virtual dependency forces *every* executable that
+// transitively reaches it to declare an override, and `2d`/`3d` pull this in
+// through `image` -- that is 89 example packages and every library's own test
+// executable. With no state, no descriptors and no handles to abstract, per-target
+// file selection costs one option and no overrides.
+//
+// (The RHI and platform boundaries stay virtual because they must be *selected*,
+// not merely compiled for a target.)
+options(
+  "targets": {
+    "impl_native.mbt": [ "native" ],
+    "impl_js.mbt": [ "js" ],
+  },
+  "native-stub": [ "io_stub.c" ],
+)
