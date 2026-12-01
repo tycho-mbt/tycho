@@ -349,11 +349,28 @@ def gate_example_overrides() -> list[str]:
         body = read(example)
         rel = example.parent.relative_to(ROOT / "examples").as_posix()
 
-        needed = {v for v in _VIRTUAL if v in reachable(pkg)}
-        if not needed:
-            continue
         declared = re.search(r"overrides\s*:\s*\[(.*?)\]", body, re.S)
         chosen = re.findall(r'"([^"]+)"', declared.group(1)) if declared else []
+        is_executable = 'pkgtype(kind: "executable")' in body
+
+        # Only an executable can choose an implementation -- and only its choice
+        # counts. A library that declares `overrides` is not just redundant but
+        # actively misleading: the compiler ignores it (measured 2026-12-01: a
+        # library pinned to `rhi/backend/native` still builds for js when the
+        # consuming executable overrides it), so the declaration reads like a
+        # constraint that does not exist. Examples used to carry such pins on
+        # their shared hosts (`exwin_rhi`, `exwin_2d`), which made the js build
+        # look impossible for reasons no reviewer could see in the build output.
+        if not is_executable:
+            if chosen:
+                errors.append(
+                    f"R5: examples/{rel} is a library but declares overrides "
+                    f"{chosen}; a library cannot choose a backend (only the "
+                    f"executable can), so move it to the examples that build it"
+                )
+            continue
+
+        needed = {v for v in _VIRTUAL if v in reachable(pkg)}
         for virtual in sorted(needed):
             matches = [c for c in chosen if c.startswith(virtual + "/")]
             if len(matches) != 1:
