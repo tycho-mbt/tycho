@@ -45,6 +45,7 @@ pub using @types {
   type RayInstanceDesc,
   type RenderTargetDesc,
   type SampleCount,
+  type ShaderLanguage,
   type SamplerDesc,
   type StencilFaceState,
   type StencilOp,

@@ -85,3 +85,23 @@ pub fn CommandBuffer::swapchain_pass(
     None => ()
   }
 }
+
+///|
+/// The shader blob format this device can consume (ADR-005 D7).
+///
+/// It is derived from `BackendKind` rather than stored in `DeviceCapabilities`
+/// because it is not a *capability*: every WebGPU device takes WGSL and every
+/// Vulkan device takes SPIR-V, and a device that could do neither would not be a
+/// device. Keeping it a method also keeps the capability struct's literal
+/// constructors in the backends untouched.
+///
+/// A renderer asks this before choosing which of its two shader sources to hand
+/// over; `Dxil` is reported honestly so a renderer that only ships SPIR-V and
+/// WGSL can refuse instead of submitting the wrong bytes.
+pub fn Device::shader_language(self : Device) -> @types.ShaderLanguage {
+  match self.backend() {
+    @types.BackendKind::Vulkan => @types.ShaderLanguage::SpirV
+    @types.BackendKind::WebGpu => @types.ShaderLanguage::Wgsl
+    @types.BackendKind::Dx12 => @types.ShaderLanguage::Dxil
+  }
+}

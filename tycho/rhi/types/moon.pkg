@@ -1,6 +1,7 @@
 import {
   "laplaceliu/tycho_shader/reflect" @reflect,
   "laplaceliu/tycho_math" @tmath,
+  "moonbitlang/core/encoding/utf8" @utf8,
 }
 
 pkgtype(kind: "library")

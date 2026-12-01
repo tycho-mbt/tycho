@@ -7,6 +7,7 @@ import {
 }
 
 // Values
+pub fn wgsl_words(String) -> FixedArray[UInt32]
 
 // Errors
 
@@ -279,6 +280,7 @@ pub fn PipelineDesc::from_spirv(FixedArray[UInt32], FixedArray[UInt32], topology
 pub fn PipelineDesc::graphics(FixedArray[UInt32], FixedArray[UInt32], vert_entry? : String, frag_entry? : String, raster? : RasterState, depth_stencil? : DepthStencilState, color_targets? : Array[ColorTargetState], vertex_formats? : Array[VertexFormat], vertex_layouts? : Array[VertexBufferLayout], uniform_slots? : Int32, texture_slots? : Int32, storage_slots? : Int32, storage_image_slots? : Int32, accel_slots? : Int32, uniform_bindings? : Array[Int32], texture_bindings? : Array[Int32], storage_bindings? : Array[Int32], storage_image_bindings? : Array[Int32], accel_bindings? : Array[Int32], push_constant_size? : Int32, bindless_heap? : UInt64) -> Self
 pub fn PipelineDesc::new(FixedArray[UInt32], FixedArray[UInt32], vert_entry? : String, frag_entry? : String, vertex_formats? : Array[VertexFormat], vertex_layouts? : Array[VertexBufferLayout], uniform_slots? : Int32, texture_slots? : Int32, storage_slots? : Int32, storage_image_slots? : Int32, accel_slots? : Int32, uniform_bindings? : Array[Int32], texture_bindings? : Array[Int32], storage_bindings? : Array[Int32], storage_image_bindings? : Array[Int32], accel_bindings? : Array[Int32], push_constant_size? : Int32, topology? : PrimitiveTopology, depth_test? : Bool, depth_write? : Bool, depth_compare? : CompareOp, depth_format? : TextureFormat, depth_only? : Bool, depth_bias? : Bool, depth_bias_constant? : Float, depth_bias_slope? : Float, stencil? : StencilState, cull_mode? : CullMode, front_face? : FrontFace, blend? : Bool, blend_mode? : BlendMode, blend_state? : BlendState, color_write? : Bool, samples? : SampleCount, color_format? : TextureFormat, color_formats? : Array[TextureFormat], bindless_heap? : UInt64) -> Self
 pub fn PipelineDesc::raster_state(Self) -> RasterState
+pub fn PipelineDesc::with_wgsl(Self, String, String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PresentMode {
@@ -352,6 +354,13 @@ pub(all) struct SamplerDesc {
   compare_op : CompareOp?
 }
 pub fn SamplerDesc::new(mag? : Filter, min? : Filter, mipmap? : Filter, address? : AddressMode, border_color? : BorderColor, min_lod? : Float, max_lod? : Float, mip_lod_bias? : Float, anisotropy? : Float, compare_op? : CompareOp) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShaderLanguage {
+  SpirV
+  Wgsl
+  Dxil
+}
 
 pub(all) struct StencilFaceState {
   fail_op : StencilOp

@@ -72,6 +72,24 @@ pub(all) struct DeviceCapabilities {
 }
 
 ///|
+/// The shader blob format a backend can consume (ADR-005 D7).
+///
+/// The same `FixedArray[UInt32]` channel carries whichever of these the device
+/// wants -- SPIR-V words as-is, WGSL as UTF-8 zero-padded to a 4-byte boundary --
+/// so a pipeline descriptor does not need a dozen shader fields. What the caller
+/// must not do is guess: ask the device.
+///
+/// `Dxil` exists so that asking has an honest answer before a DX12 backend can
+/// build pipelines; a caller that only knows SPIR-V and WGSL must report it as
+/// unsupported rather than shipping the wrong bytes.
+#derive(Eq, Debug)
+pub(all) enum ShaderLanguage {
+  SpirV
+  Wgsl
+  Dxil
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum BufferKind {
   Vertex
@@ -1368,6 +1386,46 @@ fn push_unique_int(list : Array[Int], value : Int) -> Unit {
 ///
 /// The reflector is pure MoonBit (`laplaceliu/tycho_shader/reflect`), so this
 /// stays available on every target — unlike the glslang-backed compiler.
+///|
+/// Pack WGSL text into the shader blob channel.
+///
+/// WebGPU takes WGSL as text, but the pipeline channel is `FixedArray[UInt32]`,
+/// so the established encoding (`tools/gen-wgsl-shaders.py`, and the legacy
+/// `wgpu_backend.mbt`) is UTF-8 zero-padded to a 4-byte boundary. Packing it here
+/// keeps that detail out of every renderer.
+pub fn wgsl_words(text : String) -> FixedArray[UInt32] {
+  let bytes = @utf8.encode(text)
+  let n = bytes.length()
+  let words = FixedArray::make((n + 3) / 4, (0 : UInt32))
+  for i = 0; i < n; i = i + 1 {
+    let b = (bytes[i].to_int() & 0xFF).to_uint()
+    let shift = (i % 4) * 8
+    words[i / 4] = words[i / 4] | (b << shift)
+  }
+  words
+}
+
+///|
+/// Swap this pipeline's shaders for WGSL equivalents.
+///
+/// Callers hold both forms because the format is chosen at runtime, not at build
+/// time: the same example links against whichever backend the target provides
+/// (ADR-005 D7). Pass `""` for a pipeline that has no WGSL yet -- the descriptor
+/// is left alone, and a backend that needs WGSL will reject the SPIR-V by magic
+/// number with a message naming the stage, rather than building a pipeline from
+/// an empty module.
+pub fn PipelineDesc::with_wgsl(
+  self : PipelineDesc,
+  vert : String,
+  frag : String,
+) -> PipelineDesc {
+  if vert == "" || frag == "" {
+    return self
+  }
+  { ..self, vert: wgsl_words(vert), frag: wgsl_words(frag) }
+}
+
+///|
 pub fn PipelineDesc::from_spirv(
   vert : FixedArray[UInt32],
   frag : FixedArray[UInt32],
