@@ -183,6 +183,183 @@ def gate_3d_layering() -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
+# rhi-layering (ADR-005 R1-R4, R6)
+# --------------------------------------------------------------------------- #
+#
+# The module matrix in roadmap/adr-005-module-architecture.md only holds if the
+# dependency edges hold. These are the edges that decide whether the browser
+# target stays buildable, so they are checked structurally instead of by review.
+
+# L5 renderers reach the RHI through `laplaceliu/tycho/rhi`; the legacy monolith
+# (`laplaceliu/tycho`) is native-only and is being deleted.
+_L5 = ("tycho/pool", "2d", "3d", "ui")
+_LEGACY = "laplaceliu/tycho"
+
+# L1 contracts are pure data and must not import anything above them.
+_L1 = ("tycho/rhi/types", "shader/reflect")
+_L1_ALLOWED = re.compile(
+    r"^(laplaceliu/tycho_math|laplaceliu/tycho_shader/reflect|moonbitlang/core/)"
+)
+
+# L3 typed cores must not know a concrete graphics API.
+_L3 = ("tycho/rhi", "tycho/plat", "tycho/app")
+_GRAPHICS_API = {
+    "laplaceliu/tycho_vulkan",
+    "laplaceliu/tycho_dx12",
+    "laplaceliu/tycho_webgpu",
+}
+
+# A renderer branching on the OS instead of on a capability is how the platform
+# matrix leaks into drawing code.
+_OS_BRANCH = re.compile(r"@win\.platform\(\)|@win\.Platform|@tycho_plat\.Target::current")
+
+
+def _pkg_file(rel: str) -> Path:
+    return ROOT / rel / "moon.pkg"
+
+
+def _imports(path: Path) -> list[str]:
+    """Dependencies of a `moon.pkg`, i.e. only what is inside `import { ... }`.
+
+    Scoping matters: `pkgtype(kind: "library")` and `overrides: [ ... ]` are also
+    quoted strings, and a bare `findall` over the file picks them up.
+    """
+    if not path.is_file():
+        return []
+    block = re.search(r"import\s*\{(.*?)\}", read(path), re.S)
+    return re.findall(r'"([^"]+)"', block.group(1)) if block else []
+
+
+def gate_rhi_layering() -> list[str]:
+    errors: list[str] = []
+
+    # R1: no L5 package may import the legacy monolith.
+    for pkg in _L5:
+        for dep in _imports(_pkg_file(pkg)):
+            if dep == _LEGACY:
+                errors.append(
+                    f"R1: {pkg} imports the legacy monolith '{_LEGACY}' "
+                    f"(use laplaceliu/tycho/rhi)"
+                )
+
+    # R2: L1 stays pure data.
+    for pkg in _L1:
+        for dep in _imports(_pkg_file(pkg)):
+            if not _L1_ALLOWED.search(dep):
+                errors.append(f"R2: {pkg} (L1 contract) imports '{dep}'")
+
+    # R3: L3 stays graphics-API free.
+    for pkg in _L3:
+        for dep in _imports(_pkg_file(pkg)):
+            if dep in _GRAPHICS_API:
+                errors.append(f"R3: {pkg} (L3 core) imports the graphics API '{dep}'")
+
+    # R4: a foreign_library is C-backed for the whole package, so the build plan
+    # has to be able to skip it on other targets.
+    for path in walk(ROOT, "moon.pkg"):
+        body = read(path)
+        if 'kind: "foreign_library"' in body and "supported_targets" not in body:
+            pkg = path.parent.relative_to(ROOT).as_posix()
+            errors.append(
+                f"R4: {pkg} is a foreign_library but does not declare supported_targets"
+            )
+
+    # R6: renderers ask for a capability, never for a platform.
+    for pkg in _L5:
+        for path in walk(ROOT / pkg, "*.mbt"):
+            if path.name.endswith(("_test.mbt", "_wbtest.mbt", "_bench.mbt")):
+                continue
+            hit = _OS_BRANCH.search(read(path))
+            if hit:
+                rel = path.relative_to(ROOT).as_posix()
+                errors.append(
+                    f"R6: {rel} branches on the platform ({hit.group(0)}); "
+                    f"ask DeviceCapabilities::supports instead"
+                )
+
+    return errors
+
+
+# --------------------------------------------------------------------------- #
+# example-overrides (ADR-005 R5)
+# --------------------------------------------------------------------------- #
+#
+# A virtual package has exactly one implementation per build, chosen by the
+# package being built. A library cannot choose it (that declaration is silently
+# ignored), so every executable that *reaches* a virtual package has to name the
+# implementation itself. This gate builds the real package graph and checks that.
+
+_VIRTUAL = (
+    "laplaceliu/tycho/rhi/backend",
+    "laplaceliu/tycho/plat/backend",
+)
+
+
+def _package_graph() -> tuple[dict[str, list[str]], dict[Path, str]]:
+    """package path -> imports, plus a directory -> package path map.
+
+    Both are derived from the workspace itself rather than a hand-written list,
+    so a new package is covered the moment it gets a `moon.pkg`.
+    """
+    graph: dict[str, list[str]] = {}
+    dirs: dict[Path, str] = {}
+    modules: list[tuple[Path, str]] = []
+    for mod in walk(ROOT, "moon.mod"):
+        name = re.search(r'^name\s*=\s*"([^"]+)"', read(mod), re.M)
+        if name:
+            modules.append((mod.parent, name.group(1)))
+
+    for base, name in modules:
+        for pkg in sorted(base.rglob("moon.pkg")):
+            if SKIP_DIRS.intersection(pkg.parts):
+                continue
+            rel = pkg.parent.relative_to(base).as_posix()
+            full = name if rel == "." else f"{name}/{rel}"
+            # Only real imports, and only intra-workspace ones: the gate asks
+            # which workspace packages an executable reaches.
+            graph[full] = [d for d in _imports(pkg) if d.startswith("laplaceliu/")]
+            dirs[pkg.parent] = full
+    return graph, dirs
+
+
+def gate_example_overrides() -> list[str]:
+    errors: list[str] = []
+    graph, dirs = _package_graph()
+
+    def reachable(start: str) -> set[str]:
+        seen: set[str] = set()
+        stack = [start]
+        while stack:
+            node = stack.pop()
+            if node in seen:
+                continue
+            seen.add(node)
+            stack.extend(graph.get(node, ()))
+        return seen
+
+    for example in walk(ROOT / "examples", "moon.pkg"):
+        pkg = dirs.get(example.parent)
+        if pkg is None:
+            continue
+        body = read(example)
+        rel = example.parent.relative_to(ROOT / "examples").as_posix()
+
+        needed = {v for v in _VIRTUAL if v in reachable(pkg)}
+        if not needed:
+            continue
+        declared = re.search(r"overrides\s*:\s*\[(.*?)\]", body, re.S)
+        chosen = re.findall(r'"([^"]+)"', declared.group(1)) if declared else []
+        for virtual in sorted(needed):
+            matches = [c for c in chosen if c.startswith(virtual + "/")]
+            if len(matches) != 1:
+                errors.append(
+                    f"R5: examples/{rel} reaches '{virtual}' and must declare exactly "
+                    f"one override for it (found {len(matches)})"
+                )
+    return errors
+
+
+# --------------------------------------------------------------------------- #
 # runner
 # --------------------------------------------------------------------------- #
 
@@ -190,6 +367,8 @@ GATES = {
     "examples-pure": gate_examples_pure,
     "math-layering": gate_math_layering,
     "3d-layering": gate_3d_layering,
+    "rhi-layering": gate_rhi_layering,
+    "example-overrides": gate_example_overrides,
 }
 
 
