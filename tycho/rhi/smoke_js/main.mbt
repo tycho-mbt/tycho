@@ -250,6 +250,33 @@ async fn pipeline_probe(device : @rhi.Device, sc : @rhi.Swapchain) -> Unit {
   } catch {
     e => report("FAIL: geometry upload (\{e})")
   }
+  // Resampling blit: an 8x8 texture scaled up to the 320x240 canvas. Sizes differ,
+  // so this cannot be copyTextureToTexture -- it goes through the sampling pass,
+  // and the triangle drawn next still proves the frame path is unaffected.
+  let small = try {
+    device.create_render_target(8, 8, @types.TextureFormat::RGBA8, @types.SampleCount::X1)
+  } catch {
+    e => {
+      report("FAIL: blit source texture (\{e})")
+      return
+    }
+  }
+  let blit_cmd = try {
+    sc.begin_frame()
+  } catch {
+    e => {
+      report("FAIL: blit begin_frame (\{e})")
+      return
+    }
+  }
+  blit_cmd.blit_to_swapchain(small, sc)
+  try {
+    sc.end_frame(blit_cmd)
+  } catch {
+    e => report("FAIL: blit end_frame (\{e})")
+  }
+  small.destroy()
+  report("blit: resampled 8x8 -> 320x240")
   frame_probe(sc, pipe, vbuf, ibuf)
   // Hold the frame on screen: the runner screenshots the canvas between this line
   // and the teardown below, and a destroyed swapchain removes the element.

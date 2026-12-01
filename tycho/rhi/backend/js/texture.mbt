@@ -159,7 +159,7 @@ fn create_from_desc(dev : UInt64, desc : @types.TextureDesc, data : Bytes) -> UI
       texel,
     )
     if rc != 0 {
-      set_error("create_texture: initial upload failed with code \\{rc}")
+      set_error("create_texture: initial upload failed with code \{rc}")
       js_tex_destroy(id)
       return (0 : UInt64)
     }
@@ -362,7 +362,7 @@ pub fn backend_texture_upload_subregion(
     texel,
   )
   if rc != 0 {
-    set_error("texture_upload_subregion failed with code \\{rc}")
+    set_error("texture_upload_subregion failed with code \{rc}")
   }
   rc
 }

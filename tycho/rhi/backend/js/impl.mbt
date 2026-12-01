@@ -48,22 +48,6 @@ pub fn backend_command_buffer_dispatch_indirect(_0 : UInt64, _1 : UInt64, _2 : I
   ()
 }
 
-pub fn backend_command_buffer_draw_indexed_indirect(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : Int32, _4 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_draw_indexed_indirect_count(_0 : UInt64, _1 : UInt64, _2 : UInt64, _3 : Int32, _4 : Int32, _5 : Int32, _6 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_draw_indirect(_0 : UInt64, _1 : UInt64, _2 : Int32, _3 : Int32, _4 : Int32) -> Unit {
-  ()
-}
-
-pub fn backend_command_buffer_draw_indirect_count(_0 : UInt64, _1 : UInt64, _2 : UInt64, _3 : Int32, _4 : Int32, _5 : Int32, _6 : Int32) -> Unit {
-  ()
-}
-
 pub fn backend_command_buffer_draw_instanced(_0 : UInt64, _1 : Int32, _2 : Int32, _3 : Int32, _4 : Int32) -> Unit {
   ()
 }

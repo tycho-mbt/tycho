@@ -231,35 +231,6 @@ pub fn backend_command_buffer_push_constants_mat4(
 }
 
 ///|
-pub fn backend_command_buffer_blit_texture(
-  cmd : UInt64,
-  src : UInt64,
-  dst : UInt64,
-  _filter : @types.Filter,
-) -> Unit {
-  let rc = js_blit(cmd.to_int(), src.to_int(), dst.to_int())
-  if rc == (-2) {
-    set_error(
-      "blit_texture: source and destination differ in size or format; that needs a sampling pass, which the js backend does not have yet",
-    )
-    return
-  }
-  report_rc("blit_texture", rc)
-}
-
-///|
-pub fn backend_command_buffer_blit_to_swapchain(cmd : UInt64, src : UInt64, _sc : UInt64) -> Unit {
-  let rc = js_blit(cmd.to_int(), src.to_int(), 0)
-  if rc == (-2) {
-    set_error(
-      "blit_to_swapchain: the source must match the swapchain size and format; resampling is not implemented",
-    )
-    return
-  }
-  report_rc("blit_to_swapchain", rc)
-}
-
-///|
 pub fn backend_command_buffer_bind_bindless_heap(
   cmd : UInt64,
   _pipe : UInt64,
