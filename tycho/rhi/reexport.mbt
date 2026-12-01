@@ -18,6 +18,7 @@ pub using @types {
   type BackendKind,
   type BlendFactor,
   type BlendMode,
+  type BindingLayout,
   type BlendOp,
   type BlendState,
   type BorderColor,
