@@ -382,6 +382,35 @@ def gate_example_overrides() -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
+# rhi-reexport (ADR-005 R2)
+# --------------------------------------------------------------------------- #
+#
+# reexport.mbt claims to be kept in sync with rhi/types, but nothing checked it:
+# BindingLayout was added there and not re-exported, so 2d could not name it as
+# @rhi.BindingLayout and failed to compile one commit later. An empty parse is
+# treated as a failure, because a gate that matches nothing passes vacuously --
+# which is exactly how the first version of this check behaved.
+
+_PUB_TYPE_RE = re.compile(r"^pub(?:\s*\(all\))?\s+(?:enum|struct)\s+(\w+)", re.M)
+_REEXPORT_TYPE_RE = re.compile(r"\btype\s+(\w+)")
+
+
+def gate_rhi_reexport() -> list[str]:
+    types_mbti = ROOT / "tycho" / "rhi" / "types" / "pkg.generated.mbti"
+    reexport = ROOT / "tycho" / "rhi" / "reexport.mbt"
+    if not types_mbti.is_file() or not reexport.is_file():
+        return ["R2: cannot find rhi/types/pkg.generated.mbti or rhi/reexport.mbt"]
+    declared = set(_PUB_TYPE_RE.findall(read(types_mbti)))
+    if not declared:
+        return ["R2: parsed no public type out of rhi/types/pkg.generated.mbti"]
+    exported = set(_REEXPORT_TYPE_RE.findall(read(reexport)))
+    return [
+        f"R2: rhi/types declares '{n}' but rhi/reexport.mbt does not re-export it"
+        for n in sorted(declared - exported)
+    ]
+
+
+# --------------------------------------------------------------------------- #
 # runner
 # --------------------------------------------------------------------------- #
 
@@ -391,6 +420,7 @@ GATES = {
     "3d-layering": gate_3d_layering,
     "rhi-layering": gate_rhi_layering,
     "example-overrides": gate_example_overrides,
+    "rhi-reexport": gate_rhi_reexport,
 }
 
 
