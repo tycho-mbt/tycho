@@ -394,6 +394,25 @@ fn build_swapchain(
   }
   if width < 1 { width = 1 }
   if height < 1 { height = 1 }
+  // Prefer identity pre-transform (Android compositor otherwise rotates the
+  // image for us at extra cost); fall back to the surface's current transform.
+  let transforms = caps.get_supportedTransforms()
+  let pre_transform = if (transforms & @vk.VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) !=
+    (0 : UInt32) {
+    @vk.VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
+  } else {
+    caps.get_currentTransform()
+  }
+  // Pre-rotation (M3): when the surface must be presented rotated 90/270, the
+  // swapchain images live in the pre-rotated space, so swap the extent. The
+  // renderer draws into that swapped extent (correct aspect) and the compositor
+  // applies preTransform, avoiding a compositor-side rotation blit.
+  if pre_transform == @vk.VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR ||
+    pre_transform == @vk.VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR {
+    let tmp = width
+    width = height
+    height = tmp
+  }
   let min_ext = caps.get_minImageExtent()
   let max_ext = caps.get_maxImageExtent()
   let min_w = min_ext.get_width().reinterpret_as_int()
@@ -427,15 +446,6 @@ fn build_swapchain(
     @vk.VK_IMAGE_USAGE_TRANSFER_DST_BIT,
   )
   swci.set_imageSharingMode(@vk.VK_SHARING_MODE_EXCLUSIVE)
-  // Prefer identity pre-transform (Android compositor otherwise rotates the
-  // image for us at extra cost); fall back to the surface's current transform.
-  let transforms = caps.get_supportedTransforms()
-  let pre_transform = if (transforms & @vk.VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) !=
-    (0 : UInt32) {
-    @vk.VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
-  } else {
-    caps.get_currentTransform()
-  }
   swci.set_preTransform(pre_transform)
   // Android surfaces commonly only support INHERITED composite alpha.
   let alphas = caps.get_supportedCompositeAlpha()

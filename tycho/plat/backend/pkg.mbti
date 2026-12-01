@@ -19,6 +19,8 @@ pub fn backend_plat_window_system() -> Int
 pub fn backend_win_poll() -> Unit
 pub fn backend_win_next_event(UInt64, FixedArray[Int32]) -> Int32
 pub fn backend_win_wait_events(Int) -> Unit
+pub fn backend_win_wait_frame() -> Unit
+pub fn backend_win_refresh_rate() -> Double
 pub fn backend_win_mouse_x(UInt64) -> Double
 pub fn backend_win_mouse_y(UInt64) -> Double
 pub fn backend_win_mouse_button(UInt64, Int) -> Bool

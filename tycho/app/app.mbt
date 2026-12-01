@@ -127,6 +127,8 @@ pub async fn next_frame(sc : @rhi.Swapchain) -> Array[@plat.Event]? noraise {
   if step > 0 {
     @async.sleep(step)
   }
+  // Android AChoreographer pacing (no-op unless TYCHO_ANDROID_CHOREOGRAPHER=1).
+  @plat.wait_frame()
   Some(events)
 }
 

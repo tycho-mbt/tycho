@@ -106,6 +106,14 @@ pub fn backend_win_wait_events(timeout_ms : Int) -> Unit {
   @win.wait_events(timeout_ms)
 }
 
+pub fn backend_win_wait_frame() -> Unit {
+  @win.wait_frame()
+}
+
+pub fn backend_win_refresh_rate() -> Double {
+  @win.refresh_rate()
+}
+
 pub fn backend_win_mouse_x(win : UInt64) -> Double {
   let (x, _) = @win.mouse_pos(win)
   x

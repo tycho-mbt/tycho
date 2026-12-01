@@ -143,7 +143,20 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
   let na = @vk.VkAllocationCallbacks::null()
   let app = @vk.VkApplicationInfo::new()
   app.set_pApplicationName(@vk.cstr(desc.app_name))
-  app.set_apiVersion((4206592 : UInt32)) // VK_MAKE_API_VERSION(0, 1, 3, 0)
+  // Request Vulkan 1.3, but clamp to what the loader actually supports so a
+  // 1.1/1.2 loader does not reject the instance with VK_ERROR_INCOMPATIBLE_DRIVER.
+  // On such devices dynamicRendering + synchronization2 are enabled through
+  // VK_KHR_dynamic_rendering / VK_KHR_synchronization2 below (M3 fallback).
+  let mut req_api = (4206592 : UInt32) // VK_MAKE_API_VERSION(0, 1, 3, 0)
+  let ver_out = FixedArray::make(1, (0 : UInt32))
+  // Only clamp to a genuine 1.1/1.2 loader; if the query fails or reports 1.0,
+  // keep requesting 1.3 (a 1.0 instance could not expose the 1.3 entry points).
+  if @vk.vkEnumerateInstanceVersion(ver_out) == 0 &&
+    ver_out[0] >= (4198400 : UInt32) &&
+    ver_out[0] < req_api {
+    req_api = ver_out[0]
+  }
+  app.set_apiVersion(req_api)
 
   let ext_arr : Array[String] = []
   let push_ext = fn(e : String) {
@@ -313,22 +326,44 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
     return None
   }
 
-  // Vulkan 1.3 dynamic rendering + synchronization2 are required by the RHI.
+  // dynamicRendering + synchronization2 are required by the RHI. On a 1.3
+  // device they are core (Vulkan13Features); on 1.1/1.2 they come from the
+  // VK_KHR_dynamic_rendering / VK_KHR_synchronization2 extensions, whose feature
+  // structs we also chain so the same query reports them. Unsupported structs
+  // are left zeroed by the driver, so chaining all of them is safe.
+  let below_13 = api_version < (4206592 : UInt32)
+  let below_12 = api_version < (4202496 : UInt32)
   let f13q = @vk.VkPhysicalDeviceVulkan13Features::new()
   let f12q = @vk.VkPhysicalDeviceVulkan12Features::new()
+  let drq = @vk.VkPhysicalDeviceDynamicRenderingFeatures::new()
+  let s2q = @vk.VkPhysicalDeviceSynchronization2Features::new()
   f12q.set_pNext(f13q.as_ptr())
+  f13q.set_pNext(drq.as_ptr())
+  drq.set_pNext(s2q.as_ptr())
   let f2 = @vk.VkPhysicalDeviceFeatures2::new()
   f2.set_pNext(f12q.as_ptr())
   (ifn.vkGetPhysicalDeviceFeatures2)(chosen_phys, f2)
   let core_feat = f2.get_features()
-  let has_dyn = f13q.get_dynamicRendering()
-  let has_sync2 = f13q.get_synchronization2()
+  let has_dyn = if f13q.get_dynamicRendering() != (0 : UInt32) {
+    (1 : UInt32)
+  } else {
+    drq.get_dynamicRendering()
+  }
+  let has_sync2 = if f13q.get_synchronization2() != (0 : UInt32) {
+    (1 : UInt32)
+  } else {
+    s2q.get_synchronization2()
+  }
   let supports_anisotropy = core_feat.get_samplerAnisotropy() != (0 : UInt32)
-  let has_draw_indirect_count = f12q.get_drawIndirectCount() != (0 : UInt32)
+  // 1.2-only features (indirect count, descriptor indexing) are unavailable on
+  // a 1.1 device; gate them on the device API version.
+  let has_draw_indirect_count = !below_12 &&
+    f12q.get_drawIndirectCount() != (0 : UInt32)
   let supports_indirect_draw = core_feat.get_multiDrawIndirect() !=
     (0 : UInt32) &&
     has_draw_indirect_count
-  let supports_bindless = f12q.get_descriptorIndexing() != (0 : UInt32) &&
+  let supports_bindless = !below_12 &&
+    f12q.get_descriptorIndexing() != (0 : UInt32) &&
     f12q.get_shaderSampledImageArrayNonUniformIndexing() != (0 : UInt32) &&
     f12q.get_descriptorBindingPartiallyBound() != (0 : UInt32) &&
     f12q.get_descriptorBindingSampledImageUpdateAfterBind() != (0 : UInt32) &&
@@ -336,12 +371,16 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
   f2.free()
   f12q.free()
   f13q.free()
+  drq.free()
+  s2q.free()
   if has_dyn == (0 : UInt32) || has_sync2 == (0 : UInt32) {
     if use_debug {
       @vk.destroy_debug_messenger(inst, ifn, messenger)
     }
     (ifn.vkDestroyInstance)(inst, na)
-    set_error("Physical device lacks Vulkan 1.3 dynamicRendering or synchronization2")
+    set_error(
+      "Physical device lacks dynamicRendering or synchronization2 (Vulkan 1.3 core or VK_KHR_dynamic_rendering + VK_KHR_synchronization2)",
+    )
     return None
   }
 
@@ -366,10 +405,13 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
   qci.set_queueFamilyIndex(chosen_qf)
   qci.set_queueCount((1 : UInt32))
   qci.set_pQueuePriorities(priority)
+  // Enable dynamicRendering + synchronization2 either as 1.3 core features or,
+  // on a 1.1/1.2 device, through the promoted KHR extensions. The pNext chain
+  // head (`feat_head`) only includes structs valid for the device API version.
   let f13 = @vk.VkPhysicalDeviceVulkan13Features::new()
-  f13.set_dynamicRendering((1 : UInt32))
-  f13.set_synchronization2((1 : UInt32))
   let f12 = @vk.VkPhysicalDeviceVulkan12Features::new()
+  let dynf = @vk.VkPhysicalDeviceDynamicRenderingFeatures::new()
+  let s2 = @vk.VkPhysicalDeviceSynchronization2Features::new()
   if has_draw_indirect_count {
     f12.set_drawIndirectCount((1 : UInt32))
   }
@@ -380,7 +422,23 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
     f12.set_descriptorBindingSampledImageUpdateAfterBind((1 : UInt32))
     f12.set_runtimeDescriptorArray((1 : UInt32))
   }
-  f12.set_pNext(f13.as_ptr())
+  let mut feat_head : UInt64 = (0 : UInt64)
+  if below_13 {
+    dynf.set_dynamicRendering((1 : UInt32))
+    s2.set_synchronization2((1 : UInt32))
+    dynf.set_pNext(s2.as_ptr())
+    if below_12 {
+      feat_head = dynf.as_ptr()
+    } else {
+      f12.set_pNext(dynf.as_ptr())
+      feat_head = f12.as_ptr()
+    }
+  } else {
+    f13.set_dynamicRendering((1 : UInt32))
+    f13.set_synchronization2((1 : UInt32))
+    f12.set_pNext(f13.as_ptr())
+    feat_head = f12.as_ptr()
+  }
   let enabled_feats = @vk.VkPhysicalDeviceFeatures::new()
   if supports_anisotropy {
     enabled_feats.set_samplerAnisotropy((1 : UInt32))
@@ -395,8 +453,12 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
   if !desc.headless {
     dev_exts.push("VK_KHR_swapchain")
   }
+  if below_13 {
+    dev_exts.push("VK_KHR_dynamic_rendering")
+    dev_exts.push("VK_KHR_synchronization2")
+  }
   let dci = @vk.VkDeviceCreateInfo::new()
-  dci.set_pNext(f12.as_ptr())
+  dci.set_pNext(feat_head)
   dci.set_queueCreateInfoCount((1 : UInt32))
   dci.set_pQueueCreateInfos(qci)
   dci.set_pEnabledFeatures(enabled_feats)
@@ -411,6 +473,8 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
   enabled_feats.free()
   f12.free()
   f13.free()
+  dynf.free()
+  s2.free()
   qci.free()
   if dr != 0 {
     if use_debug {

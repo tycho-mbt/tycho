@@ -160,6 +160,14 @@ pub fn backend_win_wait_events(_ms : Int) -> Unit {
   js_wait(0)
 }
 
+pub fn backend_win_wait_frame() -> Unit {
+  // The browser already paces presentation via requestAnimationFrame.
+}
+
+pub fn backend_win_refresh_rate() -> Double {
+  60.0
+}
+
 extern "js" fn js_mouse_x(id : Int) -> Double =
   "(id) => globalThis.__tycho.wins[id].mx"
 

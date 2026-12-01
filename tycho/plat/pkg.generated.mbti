@@ -8,6 +8,8 @@ import {
 // Values
 pub fn event_from_code(Int32, Int32, Int32, Int32) -> Event
 
+pub fn refresh_rate() -> Double
+
 pub fn surface_candidates(SurfaceKind) -> Array[String]
 
 pub fn surface_extensions_for(SurfaceKind, Array[String]) -> Array[String]
@@ -15,6 +17,8 @@ pub fn surface_extensions_for(SurfaceKind, Array[String]) -> Array[String]
 pub fn surface_supported(SurfaceKind, Array[String]) -> Bool
 
 pub fn wait_events(Int32) -> Unit
+
+pub fn wait_frame() -> Unit
 
 // Errors
 pub suberror WindowError {

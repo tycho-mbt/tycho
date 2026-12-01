@@ -470,3 +470,16 @@ pub fn Window::clipboard_text(self : Window) -> String {
 pub fn wait_events(timeout_ms : Int) -> Unit {
   @be.backend_win_wait_events(timeout_ms)
 }
+
+///|
+/// Sleep until the next display vsync (Android AChoreographer clock; no-op
+/// elsewhere). Used to pace the render loop to the refresh boundary.
+pub fn wait_frame() -> Unit {
+  @be.backend_win_wait_frame()
+}
+
+///|
+/// Display refresh rate in Hz.
+pub fn refresh_rate() -> Double {
+  @be.backend_win_refresh_rate()
+}
