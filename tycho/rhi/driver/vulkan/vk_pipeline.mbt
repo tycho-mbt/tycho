@@ -1027,6 +1027,7 @@ fn destroy_pipeline(state : VkPipelineState, id : UInt64) -> Unit {
   let na = @vk.VkAllocationCallbacks::null()
   let d = state.d
   let _ = (d.dfn.vkDeviceWaitIdle)(d.dev)
+  mark_idle(d)
   (d.dfn.vkDestroyPipeline)(d.dev, state.pipeline, na)
   (d.dfn.vkDestroyPipelineLayout)(d.dev, state.layout, na)
   for pool in state.pools {

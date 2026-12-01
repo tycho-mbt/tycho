@@ -18,6 +18,60 @@ priv struct VkDeviceState {
   alloc : SubAllocator
   timestamp_period_ns : Float
   supports_timestamps : Bool
+  // Deferred deletion: every queue submission bumps `submitted_gen`; whenever
+  // a fence / idle wait proves work up to some generation finished,
+  // `completed_gen` advances and queued destructors at or below it run.
+  // Resources destroyed while `submitted_gen > completed_gen` stay alive (and
+  // keep their allocator bytes) until then, so the GPU never sees a freed handle.
+  mut submitted_gen : UInt64
+  mut completed_gen : UInt64
+  deferred : Array[(UInt64, () -> Unit)]
+}
+
+///|
+fn mark_submitted(d : VkDeviceState) -> UInt64 {
+  d.submitted_gen = d.submitted_gen + (1 : UInt64)
+  d.submitted_gen
+}
+
+///|
+fn mark_completed(d : VkDeviceState, gen : UInt64) -> Unit {
+  if gen > d.completed_gen {
+    d.completed_gen = gen
+  }
+  if d.deferred.is_empty() {
+    return
+  }
+  let keep : Array[(UInt64, () -> Unit)] = []
+  let run : Array[() -> Unit] = []
+  for entry in d.deferred {
+    if entry.0 <= d.completed_gen {
+      run.push(entry.1)
+    } else {
+      keep.push(entry)
+    }
+  }
+  d.deferred.clear()
+  for entry in keep {
+    d.deferred.push(entry)
+  }
+  for f in run {
+    f()
+  }
+}
+
+///|
+fn mark_idle(d : VkDeviceState) -> Unit {
+  mark_completed(d, d.submitted_gen)
+}
+
+///|
+fn defer_or_run(d : VkDeviceState, f : () -> Unit) -> Unit {
+  if d.submitted_gen > d.completed_gen {
+    d.deferred.push((d.submitted_gen, f))
+  } else {
+    f()
+  }
 }
 
 fn max_samples_from_mask(mask : UInt32) -> Int {
@@ -411,6 +465,9 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
       alloc: SubAllocator::new(dev, dfn, ifn, chosen_phys),
       timestamp_period_ns,
       supports_timestamps,
+      submitted_gen: (0 : UInt64),
+      completed_gen: (0 : UInt64),
+      deferred: [],
     },
   )
 }

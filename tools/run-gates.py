@@ -30,7 +30,7 @@ from pathlib import Path
 
 from moonenv import ROOT, build_env, moon
 
-BUILD_DIR = ROOT / "_build/native/debug/build/laplaceliu/tycho_vulkan_examples"
+BUILD_DIR = ROOT / "_build/native/debug/build/laplaceliu/tycho_examples"
 
 EXAMPLES_2D = (
     "2d/showcase",

@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 XML = os.path.join(ROOT, "codegen/registry/vk.xml")
 HDR = os.path.join(ROOT, "vulkan/include/vulkan")
-EXAMPLES_PKG = os.path.join("laplaceliu", "tycho_vulkan_examples")
+EXAMPLES_PKG = os.path.join("laplaceliu", "tycho_examples")
 _warned_missing_exe = False
 
 

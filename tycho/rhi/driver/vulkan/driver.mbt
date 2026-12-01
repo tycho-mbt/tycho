@@ -46,6 +46,7 @@ pub impl @driver.RhiDriver for VulkanDriver with device_destroy(_self, dev) {
     Some(d) => {
       let na = @vk.VkAllocationCallbacks::null()
       let _ = (d.dfn.vkDeviceWaitIdle)(d.dev)
+      mark_idle(d)
       d.alloc.destroy()
       if d.pipeline_cache.as_ptr() != (0 : UInt64) {
         (d.dfn.vkDestroyPipelineCache)(d.dev, d.pipeline_cache, na)
@@ -74,6 +75,7 @@ pub impl @driver.RhiDriver for VulkanDriver with device_wait_idle(_self, dev) {
   match peek_vulkan(dev) {
     Some(d) => {
       let _ = (d.dfn.vkDeviceWaitIdle)(d.dev)
+      mark_idle(d)
     }
     None => ()
   }
@@ -524,7 +526,7 @@ pub impl @driver.RhiDriver for VulkanDriver with device_create_buffer_usage(
 
 ///|
 pub impl @driver.RhiDriver for VulkanDriver with buffer_destroy(_self, id) {
-  destroy_buffer(id)
+  destroy_buffer_deferred(id)
 }
 
 ///|
@@ -802,16 +804,17 @@ pub impl @driver.RhiDriver for VulkanDriver with device_create_cubemap_mipmapped
 pub impl @driver.RhiDriver for VulkanDriver with texture_destroy(_self, id) {
   match remove_texture(id) {
     None => set_error("texture_destroy: unknown Vulkan texture id")
-    Some(t) => {
-      let na = @vk.VkAllocationCallbacks::null()
-      match t.sample_view {
-        Some(v) => (t.d.dfn.vkDestroyImageView)(t.d.dev, v, na)
-        None => ()
-      }
-      (t.d.dfn.vkDestroyImageView)(t.d.dev, t.view, na)
-      (t.d.dfn.vkDestroyImage)(t.d.dev, t.image, na)
-      t.d.alloc.free(t.alloc)
-    }
+    Some(t) =>
+      defer_or_run(t.d, fn() {
+        let na = @vk.VkAllocationCallbacks::null()
+        match t.sample_view {
+          Some(v) => (t.d.dfn.vkDestroyImageView)(t.d.dev, v, na)
+          None => ()
+        }
+        (t.d.dfn.vkDestroyImageView)(t.d.dev, t.view, na)
+        (t.d.dfn.vkDestroyImage)(t.d.dev, t.image, na)
+        t.d.alloc.free(t.alloc)
+      })
   }
 }
 

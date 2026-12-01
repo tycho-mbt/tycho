@@ -481,6 +481,11 @@ fn generate_mips(t : VkTextureState, first_mip : Int) -> Bool {
   if mip_w < 1 { mip_w = 1 }
   if mip_h < 1 { mip_h = 1 }
   for level = first_mip + 1; level < t.mip_levels; level = level + 1 {
+    let src_old = if level == first_mip + 1 {
+      sub_layout_at(t, first_mip, 0)
+    } else {
+      @vk.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL
+    }
     image_barrier_mips(
       d,
       cmd,
@@ -488,14 +493,32 @@ fn generate_mips(t : VkTextureState, first_mip : Int) -> Bool {
       t.aspect,
       level - 1,
       1,
-      @vk.VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
-      @vk.VK_ACCESS_2_TRANSFER_WRITE_BIT,
+      @vk.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+      @vk.VK_ACCESS_2_MEMORY_WRITE_BIT,
       @vk.VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
       @vk.VK_ACCESS_2_TRANSFER_READ_BIT,
-      @vk.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+      src_old,
       @vk.VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
       t.layers,
     )
+    let dst_old = sub_layout_at(t, level, 0)
+    if dst_old != @vk.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL {
+      image_barrier_mips(
+        d,
+        cmd,
+        t.image,
+        t.aspect,
+        level,
+        1,
+        @vk.VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT,
+        (0 : UInt64),
+        @vk.VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+        @vk.VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        dst_old,
+        @vk.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        t.layers,
+      )
+    }
     let next_w = if mip_w > 1 { mip_w / 2 } else { 1 }
     let next_h = if mip_h > 1 { mip_h / 2 } else { 1 }
     src_sub.set_mipLevel((level - 1).reinterpret_as_uint())
@@ -549,6 +572,11 @@ fn generate_mips(t : VkTextureState, first_mip : Int) -> Bool {
     @vk.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
     t.layers,
   )
+  for lvl = first_mip; lvl < t.mip_levels; lvl = lvl + 1 {
+    for lyr = 0; lyr < t.layers; lyr = lyr + 1 {
+      set_sub_layout(t, lvl, lyr, @vk.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+    }
+  }
   one_time_end(d, cmd)
   src_sub.free()
   dst_sub.free()

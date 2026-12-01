@@ -146,6 +146,7 @@ fn one_time_end(d : VkDeviceState, cmd : @vk.VkCommandBuffer) -> Unit {
       set_error("vkQueueSubmit2 failed with code \{sr}")
     } else {
       let _ = (d.dfn.vkQueueWaitIdle)(d.queue)
+      mark_idle(d)
     }
   }
   (d.dfn.vkFreeCommandBuffers)(
@@ -252,6 +253,25 @@ fn destroy_buffer(id : UInt64) -> Unit {
       )
       b.d.alloc.free(b.alloc)
     }
+    None => set_error("buffer destroy: unknown buffer id")
+  }
+}
+
+///|
+/// User-facing destroy: defers the Vulkan handle + memory release while
+/// submitted GPU work may still reference it. Internal staging buffers keep
+/// using the immediate `destroy_buffer` because their copies are waited on.
+fn destroy_buffer_deferred(id : UInt64) -> Unit {
+  match remove_buffer(id) {
+    Some(b) =>
+      defer_or_run(b.d, fn() {
+        (b.d.dfn.vkDestroyBuffer)(
+          b.d.dev,
+          b.buffer,
+          @vk.VkAllocationCallbacks::null(),
+        )
+        b.d.alloc.free(b.alloc)
+      })
     None => set_error("buffer destroy: unknown buffer id")
   }
 }

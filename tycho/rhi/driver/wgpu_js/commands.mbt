@@ -21,6 +21,7 @@ fn WgpuJsDriver::begin_encoder_impl(
           rpass: None,
           cpass: None,
           rpipe: None,
+          rpipe_id: (0 : UInt64),
           cpipe: None,
           indexed: false,
           rbinds: {},
@@ -66,6 +67,8 @@ fn WgpuJsDriver::begin_swapchain_pass_impl(
   }
   c.rbinds.clear()
   c.rbinds_dirty = false
+  c.rpipe = None
+  c.rpipe_id = (0 : UInt64)
   let view = match sc.surface.current_texture_view() {
     Some(v) => v
     None => {
@@ -187,6 +190,8 @@ fn WgpuJsDriver::begin_render_pass_impl(
   }
   c.rbinds.clear()
   c.rbinds_dirty = false
+  c.rpipe = None
+  c.rpipe_id = (0 : UInt64)
   match c.encoder.begin_render_pass(colors, depth=ds_att) {
     Some(pass) => {
       c.rpass = Some(pass)
@@ -212,6 +217,8 @@ fn WgpuJsDriver::end_render_pass_impl(
       match c.rpass {
         Some(pass) => {
           c.rpass = None
+          c.rpipe = None
+          c.rpipe_id = (0 : UInt64)
           if !pass.end() {
             let msg = self.take_device_error(c.dev, "end_render_pass failed")
             self.fail_log(msg)
@@ -260,12 +267,21 @@ fn WgpuJsDriver::bind_pipeline_impl(
   match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id)) {
     (Some(c), Some(p)) =>
       match p.compute {
-        Some(_) => c.cpipe = Some(p)
+        Some(_) => {
+          c.cbinds.clear()
+          c.cbinds_dirty = false
+          c.cpipe = Some(p)
+        }
         None =>
           match (c.rpass, p.render) {
             (Some(pass), Some(rp)) => {
+              if c.rpipe_id != pipe_id {
+                c.rbinds.clear()
+                c.rbinds_dirty = false
+              }
               pass.set_pipeline(rp)
               c.rpipe = Some(p)
+              c.rpipe_id = pipe_id
             }
             _ => self.fail_log("bind_pipeline: no active render pass")
           }
@@ -288,7 +304,7 @@ fn WgpuJsDriver::bind_uniform_impl(
     (Some(c), Some(p), Some(b)) =>
       match p.compute {
         Some(_) => {
-          c.cbinds["u" + binding.to_string()] = @wgpu.BindEntry::Buffer(
+          c.cbinds[binding] = @wgpu.BindEntry::Buffer(
             binding,
             b.buffer,
             offset.to_int(),
@@ -297,7 +313,7 @@ fn WgpuJsDriver::bind_uniform_impl(
           c.cbinds_dirty = true
         }
         None => {
-          c.rbinds["u" + binding.to_string()] = @wgpu.BindEntry::Buffer(
+          c.rbinds[binding] = @wgpu.BindEntry::Buffer(
             binding,
             b.buffer,
             offset.to_int(),
@@ -324,7 +340,7 @@ fn WgpuJsDriver::bind_storage_impl(
       match p.compute {
         Some(_) => {
           let binding = slot_nonneg(slot)
-          c.cbinds["s" + binding.to_string()] = @wgpu.BindEntry::Buffer(
+          c.cbinds[binding] = @wgpu.BindEntry::Buffer(
             binding,
             b.buffer,
             offset.to_int(),
@@ -334,7 +350,7 @@ fn WgpuJsDriver::bind_storage_impl(
         }
         None => {
           let binding = p.plan.storage_base + slot_nonneg(slot)
-          c.rbinds["u" + binding.to_string()] = @wgpu.BindEntry::Buffer(
+          c.rbinds[binding] = @wgpu.BindEntry::Buffer(
             binding,
             b.buffer,
             offset.to_int(),
@@ -360,7 +376,7 @@ fn WgpuJsDriver::bind_texture_impl(
       let s_idx = slot_nonneg(slot)
       let tex_binding = p.plan.texture_base + s_idx
       let sampler_binding = p.plan.sampler_base + s_idx
-      c.rbinds["t" + tex_binding.to_string()] = @wgpu.BindEntry::TextureView(
+      c.rbinds[tex_binding] = @wgpu.BindEntry::TextureView(
         tex_binding,
         t.tex.create_view(),
       )
@@ -370,7 +386,7 @@ fn WgpuJsDriver::bind_texture_impl(
       }
       match samp {
         Some(s) => {
-          c.rbinds["s" + sampler_binding.to_string()] = @wgpu.BindEntry::Sampler(
+          c.rbinds[sampler_binding] = @wgpu.BindEntry::Sampler(
             sampler_binding,
             s,
           )
@@ -392,7 +408,7 @@ fn WgpuJsDriver::bind_storage_image_impl(
   match (self.cmds.get(cmd_id), self.textures.get(tex_id)) {
     (Some(c), Some(t)) => {
       let binding = slot_nonneg(slot)
-      c.cbinds["i" + binding.to_string()] = @wgpu.BindEntry::TextureView(
+      c.cbinds[binding] = @wgpu.BindEntry::TextureView(
         binding,
         t.tex.create_view(),
       )
@@ -425,7 +441,7 @@ fn WgpuJsDriver::push_constants_bytes_impl(
         Some(buf) => {
           c.tmp_bufs.push(buf)
           let binding = p.plan.push_binding
-          c.rbinds["u" + binding.to_string()] = @wgpu.BindEntry::Buffer(
+          c.rbinds[binding] = @wgpu.BindEntry::Buffer(
             binding,
             buf,
             0,
@@ -469,7 +485,7 @@ fn WgpuJsDriver::push_constants_floats_impl(
         Some(buf) => {
           c.tmp_bufs.push(buf)
           let binding = p.plan.push_binding
-          c.rbinds["u" + binding.to_string()] = @wgpu.BindEntry::Buffer(
+          c.rbinds[binding] = @wgpu.BindEntry::Buffer(
             binding,
             buf,
             0,

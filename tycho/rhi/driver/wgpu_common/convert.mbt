@@ -317,101 +317,101 @@ pub fn to_wgpu_blend_op(op : @types.BlendOp) -> @wgpu_types.BlendOp {
 pub fn to_wgpu_blend_state(
   target : @types.ColorTargetState,
 ) -> @wgpu_types.BlendState? {
-  match target.blend_mode {
-    Some(mode) =>
-      match mode {
-        @types.BlendMode::Opaque => None
-        @types.BlendMode::Alpha =>
-          Some(
-            {
-              src_color: @wgpu_types.BlendFactor::SrcAlpha,
-              dst_color: @wgpu_types.BlendFactor::OneMinusSrcAlpha,
-              color_op: @wgpu_types.BlendOp::Add,
-              src_alpha: @wgpu_types.BlendFactor::One,
-              dst_alpha: @wgpu_types.BlendFactor::OneMinusSrcAlpha,
-              alpha_op: @wgpu_types.BlendOp::Add,
-            },
-          )
-        @types.BlendMode::Additive =>
-          Some(
-            {
-              src_color: @wgpu_types.BlendFactor::SrcAlpha,
-              dst_color: @wgpu_types.BlendFactor::One,
-              color_op: @wgpu_types.BlendOp::Add,
-              src_alpha: @wgpu_types.BlendFactor::One,
-              dst_alpha: @wgpu_types.BlendFactor::One,
-              alpha_op: @wgpu_types.BlendOp::Add,
-            },
-          )
-        @types.BlendMode::Premultiplied =>
-          Some(
-            {
-              src_color: @wgpu_types.BlendFactor::One,
-              dst_color: @wgpu_types.BlendFactor::OneMinusSrcAlpha,
-              color_op: @wgpu_types.BlendOp::Add,
-              src_alpha: @wgpu_types.BlendFactor::One,
-              dst_alpha: @wgpu_types.BlendFactor::OneMinusSrcAlpha,
-              alpha_op: @wgpu_types.BlendOp::Add,
-            },
-          )
-        @types.BlendMode::Multiply =>
-          Some(
-            {
-              src_color: @wgpu_types.BlendFactor::DstColor,
-              dst_color: @wgpu_types.BlendFactor::OneMinusSrcAlpha,
-              color_op: @wgpu_types.BlendOp::Add,
-              src_alpha: @wgpu_types.BlendFactor::One,
-              dst_alpha: @wgpu_types.BlendFactor::OneMinusSrcAlpha,
-              alpha_op: @wgpu_types.BlendOp::Add,
-            },
-          )
-        @types.BlendMode::DstIn =>
-          Some(
-            {
-              src_color: @wgpu_types.BlendFactor::Zero,
-              dst_color: @wgpu_types.BlendFactor::SrcAlpha,
-              color_op: @wgpu_types.BlendOp::Add,
-              src_alpha: @wgpu_types.BlendFactor::Zero,
-              dst_alpha: @wgpu_types.BlendFactor::SrcAlpha,
-              alpha_op: @wgpu_types.BlendOp::Add,
-            },
-          )
-        @types.BlendMode::SrcIn =>
-          Some(
-            {
-              src_color: @wgpu_types.BlendFactor::DstAlpha,
-              dst_color: @wgpu_types.BlendFactor::Zero,
-              color_op: @wgpu_types.BlendOp::Add,
-              src_alpha: @wgpu_types.BlendFactor::DstAlpha,
-              dst_alpha: @wgpu_types.BlendFactor::Zero,
-              alpha_op: @wgpu_types.BlendOp::Add,
-            },
-          )
-        @types.BlendMode::Clear =>
-          Some(
-            {
-              src_color: @wgpu_types.BlendFactor::Zero,
-              dst_color: @wgpu_types.BlendFactor::Zero,
-              color_op: @wgpu_types.BlendOp::Add,
-              src_alpha: @wgpu_types.BlendFactor::Zero,
-              dst_alpha: @wgpu_types.BlendFactor::Zero,
-              alpha_op: @wgpu_types.BlendOp::Add,
-            },
-          )
-      }
+  match target.blend_state {
+    Some(st) =>
+      Some(
+        {
+          src_color: to_wgpu_blend_factor(st.src_color),
+          dst_color: to_wgpu_blend_factor(st.dst_color),
+          color_op: to_wgpu_blend_op(st.color_op),
+          src_alpha: to_wgpu_blend_factor(st.src_alpha),
+          dst_alpha: to_wgpu_blend_factor(st.dst_alpha),
+          alpha_op: to_wgpu_blend_op(st.alpha_op),
+        },
+      )
     None =>
-      match target.blend_state {
-        Some(st) =>
-          Some(
-            {
-              src_color: to_wgpu_blend_factor(st.src_color),
-              dst_color: to_wgpu_blend_factor(st.dst_color),
-              color_op: to_wgpu_blend_op(st.color_op),
-              src_alpha: to_wgpu_blend_factor(st.src_alpha),
-              dst_alpha: to_wgpu_blend_factor(st.dst_alpha),
-              alpha_op: to_wgpu_blend_op(st.alpha_op),
-            },
-          )
+      match target.blend_mode {
+        Some(mode) =>
+          match mode {
+            @types.BlendMode::Opaque => None
+            @types.BlendMode::Alpha =>
+              Some(
+                {
+                  src_color: @wgpu_types.BlendFactor::SrcAlpha,
+                  dst_color: @wgpu_types.BlendFactor::OneMinusSrcAlpha,
+                  color_op: @wgpu_types.BlendOp::Add,
+                  src_alpha: @wgpu_types.BlendFactor::One,
+                  dst_alpha: @wgpu_types.BlendFactor::OneMinusSrcAlpha,
+                  alpha_op: @wgpu_types.BlendOp::Add,
+                },
+              )
+            @types.BlendMode::Additive =>
+              Some(
+                {
+                  src_color: @wgpu_types.BlendFactor::SrcAlpha,
+                  dst_color: @wgpu_types.BlendFactor::One,
+                  color_op: @wgpu_types.BlendOp::Add,
+                  src_alpha: @wgpu_types.BlendFactor::One,
+                  dst_alpha: @wgpu_types.BlendFactor::One,
+                  alpha_op: @wgpu_types.BlendOp::Add,
+                },
+              )
+            @types.BlendMode::Premultiplied =>
+              Some(
+                {
+                  src_color: @wgpu_types.BlendFactor::One,
+                  dst_color: @wgpu_types.BlendFactor::OneMinusSrcAlpha,
+                  color_op: @wgpu_types.BlendOp::Add,
+                  src_alpha: @wgpu_types.BlendFactor::One,
+                  dst_alpha: @wgpu_types.BlendFactor::OneMinusSrcAlpha,
+                  alpha_op: @wgpu_types.BlendOp::Add,
+                },
+              )
+            @types.BlendMode::Multiply =>
+              Some(
+                {
+                  src_color: @wgpu_types.BlendFactor::DstColor,
+                  dst_color: @wgpu_types.BlendFactor::OneMinusSrcAlpha,
+                  color_op: @wgpu_types.BlendOp::Add,
+                  src_alpha: @wgpu_types.BlendFactor::One,
+                  dst_alpha: @wgpu_types.BlendFactor::OneMinusSrcAlpha,
+                  alpha_op: @wgpu_types.BlendOp::Add,
+                },
+              )
+            @types.BlendMode::DstIn =>
+              Some(
+                {
+                  src_color: @wgpu_types.BlendFactor::Zero,
+                  dst_color: @wgpu_types.BlendFactor::SrcAlpha,
+                  color_op: @wgpu_types.BlendOp::Add,
+                  src_alpha: @wgpu_types.BlendFactor::Zero,
+                  dst_alpha: @wgpu_types.BlendFactor::SrcAlpha,
+                  alpha_op: @wgpu_types.BlendOp::Add,
+                },
+              )
+            @types.BlendMode::SrcIn =>
+              Some(
+                {
+                  src_color: @wgpu_types.BlendFactor::DstAlpha,
+                  dst_color: @wgpu_types.BlendFactor::Zero,
+                  color_op: @wgpu_types.BlendOp::Add,
+                  src_alpha: @wgpu_types.BlendFactor::DstAlpha,
+                  dst_alpha: @wgpu_types.BlendFactor::Zero,
+                  alpha_op: @wgpu_types.BlendOp::Add,
+                },
+              )
+            @types.BlendMode::Clear =>
+              Some(
+                {
+                  src_color: @wgpu_types.BlendFactor::Zero,
+                  dst_color: @wgpu_types.BlendFactor::Zero,
+                  color_op: @wgpu_types.BlendOp::Add,
+                  src_alpha: @wgpu_types.BlendFactor::Zero,
+                  dst_alpha: @wgpu_types.BlendFactor::Zero,
+                  alpha_op: @wgpu_types.BlendOp::Add,
+                },
+              )
+          }
         None => None
       }
   }

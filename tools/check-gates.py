@@ -62,6 +62,26 @@ _RAW_RHI = (
 )
 
 
+_L5_EXAMPLE_SCOPES = (
+    "2d/",
+    "3d/",
+    "ui/",
+    "geometry/",
+    "nurbs/",
+    "general/3d-hud",
+)
+_EXAMPLE_FORBIDDEN_L0_APIS = {
+    "laplaceliu/tycho_vulkan",
+    "laplaceliu/tycho_dx12",
+    "laplaceliu/tycho_webgpu",
+    "laplaceliu/tycho_webgpu/native",
+    "laplaceliu/tycho_webgpu/js",
+    "laplaceliu/tycho_metal",
+    "laplaceliu/tycho_window",
+    "laplaceliu/tycho_window/wsi",
+}
+
+
 def gate_examples_pure() -> list[str]:
     errors: list[str] = []
     examples = ROOT / "examples"
@@ -76,23 +96,41 @@ def gate_examples_pure() -> list[str]:
                 f"PURITY: native-stub declared in an example moon.pkg: {pkg.relative_to(ROOT)}"
             )
 
-    for pkg in sorted(examples.glob("*/*/moon.pkg")):
+    for pkg in sorted(walk(examples, "moon.pkg")):
         name = pkg.parent.relative_to(examples).as_posix()
-        if not name.startswith(_PURITY_SCOPE):
+        pkg_text = read(pkg)
+        deps = _imports(pkg)
+        is_thin_entry = name.endswith(("/native", "/js"))
+
+        # L5 examples (and cross-target RHI scene libraries) must stay free of L0 graphics/window APIs.
+        if name.startswith(_L5_EXAMPLE_SCOPES):
+            for dep in deps:
+                if dep in _EXAMPLE_FORBIDDEN_L0_APIS:
+                    errors.append(
+                        f"PURITY: L5 example {name} directly imports L0 API '{dep}'"
+                    )
+        if name.startswith("rhi/") and 'pkgtype(kind: "library")' in pkg_text:
+            for dep in deps:
+                if dep in _EXAMPLE_FORBIDDEN_L0_APIS or dep == "laplaceliu/tycho_shader":
+                    errors.append(
+                        f"PURITY: cross-target RHI scene {name} imports native/L0 dependency '{dep}'"
+                    )
+
+        if is_thin_entry or not name.startswith(_PURITY_SCOPE):
             continue
 
-        pkg_text = read(pkg)
         if name != "general/3d-hud" and re.search(r"tycho_2d|tycho_ui", pkg_text):
             errors.append(f"PURITY: {name} imports a 2d/ui sibling")
         if "laplaceliu/tycho_3d" not in pkg_text:
             errors.append(f"PURITY: {name} does not import tycho_3d")
 
-        main = pkg.parent / "main.mbt"
-        if main.is_file():
-            main_text = read(main)
-            for raw in _RAW_RHI:
-                if raw in main_text:
-                    errors.append(f"PURITY: {name} calls raw RHI '{raw}'")
+        for src_name in ("scene.mbt", "main.mbt"):
+            src = pkg.parent / src_name
+            if src.is_file():
+                src_text = read(src)
+                for raw in _RAW_RHI:
+                    if raw in src_text:
+                        errors.append(f"PURITY: {name}/{src_name} calls raw RHI '{raw}'")
 
     return errors
 

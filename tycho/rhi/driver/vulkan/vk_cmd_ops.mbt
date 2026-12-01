@@ -93,7 +93,9 @@ fn vk_end_commands(dev_id : UInt64, cmd_id : UInt64) -> Int32 {
     set_error("vkQueueSubmit2 failed with code \{sr}")
     return sr
   }
+  let _ = mark_submitted(d)
   let _ = (d.dfn.vkDeviceWaitIdle)(d.dev)
+  mark_idle(d)
   let held = FixedArray::make(1, c.cmd)
   (d.dfn.vkFreeCommandBuffers)(d.dev, d.pool, (1 : UInt32), held)
   let _ = remove_cmd(cmd_id)
@@ -124,6 +126,7 @@ fn vk_submit_commands(
         set_error("vkQueueSubmit2 failed with code \{r}")
         return (-1 : Int32)
       }
+      f.submit_gen = mark_submitted(d)
       (0 : Int32)
     }
     _ => {
@@ -152,7 +155,7 @@ fn vk_create_fence(dev_id : UInt64, signaled : Bool) -> UInt64 {
         set_error("vkCreateFence failed with code \{r}")
         (0 : UInt64)
       } else {
-        store_fence({ d, fence: out[0] })
+        store_fence({ d, fence: out[0], submit_gen: (0 : UInt64) })
       }
     }
     None => {
@@ -173,6 +176,7 @@ fn vk_fence_wait(id : UInt64) -> Unit {
         (1 : UInt32),
         (0xFFFFFFFFFFFFFFFF : UInt64),
       )
+      mark_completed(f.d, f.submit_gen)
     }
     None => set_error("fence_wait: unknown fence id")
   }

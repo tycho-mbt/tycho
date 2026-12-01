@@ -39,11 +39,12 @@ priv struct JsCmdState {
   mut rpass : @wgpu.RenderPass?
   mut cpass : @wgpu.ComputePass?
   mut rpipe : JsPipeState?
+  mut rpipe_id : UInt64
   mut cpipe : JsPipeState?
   mut indexed : Bool
-  rbinds : Map[String, @wgpu.BindEntry]
+  rbinds : Map[Int, @wgpu.BindEntry]
   mut rbinds_dirty : Bool
-  cbinds : Map[String, @wgpu.BindEntry]
+  cbinds : Map[Int, @wgpu.BindEntry]
   mut cbinds_dirty : Bool
   tmp_bufs : Array[@wgpu.Buffer]
 }

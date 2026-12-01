@@ -84,7 +84,7 @@ still builds the whole stack.
 | `2d/` | [`tycho-mbt/2d`](https://github.com/tycho-mbt/2d) | `laplaceliu/tycho_2d` |
 | `ui/` | [`tycho-mbt/ui`](https://github.com/tycho-mbt/ui) | `laplaceliu/tycho_ui` |
 | `codegen/` | [`tycho-mbt/codegen`](https://github.com/tycho-mbt/codegen) | `laplaceliu/tycho_codegen` *(not published)* |
-| `examples/` | [`tycho-mbt/examples`](https://github.com/tycho-mbt/examples) | `laplaceliu/tycho_vulkan_examples` *(not published)* |
+| `examples/` | [`tycho-mbt/examples`](https://github.com/tycho-mbt/examples) | `laplaceliu/tycho_examples` *(not published)* |
 
 ```bash
 # First checkout
@@ -124,7 +124,7 @@ needs a pointer bump.
 | `laplaceliu/tycho_3d` | `3d/` | three.js-inspired 3D layer over the RHI: arena scene graph with generation-checked `NodeId`, dirty-flag transforms, frustum culling and reparenting; `AnimationClip` / `AnimationMixer`; `Renderer3D` forward PBR (metallic-roughness, clearcoat, sheen, thin-film iridescence, screen-space transmission), shadow atlas with PCF, point cube shadows, split-sum IBL + PMREM, TAA, SSAO, MSAA, bloom + ACES; glTF/GLB instances with physical extensions; skinning, morph targets, distance LOD, automatic instancing, GPU-driven culling, BVH picking, fog, debug/line nodes, `OrbitCamera`/`FlyCamera`, and 2D HUD composition | *(none)* |
 | `laplaceliu/tycho_ui` | `ui/` | Flutter-inspired declarative UI framework: Widget/Element/RenderObject/Layer trees, fine-grained `Signal[T]`, single-pass `BoxConstraints` (`Row`/`Column`/`Stack`/`Wrap`), `GestureArena`, `TextField`, `ThemeData`, virtualized `ListView`, `AppRunner` & headless `WidgetTester` | *(none)* |
 | `laplaceliu/tycho_codegen` *(not published)* | `codegen/` | Khronos `vk.xml` → MoonBit + C shim generator | *(none)* |
-| `laplaceliu/tycho_vulkan_examples` *(not published)* | `examples/` | 120 pure-MoonBit examples grouped by the module they teach: `examples/vulkan/` (32 low-level `tycho_vulkan` API suites), `examples/rhi/` (21 unified `@tycho` RHI demos), `examples/dx12/` (23 DX12 binding + backend demos), `examples/3d/` (29 `tycho_3d` scenes), `examples/2d/` (7), `examples/window/` (2), `examples/geometry/`, `examples/nurbs/` (2: headless CAD validation + a rendered NURBS gallery), `examples/ui/`, and `examples/general/` (2 cross-module compositions: `frog-ferry`, `3d-hud`); the shared window/CLI policy lives in `examples/exwin`, `examples/exwin_rhi`, `examples/exwin_native` and `examples/exwin_2d` | *(none)* |
+| `laplaceliu/tycho_examples` *(not published)* | `examples/` | 120 pure-MoonBit examples grouped by the module they teach: `examples/vulkan/` (32 low-level `tycho_vulkan` API suites), `examples/rhi/` (21 unified `@tycho` RHI demos), `examples/dx12/` (23 DX12 binding + backend demos), `examples/3d/` (29 `tycho_3d` scenes), `examples/2d/` (7), `examples/window/` (2), `examples/geometry/`, `examples/nurbs/` (2: headless CAD validation + a rendered NURBS gallery), `examples/ui/`, and `examples/general/` (2 cross-module compositions: `frog-ferry`, `3d-hud`); the shared window/CLI policy lives in `examples/exwin`, `examples/exwin_rhi`, `examples/exwin_native` and `examples/exwin_2d` | *(none)* |
 
 Documentation:
 - [Architecture Overview](docs/architecture.md)

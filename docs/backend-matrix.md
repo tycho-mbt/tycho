@@ -126,3 +126,17 @@ This checks:
 - `example-overrides`
 - `rhi-reexport`
 - `matrix-cells`
+
+## 6. Cross-Target Examples & Native/JS Image Parity (`laplaceliu/tycho_examples`)
+
+All cross-target examples (`2d/*`, `3d/*`, `ui/*`, `geometry/*`, `nurbs/*`, `general/3d-hud`, and the 12 unified cross-backend `rhi/*` scenes absorbing the former `examples/webgpu/*`) follow a uniform 3-package structure:
+- `examples/<cat>/<name>/`: target-agnostic `library` (`scene.mbt`, `pub async fn run()`, zero virtual overrides, zero L0 graphics/window API imports), driven by `examples/exwin` (`--backend`, `--screenshot`, `--window`, `--size`, `--frames`) and `examples/exwin_rhi` (`open_device`, `read_texture`, `select_shaders`, `next_frame_async` backed by `tycho/app`).
+- `examples/<cat>/<name>/native/`: thin `supported_targets = "native"` executable overriding `rhi/backend/native` + `plat/backend/native`.
+- `examples/<cat>/<name>/js/`: thin `supported_targets = "js"` executable overriding `rhi/backend/js` + `plat/backend/js`.
+
+Both native (`--screenshot <path>`) and browser JS (`TYCHO_SCREENSHOT=/capture.png` via `tycho_io`'s in-page file map + preloaded fonts at `/fonts/<canonical>`) run the exact same `exwin` 800x600 letterbox + pure-MoonBit PNG encoder. Automated pixel & 8x8 windowed SSIM parity between native Vulkan and real Chrome WebGPU is verified with:
+```bash
+VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json xvfb-run -a \
+    python3 tools/verify-js-parity.py --all-runnable
+```
+Note on `3d/*`: all 29 `3d/*/js` targets compile cleanly with 0 errors and share the same `scene` + `native/` + `js/` split; browser WebGPU runtime execution for `3d/*` awaits generating `3d/shaders_wgsl.mbt` (currently `3d/` embeds SPIR-V only in `3d/shaders_spv.mbt`).

@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BUILD_DIR = ROOT / "_build/native/debug/build/laplaceliu/tycho_vulkan_examples"
+BUILD_DIR = ROOT / "_build/native/debug/build/laplaceliu/tycho_examples"
 LAVAPIPE_ICDS = (
     "/usr/share/vulkan/icd.d/lvp_icd.x86_64.json",
     "/usr/share/vulkan/icd.d/lvp_icd.json",

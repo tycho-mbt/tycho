@@ -26,6 +26,7 @@ priv struct VkSwapState {
   mut render_finished : Array[@vk.VkSemaphore]
   image_available : FixedArray[@vk.VkSemaphore]
   in_flight : FixedArray[@vk.VkFence]
+  in_flight_gen : FixedArray[UInt64]
   clear_color : @types.ClearColor
   mut fullscreen : Bool
   mut frame_idx : Int
@@ -520,6 +521,7 @@ fn recreate_swapchain(s : VkSwapState) -> Bool {
   let na = @vk.VkAllocationCallbacks::null()
   let d = s.d
   let _ = (d.dfn.vkDeviceWaitIdle)(d.dev)
+  mark_idle(d)
   let old_swapchain = s.swapchain
   let old_views = s.views
   let old_sems = s.render_finished
@@ -700,6 +702,7 @@ fn create_swapchain_from_desc(d : VkDeviceState, desc : @types.SwapchainDesc) ->
       render_finished: sems,
       image_available,
       in_flight,
+      in_flight_gen: FixedArray::make(MAX_FRAMES, (0 : UInt64)),
       clear_color: desc.clear_color,
       fullscreen: false,
       frame_idx: 0,
@@ -847,6 +850,7 @@ fn acquire_and_begin(s : VkSwapState) -> UInt64 {
     set_error("vkWaitForFences failed: \{wr}")
     return 0
   }
+  mark_completed(d, s.in_flight_gen[fi])
   let index_out = FixedArray::make(1, (0 : UInt32))
   let mut ar = (d.dfn.vkAcquireNextImageKHR)(
     d.dev,
@@ -1004,6 +1008,7 @@ fn submit_and_present(s : VkSwapState, c : VkCmdState) -> Int32 {
     set_error("vkQueueSubmit2 failed: \{sr}")
     return sr
   }
+  s.in_flight_gen[fi] = mark_submitted(d)
   let wait_sems = FixedArray::make(1, s.render_finished[img_idx])
   let swapchains = FixedArray::make(1, s.swapchain)
   let indices = FixedArray::make(1, img_idx.reinterpret_as_uint())
@@ -1040,6 +1045,7 @@ fn swapchain_readback(s : VkSwapState) -> FixedArray[Byte] {
     (1 : UInt32),
     (0xFFFFFFFFFFFFFFFF : UInt64),
   )
+  mark_completed(d, s.in_flight_gen[s.last_frame_idx])
   let bytes = s.width * s.height * 4
   let out = FixedArray::make(bytes, (0 : Byte))
   match s.readback_alloc {
@@ -1067,6 +1073,7 @@ fn swapchain_destroy(s : VkSwapState, id : UInt64) -> Unit {
   let na = @vk.VkAllocationCallbacks::null()
   let d = s.d
   let _ = (d.dfn.vkDeviceWaitIdle)(d.dev)
+  mark_idle(d)
   for i = 0; i < MAX_FRAMES; i = i + 1 {
     (d.dfn.vkDestroyFence)(d.dev, s.in_flight[i], na)
     (d.dfn.vkDestroySemaphore)(d.dev, s.image_available[i], na)

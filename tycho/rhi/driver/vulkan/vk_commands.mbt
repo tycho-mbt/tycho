@@ -5,6 +5,7 @@
 priv struct VkFenceState {
   d : VkDeviceState
   fence : @vk.VkFence
+  mut submit_gen : UInt64
 }
 
 // ---------------------------------------------------------------- state

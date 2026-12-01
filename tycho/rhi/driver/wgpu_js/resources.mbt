@@ -345,6 +345,7 @@ fn WgpuJsDriver::create_graphics_pipeline_impl(
       vs_entry=desc.vert_entry,
       fs_entry=desc.frag_entry,
       color_format=@wgpu_common.to_wgpu_format(color_fmt),
+      color_write=target.write,
       topology=@wgpu_common.to_wgpu_topology(desc.raster.topology),
       cull_mode=@wgpu_common.to_wgpu_cull_mode(desc.raster.cull_mode),
       front_face=@wgpu_common.to_wgpu_front_face(desc.raster.front_face),

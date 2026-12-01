@@ -2,28 +2,33 @@
 """Cross-platform Tycho example test runner for CI (Linux, Windows, macOS).
 
 Runs built MoonBit example binaries (.exe on all native targets) and enforces
-strict PASS / SKIP / FAIL / non-vacuous-coverage rules. This is the single
-release gate for all three platforms; pick the Vulkan driver with the
-VK_DRIVER_FILES environment variable.
+strict PASS / SKIP / FAIL / non-vacuous-coverage rules. Supports both 2-level
+native-only examples (`examples/<cat>/<name>`) and 3-level cross-target native
+entry points (`examples/<cat>/<name>/native`), plus `--backend` selection.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
 import re
 import subprocess
 import sys
 
 RHI_EXAMPLES = [
-    "rhi/triangle",
-    "rhi/uniform",
-    "rhi/vertex",
-    "rhi/texture",
-    "rhi/compute",
-    "rhi/sampler",
-    "rhi/3d-cube",
-    "rhi/msaa-offscreen",
+    "rhi/triangle/native",
+    "rhi/uniform/native",
+    "rhi/vertex/native",
+    "rhi/texture/native",
+    "rhi/depth/native",
+    "rhi/push-constant/native",
+    "rhi/msaa-offscreen/native",
+    "rhi/2d-vertices/native",
+    "rhi/window/native",
+    "rhi/sampler/native",
+    "rhi/compute/native",
+    "rhi/3d-cube/native",
     "rhi/reflection-mipmaps",
     "rhi/compute-storage-image",
     "rhi/mrt-postprocess",
@@ -37,8 +42,9 @@ RHI_EXAMPLES = [
     "rhi/bench",
     "rhi/rayquery-stencil",
     "rhi/2d-sdf-batch",
-    "2d/showcase",
-    "ui/gallery",
+    "2d/showcase/native",
+    "2d/svg-icons/native",
+    "ui/gallery/native",
 ]
 
 WORD_FAIL = re.compile(r"\bFAIL\b")
@@ -54,12 +60,14 @@ def discover_examples(root: pathlib.Path, mode: str) -> list[str]:
             if (root / "examples" / name / "moon.pkg").is_file()
         ]
     names = []
-    for pkg in sorted((root / "examples").glob("*/*/moon.pkg")):
-        # Examples live at examples/<module>/<name>; report the module-relative path.
-        # Shared helpers (examples/exwin*) are libraries and have no binary to run.
-        if 'pkgtype(kind: "executable")' not in pkg.read_text(encoding="utf-8"):
+    ex_root = root / "examples"
+    for pkg in sorted(ex_root.rglob("moon.pkg")):
+        text = pkg.read_text(encoding="utf-8")
+        if 'pkgtype(kind: "executable")' not in text:
             continue
-        names.append(pkg.parent.relative_to(root / "examples").as_posix())
+        if 'supported_targets = "js"' in text:
+            continue
+        names.append(pkg.parent.relative_to(ex_root).as_posix())
     return names
 
 
@@ -67,9 +75,10 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--build-dir",
-        default="_build/native/debug/build/laplaceliu/tycho_vulkan_examples",
+        default="_build/native/debug/build/laplaceliu/tycho_examples",
     )
     parser.add_argument("--mode", choices=("rhi", "all"), default="rhi")
+    parser.add_argument("--backend", default="", help="Forward TYCHO_BACKEND=<name>")
     parser.add_argument("--skip", default="")
     parser.add_argument("--timeout", type=int, default=90)
     parser.add_argument("--require-pass", type=int, default=1)
@@ -86,12 +95,17 @@ def main() -> int:
     skip_set = {s.strip() for s in args.skip.split(",") if s.strip()}
     examples = discover_examples(root, args.mode)
 
+    env = os.environ.copy()
+    if args.backend:
+        env["TYCHO_BACKEND"] = args.backend
+
     passed = 0
     failed = 0
     skipped = 0
 
     for name in examples:
-        if name in skip_set or name.rsplit("/", 1)[-1] in skip_set:
+        short = name[:-len("/native")] if name.endswith("/native") else name
+        if name in skip_set or short in skip_set or short.rsplit("/", 1)[-1] in skip_set:
             print(f"  SKIP     {name} (--skip)")
             skipped += 1
             continue
@@ -104,6 +118,7 @@ def main() -> int:
             proc = subprocess.run(
                 [str(exe)],
                 cwd=str(root),
+                env=env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
