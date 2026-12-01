@@ -9,7 +9,7 @@
 // this batch arrive through the error scope and land in `last_backend_error`.
 
 extern "js" fn js_frame_begin(dev : Int, sc : Int) -> Int =
-  "(devId, scId) => { const r = globalThis.__tycho_rhi; const d = r && r.devs ? r.devs[devId - 1] : null; if (!d || d.state !== 1) return 0; if (!r.cmds) r.cmds = []; let encoder; try { encoder = d.dev.createCommandEncoder(); } catch (e) { r.err = 'createCommandEncoder failed: ' + (e && e.message ? e.message : String(e)); return 0; } r.cmds.push({ dev: d, encoder, sc: scId > 0 ? r.scs[scId - 1] : null, pass: null, pipe: null }); return r.cmds.length; }"
+  "(devId, scId) => { const r = globalThis.__tycho_rhi; const d = r && r.devs ? r.devs[devId - 1] : null; if (!d || d.state !== 1) return 0; if (r.retired) { for (const b of r.retired) { try { b.destroy(); } catch (e) {} } r.retired = null; } if (!r.cmds) r.cmds = []; let encoder; try { encoder = d.dev.createCommandEncoder(); } catch (e) { r.err = 'createCommandEncoder failed: ' + (e && e.message ? e.message : String(e)); return 0; } r.cmds.push({ dev: d, encoder, sc: scId > 0 ? r.scs[scId - 1] : null, pass: null, pipe: null }); return r.cmds.length; }"
 
 extern "js" fn js_cmd_begin_swapchain_pass(
   cmd : Int,
@@ -19,7 +19,7 @@ extern "js" fn js_cmd_begin_swapchain_pass(
   blue : Float,
   alpha : Float,
 ) -> Int =
-  "(id, mode, red, green, blue, alpha) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) return -2; if (!c.sc) return -3; let view; try { view = c.sc.ctx.getCurrentTexture().createView(); } catch (e) { r.err = 'getCurrentTexture failed: ' + (e && e.message ? e.message : String(e)); return -4; } const loadOp = mode === 0 ? 'clear' : 'load'; const clearValue = mode === 0 ? { r: red, g: green, b: blue, a: alpha } : undefined; try { c.pass = c.encoder.beginRenderPass({ colorAttachments: [{ view, loadOp, storeOp: 'store', clearValue }] }); } catch (e) { r.err = 'beginRenderPass failed: ' + (e && e.message ? e.message : String(e)); return -5; } return 0; }"
+  "(id, mode, red, green, blue, alpha) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) return -2; if (!c.sc) return -3; c.binds = {}; c.bindsDirty = false; c.bindsPass = (c.bindsPass || 0) + 1; let view; try { view = c.sc.ctx.getCurrentTexture().createView(); } catch (e) { r.err = 'getCurrentTexture failed: ' + (e && e.message ? e.message : String(e)); return -4; } const loadOp = mode === 0 ? 'clear' : 'load'; const clearValue = mode === 0 ? { r: red, g: green, b: blue, a: alpha } : undefined; try { c.pass = c.encoder.beginRenderPass({ colorAttachments: [{ view, loadOp, storeOp: 'store', clearValue }] }); } catch (e) { r.err = 'beginRenderPass failed: ' + (e && e.message ? e.message : String(e)); return -5; } return 0; }"
 
 extern "js" fn js_cmd_bind_pipeline(cmd : Int, pipe : Int) -> Int =
   "(id, pipeId) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass || !p.pipe) return -1; c.pass.setPipeline(p.pipe); c.pipe = p; return 0; }"
@@ -45,17 +45,28 @@ extern "js" fn js_cmd_end_pass(cmd : Int) -> Int =
   "(id) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (!c.pass) return 0; try { c.pass.end(); } catch (e) { r.err = 'endPass failed: ' + (e && e.message ? e.message : String(e)); return -2; } c.pass = null; return 0; }"
 
 extern "js" fn js_frame_end(cmd : Int) -> Int =
-  "(id) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) { try { c.pass.end(); } catch (e) {} c.pass = null; } let buffer; try { buffer = c.encoder.finish(); } catch (e) { r.err = 'encoder.finish failed: ' + (e && e.message ? e.message : String(e)); return -2; } try { c.dev.dev.queue.submit([buffer]); } catch (e) { r.err = 'queue.submit failed: ' + (e && e.message ? e.message : String(e)); return -3; } r.cmds[id - 1] = null; return 0; }"
+  "(id) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) { try { c.pass.end(); } catch (e) {} c.pass = null; } if (r.bufs) { for (const b of r.bufs) { if (b) flushDirty(b); } } let buffer; try { buffer = c.encoder.finish(); } catch (e) { r.err = 'encoder.finish failed: ' + (e && e.message ? e.message : String(e)); return -2; } try { c.dev.dev.queue.submit([buffer]); } catch (e) { r.err = 'queue.submit failed: ' + (e && e.message ? e.message : String(e)); return -3; } if (c.tmpBufs) { (r.retired = r.retired || []).push(...c.tmpBufs); c.tmpBufs = null; } r.cmds[id - 1] = null; return 0; }"
 
 extern "js" fn js_cmds_err() -> String =
   "() => { const r = globalThis.__tycho_rhi; const e = r && r.err ? r.err : ''; if (r) r.err = ''; return e; }"
 
+extern "js" fn js_console_error(text : String) -> Unit =
+  "(t) => { try { console.error('[tycho rhi] ' + t); } catch (e) {} }"
+
 fn report_rc(what : String, rc : Int) -> Unit {
   if rc != 0 {
     let why = js_cmds_err()
-    set_error(
-      if why == "" { what + " failed with code " + rc.to_string() } else { what + ": " + why },
-    )
+    let msg = if why == "" {
+      what + " failed with code " + rc.to_string()
+    } else {
+      what + ": " + why
+    }
+    set_error(msg)
+    // A browser has no stderr, and this ABI returns `Unit` for most recording
+    // calls: without a channel of its own, a failed bind or draw is stored and
+    // then silently replaced by the next successful call. Measured cost of not
+    // having this -- an empty canvas with `validation_errors() == 0`.
+    js_console_error(msg)
   }
 }
 

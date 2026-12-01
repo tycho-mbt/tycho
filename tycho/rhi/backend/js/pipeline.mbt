@@ -217,7 +217,11 @@ fn depth_spec(ds : @types.DepthStencilState) -> String {
   "|" +
   (if ds.write { "1" } else { "0" }) +
   "|" +
-  compare_name(ds.compare) +
+  // WebGPU always runs the depth comparison; there is no separate "depth test
+  // off" bit like Vulkan's. A pipeline that does not want the test must ask for
+  // `always`, or it compares against whatever the attachment was cleared to --
+  // and a clear value of 0 rejects every fragment a `less` test sees.
+  (if ds.depth_test { compare_name(ds.compare) } else { "always" }) +
   "|" +
   has_stencil +
   "|" +

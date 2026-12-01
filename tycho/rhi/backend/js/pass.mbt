@@ -11,6 +11,13 @@
 // Uniform buffers keep the binding the caller declares, which is what the std140
 // blocks in the generated WGSL already carry.
 //
+// Bindings are collected per *pass*, not per command buffer. WebGPU validates one
+// bind group against one pipeline layout, and a frame records several passes
+// against different pipelines: a leftover storage binding from the geometry pass
+// lands on a texture slot in the present pass, and the whole submission is
+// rejected with "Binding entry textureView not set". Clearing the collected
+// entries when a pass opens is what makes a multi-pass frame legal.
+//
 // Readback stays on the CPU mirror. Reading a *rendered* texture would need
 // copyTextureToBuffer plus mapAsync, and in this headless setup that path drops
 // the GPU instance ("Instance dropped in popErrorScope"), which is worse than
@@ -38,7 +45,7 @@ extern "js" fn js_pipeline_texture_slots(pipe : Int) -> Int =
   "(id) => { const r = globalThis.__tycho_rhi; const p = r && r.pipes ? r.pipes[id - 1] : null; return p && p.textureSlots ? p.textureSlots : 0; }"
 
 extern "js" fn js_begin_render_pass(cmd : Int, spec : String, depth_spec : String) -> Int =
-  "(id, spec, depthSpec) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) return -2; const parts = spec.split('|').filter((s) => s.length > 0); const attachments = []; for (const p of parts) { const [texId, mode, rr, gg, bb, aa] = p.split(','); const t = r.texs[parseInt(texId, 10) - 1]; if (!t) return -3; t.rendered = true; attachments.push({ view: t.tex.createView(), loadOp: mode === '0' ? 'clear' : 'load', storeOp: 'store', clearValue: mode === '0' ? { r: parseFloat(rr), g: parseFloat(gg), b: parseFloat(bb), a: parseFloat(aa) } : undefined }); } if (attachments.length === 0) return -4; const desc = { colorAttachments: attachments }; if (depthSpec && depthSpec.length > 0) { const d = depthSpec.split(','); const t = r.texs[parseInt(d[0], 10) - 1]; if (!t) return -6; t.rendered = true; desc.depthStencilAttachment = { view: t.tex.createView(), depthLoadOp: d[1] === '0' ? 'clear' : 'load', depthStoreOp: d[2] === '0' ? 'discard' : 'store', depthClearValue: parseFloat(d[3]), stencilLoadOp: d[4] === '0' ? 'clear' : 'load', stencilStoreOp: d[5] === '0' ? 'discard' : 'store', stencilClearValue: parseInt(d[6], 10) }; } try { c.pass = c.encoder.beginRenderPass(desc); } catch (e) { r.err = 'beginRenderPass (offscreen) failed: ' + (e && e.message ? e.message : String(e)); return -5; } return 0; }"
+  "(id, spec, depthSpec) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; if (!c) return -1; if (c.pass) return -2; const parts = spec.split('|').filter((s) => s.length > 0); const attachments = []; for (const p of parts) { const f = p.split(','); const texId = f[0], mode = f[1], rr = f[2], gg = f[3], bb = f[4], aa = f[5], resolveId = parseInt(f[6] || '0', 10); const t = r.texs[parseInt(texId, 10) - 1]; if (!t) return -3; t.rendered = true; const a = { view: t.tex.createView(), loadOp: mode === '0' ? 'clear' : 'load', storeOp: 'store', clearValue: mode === '0' ? { r: parseFloat(rr), g: parseFloat(gg), b: parseFloat(bb), a: parseFloat(aa) } : undefined }; if (resolveId > 0) { const rt = r.texs[resolveId - 1]; if (!rt) return -7; rt.rendered = true; a.resolveTarget = rt.tex.createView(); a.storeOp = 'discard'; } attachments.push(a); } if (attachments.length === 0) return -4; const desc = { colorAttachments: attachments }; c.binds = {}; c.bindsDirty = false; c.bindsPass = (c.bindsPass || 0) + 1; if (depthSpec && depthSpec.length > 0) { const d = depthSpec.split(','); const t = r.texs[parseInt(d[0], 10) - 1]; if (!t) return -6; t.rendered = true; desc.depthStencilAttachment = { view: t.tex.createView(), depthLoadOp: d[1] === '0' ? 'clear' : 'load', depthStoreOp: d[2] === '0' ? 'discard' : 'store', depthClearValue: parseFloat(d[3]), stencilLoadOp: d[4] === '0' ? 'clear' : 'load', stencilStoreOp: d[5] === '0' ? 'discard' : 'store', stencilClearValue: parseInt(d[6], 10) }; } try { c.pass = c.encoder.beginRenderPass(desc); } catch (e) { r.err = 'beginRenderPass (offscreen) failed: ' + (e && e.message ? e.message : String(e)); return -5; } return 0; }"
 
 fn binding_of_slot(slot : Int32) -> Int {
   if slot < 0 { 0 } else { slot.to_int() }
@@ -157,7 +164,14 @@ pub fn backend_command_buffer_begin_render_pass(
       DontCare => 1
     }
     let clear = target.clear_color
-    let piece = target.texture.to_string() + "," + mode.to_string() + "," + clear.r.to_string() + "," + clear.g.to_string() + "," + clear.b.to_string() + "," + clear.a.to_string()
+    // A multisampled target resolves into a single-sampled one inside the same
+    // pass; WebGPU expresses that as `resolveTarget` on the attachment. The field
+    // is carried as a seventh comma-separated value, 0 meaning "no resolve".
+    let resolve = match target.resolve_texture {
+      Some(id) => id.to_string()
+      None => "0"
+    }
+    let piece = target.texture.to_string() + "," + mode.to_string() + "," + clear.r.to_string() + "," + clear.g.to_string() + "," + clear.b.to_string() + "," + clear.a.to_string() + "," + resolve
     spec = spec + piece
   }
   // The depth/stencil attachment is part of the same pass object in WebGPU, so it
@@ -237,11 +251,18 @@ pub fn backend_texture_readback_mip(
 // that pipeline, not a formula. A shader with storage buffers or more than one
 // texture lands its push block wherever the shader actually has room, and the
 // renderer copies that number into the descriptor (see `2d/shader_choice.mbt`).
+//
+// Each write gets its own buffer. A single shared 256-byte buffer is not enough,
+// and this was measured the hard way: Vulkan push constants are per-draw state,
+// while a uniform buffer is read when the draw *executes*. A frame records its
+// geometry passes and its present pass into one command buffer, so one shared
+// buffer meant every draw in that frame read the last write -- every batch drew
+// with the previous batch's transform, and the picture came out empty.
 extern "js" fn js_push_bytes(cmd : Int, pipe : Int, data : Bytes, offset : Int, len : Int) -> Int =
-  "(id, pipeId, data, offset, len) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass) return -1; if (!c.pushBuf) { try { c.pushBuf = c.dev.dev.createBuffer({ size: 256, usage: 0x40 | 0x08 }); } catch (e) { r.err = 'push constant buffer: ' + (e && e.message ? e.message : String(e)); return -2; } c.pushData = new Uint8Array(256); } const src = data.subarray(0, len); c.pushData.set(src, offset); try { c.dev.dev.queue.writeBuffer(c.pushBuf, 0, c.pushData); } catch (e) { r.err = 'push constant write: ' + (e && e.message ? e.message : String(e)); return -3; } const binding = p.pushBinding || 0; c.binds = c.binds || {}; c.binds['u' + binding] = { binding, resource: { buffer: c.pushBuf, offset: 0, size: 256 } }; c.bindsDirty = true; return 0; }"
+  "(id, pipeId, data, offset, len) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass) return -1; const src = data.subarray(0, len); let buf; try { buf = c.dev.dev.createBuffer({ size: 256, usage: 0x40 | 0x08 }); c.dev.dev.queue.writeBuffer(buf, offset, src); } catch (e) { r.err = 'push constant buffer: ' + (e && e.message ? e.message : String(e)); return -2; } (c.tmpBufs = c.tmpBufs || []).push(buf); const binding = p.pushBinding || 0; c.binds = c.binds || {}; c.binds['u' + binding] = { binding, resource: { buffer: buf, offset: 0, size: 256 } }; c.bindsDirty = true; return 0; }"
 
 extern "js" fn js_push_f32(cmd : Int, pipe : Int, data : FixedArray[Float], offset : Int, len : Int) -> Int =
-  "(id, pipeId, data, offset, len) => { const bytes = new Uint8Array(len * 4); const view = new DataView(bytes.buffer); for (let i = 0; i < len; i++) view.setFloat32(i * 4, data[i], true); const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass) return -1; if (!c.pushBuf) { try { c.pushBuf = c.dev.dev.createBuffer({ size: 256, usage: 0x40 | 0x08 }); } catch (e) { r.err = 'push constant buffer: ' + (e && e.message ? e.message : String(e)); return -2; } c.pushData = new Uint8Array(256); } c.pushData.set(bytes, offset); try { c.dev.dev.queue.writeBuffer(c.pushBuf, 0, c.pushData); } catch (e) { r.err = 'push constant write: ' + (e && e.message ? e.message : String(e)); return -3; } const binding = p.pushBinding || 0; c.binds = c.binds || {}; c.binds['u' + binding] = { binding, resource: { buffer: c.pushBuf, offset: 0, size: 256 } }; c.bindsDirty = true; return 0; }"
+  "(id, pipeId, data, offset, len) => { const bytes = new Uint8Array(len * 4); const view = new DataView(bytes.buffer); for (let i = 0; i < len; i++) view.setFloat32(i * 4, data[i], true); const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const p = r && r.pipes ? r.pipes[pipeId - 1] : null; if (!c || !p || !c.pass) return -1; let buf; try { buf = c.dev.dev.createBuffer({ size: 256, usage: 0x40 | 0x08 }); c.dev.dev.queue.writeBuffer(buf, offset, bytes); } catch (e) { r.err = 'push constant buffer: ' + (e && e.message ? e.message : String(e)); return -2; } (c.tmpBufs = c.tmpBufs || []).push(buf); const binding = p.pushBinding || 0; c.binds = c.binds || {}; c.binds['u' + binding] = { binding, resource: { buffer: buf, offset: 0, size: 256 } }; c.bindsDirty = true; return 0; }"
 
 extern "js" fn js_blit(cmd : Int, src : Int, dst : Int) -> Int =
   "(id, srcId, dstId) => { const r = globalThis.__tycho_rhi; const c = r && r.cmds ? r.cmds[id - 1] : null; const s = r && r.texs ? r.texs[srcId - 1] : null; if (!c || !s) return -1; let d = null; if (dstId > 0) { d = r.texs[dstId - 1]; } else if (c.sc) { d = { tex: c.sc.ctx.getCurrentTexture(), w: c.sc.w, h: c.sc.h, fmt: c.sc.fmt }; } if (!d) return -1; if (s.w !== d.w || s.h !== d.h || s.fmt !== d.fmt) return -2; try { c.encoder.copyTextureToTexture({ texture: s.tex }, { texture: d.tex }, [s.w, s.h, 1]); } catch (e) { r.err = 'copyTextureToTexture failed: ' + (e && e.message ? e.message : String(e)); return -3; } return 0; }"

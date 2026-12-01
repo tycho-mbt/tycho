@@ -50,13 +50,21 @@ extern "js" fn js_buffer_create(dev : Int, size : Int, usage : Int) -> Int =
 extern "js" fn js_buffer_err() -> String =
   "() => { const r = globalThis.__tycho_rhi; const e = r && r.err ? r.err : ''; if (r) r.err = ''; return e; }"
 
+// Uploads are recorded, not issued. WebGPU rejects `queue.writeBuffer` while a
+// render pass is open, and the 2D renderer uploads its instance data *inside* the
+// pass it is about to draw with -- so an immediate write failed silently and every
+// batch drew zeroed instances. The shadow mirror is authoritative; dirty ranges
+// are flushed once per frame, before submit, from `js_frame_end`.
+extern "js" fn js_install_dirty_helper() -> Unit =
+  "() => { globalThis.markDirty = (b, offset, len) => { if (len <= 0) return; const lo = Math.max(0, offset), hi = Math.min(b.size, offset + len); if (hi <= lo) return; const d = b.dirty; b.dirty = d ? { lo: Math.min(d.lo, lo), hi: Math.max(d.hi, hi) } : { lo, hi }; }; globalThis.flushDirty = (b) => { if (!b || !b.dirty) return; const d = b.dirty; b.dirty = null; try { b.dev.dev.queue.writeBuffer(b.buf, d.lo, b.shadow.subarray(d.lo, d.hi)); } catch (e) { globalThis.__tycho_rhi.err = 'writeBuffer failed: ' + (e && e.message ? e.message : String(e)); } }; }"
+
 extern "js" fn js_buffer_upload(
   id : Int,
   data : Bytes,
   offset : Int,
   len : Int,
 ) -> Int =
-  "(id, data, offset, len) => { const b = globalThis.__tycho_rhi.bufs[id - 1]; if (!b) return -1; if (offset < 0 || offset + len > b.size) return -2; const src = data.subarray(0, len); b.shadow.set(src, offset); const padded = new Uint8Array(Math.ceil(len / 4) * 4); padded.set(src); try { b.dev.dev.queue.writeBuffer(b.buf, offset, padded); } catch (e) { globalThis.__tycho_rhi.err = 'writeBuffer failed: ' + (e && e.message ? e.message : String(e)); return -3; } return 0; }"
+  "(id, data, offset, len) => { const b = globalThis.__tycho_rhi.bufs[id - 1]; if (!b) return -1; if (offset < 0 || offset + len > b.size) return -2; const src = data.subarray(0, len); b.shadow.set(src, offset); markDirty(b, offset, len); return 0; }"
 
 extern "js" fn js_buffer_upload_f32(
   id : Int,
@@ -64,7 +72,7 @@ extern "js" fn js_buffer_upload_f32(
   offset : Int,
   len : Int,
 ) -> Int =
-  "(id, data, offset, len) => { const b = globalThis.__tycho_rhi.bufs[id - 1]; if (!b) return -1; const bytes = new Uint8Array(len * 4); const view = new DataView(bytes.buffer); for (let i = 0; i < len; i++) view.setFloat32(i * 4, data[i], true); if (offset < 0 || offset + bytes.length > b.size) return -2; b.shadow.set(bytes, offset); try { b.dev.dev.queue.writeBuffer(b.buf, offset, bytes); } catch (e) { globalThis.__tycho_rhi.err = 'writeBuffer failed: ' + (e && e.message ? e.message : String(e)); return -3; } return 0; }"
+  "(id, data, offset, len) => { const b = globalThis.__tycho_rhi.bufs[id - 1]; if (!b) return -1; const bytes = new Uint8Array(len * 4); const view = new DataView(bytes.buffer); for (let i = 0; i < len; i++) view.setFloat32(i * 4, data[i], true); if (offset < 0 || offset + bytes.length > b.size) return -2; b.shadow.set(bytes, offset); markDirty(b, offset, bytes.length); return 0; }"
 
 extern "js" fn js_buffer_upload_u16(
   id : Int,
@@ -72,7 +80,7 @@ extern "js" fn js_buffer_upload_u16(
   offset : Int,
   len : Int,
 ) -> Int =
-  "(id, data, offset, len) => { const b = globalThis.__tycho_rhi.bufs[id - 1]; if (!b) return -1; const bytes = new Uint8Array(len * 2); const view = new DataView(bytes.buffer); for (let i = 0; i < len; i++) view.setUint16(i * 2, data[i], true); if (offset < 0 || offset + bytes.length > b.size) return -2; b.shadow.set(bytes, offset); try { b.dev.dev.queue.writeBuffer(b.buf, offset, bytes); } catch (e) { globalThis.__tycho_rhi.err = 'writeBuffer failed: ' + (e && e.message ? e.message : String(e)); return -3; } return 0; }"
+  "(id, data, offset, len) => { const b = globalThis.__tycho_rhi.bufs[id - 1]; if (!b) return -1; const bytes = new Uint8Array(len * 2); const view = new DataView(bytes.buffer); for (let i = 0; i < len; i++) view.setUint16(i * 2, data[i], true); if (offset < 0 || offset + bytes.length > b.size) return -2; b.shadow.set(bytes, offset); markDirty(b, offset, bytes.length); return 0; }"
 
 extern "js" fn js_buffer_upload_u32(
   id : Int,
@@ -80,7 +88,7 @@ extern "js" fn js_buffer_upload_u32(
   offset : Int,
   len : Int,
 ) -> Int =
-  "(id, data, offset, len) => { const b = globalThis.__tycho_rhi.bufs[id - 1]; if (!b) return -1; const bytes = new Uint8Array(len * 4); const view = new DataView(bytes.buffer); for (let i = 0; i < len; i++) view.setUint32(i * 4, data[i], true); if (offset < 0 || offset + bytes.length > b.size) return -2; b.shadow.set(bytes, offset); try { b.dev.dev.queue.writeBuffer(b.buf, offset, bytes); } catch (e) { globalThis.__tycho_rhi.err = 'writeBuffer failed: ' + (e && e.message ? e.message : String(e)); return -3; } return 0; }"
+  "(id, data, offset, len) => { const b = globalThis.__tycho_rhi.bufs[id - 1]; if (!b) return -1; const bytes = new Uint8Array(len * 4); const view = new DataView(bytes.buffer); for (let i = 0; i < len; i++) view.setUint32(i * 4, data[i], true); if (offset < 0 || offset + bytes.length > b.size) return -2; b.shadow.set(bytes, offset); markDirty(b, offset, bytes.length); return 0; }"
 
 extern "js" fn js_buffer_shadow(id : Int, len : Int) -> Bytes =
   "(id, len) => { const r = globalThis.__tycho_rhi; const b = r && r.bufs ? r.bufs[id - 1] : null; if (!b) return new Uint8Array(0); return b.shadow.slice(0, len); }"

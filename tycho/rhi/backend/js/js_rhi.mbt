@@ -56,7 +56,7 @@ extern "js" fn js_device_destroy(id : Int) -> Unit =
   "(id) => { const d = globalThis.__tycho_rhi.devs[id - 1]; if (!d) return; if (d.dev && d.dev.destroy) d.dev.destroy(); d.state = 2; }"
 
 extern "js" fn js_swapchain_create(dev : Int, title : String, w : Int, h : Int) -> Int =
-  "(dev, title, w, h) => { const g = globalThis; if (typeof document === 'undefined') return -1; const d = g.__tycho_rhi.devs[dev - 1]; if (!d || d.state !== 1) return -1; const c = document.createElement('canvas'); c.width = w; c.height = h; document.body.appendChild(c); if (title) document.title = title; const ctx = c.getContext('webgpu'); if (!ctx) return -1; const fmt = navigator.gpu.getPreferredCanvasFormat(); ctx.configure({ device: d.dev, format: fmt, alphaMode: 'opaque' }); g.__tycho_rhi.scs.push({ c, ctx, dev: d, w, h, fmt }); return g.__tycho_rhi.scs.length - 1; }"
+  "(dev, title, w, h) => { const g = globalThis; if (typeof document === 'undefined') return -1; const d = g.__tycho_rhi.devs[dev - 1]; if (!d || d.state !== 1) return -1; const c = document.createElement('canvas'); c.width = w; c.height = h; document.body.appendChild(c); if (title) document.title = title; const ctx = c.getContext('webgpu'); if (!ctx) return -1; const fmt = navigator.gpu.getPreferredCanvasFormat(); ctx.configure({ device: d.dev, format: fmt, alphaMode: 'opaque', usage: 0x10 | 0x02 | 0x01 }); g.__tycho_rhi.scs.push({ c, ctx, dev: d, w, h, fmt }); return g.__tycho_rhi.scs.length - 1; }"
 
 extern "js" fn js_swapchain_destroy(id : Int) -> Unit =
   "(id) => { const s = globalThis.__tycho_rhi.scs[id]; if (!s) return; if (s.ctx && s.ctx.unconfigure) s.ctx.unconfigure(); s.c.remove(); globalThis.__tycho_rhi.scs[id] = null; }"
@@ -77,6 +77,11 @@ fn empty_caps() -> @types.DeviceCapabilities {
     api_version: (0 : UInt32),
     driver_version: (0 : UInt32),
     max_image_dimension_2d: 0,
+    // Deliberately 1, not 4. `resolveTarget` is implemented (a multisampled
+    // attachment resolves inside the same pass), but reporting 4 changes what
+    // 2D renders: it takes the MSAA path and its counters then claim hundreds of
+    // resolved passes while nothing reaches the canvas yet. A capability is only
+    // honest when the thing it enables has been seen to work.
     max_framebuffer_samples: 1,
     max_sampler_anisotropy: (1.0 : Float),
     min_uniform_buffer_offset_alignment: 256,
@@ -95,6 +100,9 @@ pub fn backend_device_new(app_name : String, _validation : Bool) -> UInt64 {
 
 ///|
 pub fn backend_device_new_desc(desc : @types.DeviceDesc) -> UInt64 {
+  // Idempotent: the upload path and the frame-end flush are two halves of the
+  // same JS helper, and this is the first place that is certain to run.
+  js_install_dirty_helper()
   if !js_gpu_available() {
     set_error("this browser has no navigator.gpu")
     return (0 : UInt64)
