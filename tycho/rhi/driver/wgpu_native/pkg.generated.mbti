@@ -5,6 +5,7 @@ import {
   "laplaceliu/tycho/plat",
   "laplaceliu/tycho/rhi/driver",
   "laplaceliu/tycho/rhi/types",
+  "laplaceliu/tycho_math",
 }
 
 // Values

@@ -14,13 +14,23 @@ pub fn is_depth_format(@laplaceliu/tycho/rhi/types.TextureFormat) -> Bool
 
 pub fn layer_count(@laplaceliu/tycho/rhi/types.TextureDimension) -> Int32
 
+pub fn merge_wgsl_bindings(Array[WgslBinding], Array[WgslBinding]) -> Array[WgslBinding]
+
 pub fn pack_uint16(FixedArray[UInt16], Int32) -> Bytes
 
 pub fn pack_uint32(FixedArray[UInt32], Int32) -> Bytes
 
 pub fn plan_pipeline_bindings(@laplaceliu/tycho/rhi/types.PipelineDesc) -> BindingPlan
 
+pub fn reflect_wgsl_stage(String, Int32) -> Array[WgslBinding]
+
 pub fn resolve_mip_levels(Int32, Int32, Int32) -> Int32
+
+pub fn resolve_sampler_binding(BindingPlan, Int32) -> Int32
+
+pub fn resolve_storage_bindings(@laplaceliu/tycho/rhi/types.PipelineDesc) -> FixedArray[Int32]
+
+pub fn resolve_storage_image_bindings(@laplaceliu/tycho/rhi/types.PipelineDesc) -> FixedArray[Int32]
 
 pub fn to_wgpu_blend_factor(@laplaceliu/tycho/rhi/types.BlendFactor) -> @laplaceliu/tycho_webgpu/types.BlendFactor
 
@@ -70,6 +80,10 @@ pub fn to_wgpu_vertex_layouts(@laplaceliu/tycho/rhi/types.PipelineDesc) -> Array
 
 pub fn validate_wgsl_words(FixedArray[UInt32], String) -> Result[String, String]
 
+pub fn wgsl_compute_entry_point(String) -> String
+
+pub fn wgsl_uses_group1(String) -> Bool
+
 // Errors
 
 // Types and methods
@@ -82,6 +96,13 @@ pub(all) struct BindingPlan {
   storage_base : Int32
   push_binding : Int32
   push_bytes : Int32
+}
+
+pub(all) struct WgslBinding {
+  binding : Int32
+  kind : Int32
+  visibility : Int32
+  extra : Int32
 }
 
 // Type aliases

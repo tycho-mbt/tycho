@@ -90,6 +90,11 @@ METAL_RHI_EXAMPLES = [
     *DX12_RHI_EXAMPLES,
 ]
 
+WEBGPU_RHI_EXAMPLES = [
+    "webgpu/smoke",
+    *DX12_RHI_EXAMPLES,
+]
+
 WORD_FAIL = re.compile(r"\bFAIL\b")
 WORD_SKIP = re.compile(r"\bSKIP\b")
 VACUOUS_OK = re.compile(r"OK — 0 |commands=0 ")
@@ -114,6 +119,12 @@ def discover_examples(root: pathlib.Path, mode: str) -> list[str]:
             for name in METAL_RHI_EXAMPLES
             if (root / "examples" / name / "moon.pkg").is_file()
         ]
+    if mode == "webgpu":
+        return [
+            name
+            for name in WEBGPU_RHI_EXAMPLES
+            if (root / "examples" / name / "moon.pkg").is_file()
+        ]
     names = []
     ex_root = root / "examples"
     for pkg in sorted(ex_root.rglob("moon.pkg")):
@@ -132,7 +143,11 @@ def main() -> int:
         "--build-dir",
         default="_build/native/debug/build/laplaceliu/tycho_examples",
     )
-    parser.add_argument("--mode", choices=("rhi", "dx12", "metal", "all"), default="rhi")
+    parser.add_argument(
+        "--mode",
+        choices=("rhi", "dx12", "metal", "webgpu", "all"),
+        default="rhi",
+    )
     parser.add_argument("--backend", default="", help="Forward TYCHO_BACKEND=<name>")
     parser.add_argument("--skip", default="")
     parser.add_argument("--timeout", type=int, default=90)

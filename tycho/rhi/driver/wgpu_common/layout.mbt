@@ -104,6 +104,30 @@ pub fn plan_pipeline_bindings(desc : @types.PipelineDesc) -> BindingPlan {
 }
 
 ///|
+/// Resolves `@group(0)` storage-buffer binding numbers for a graphics pipeline.
+pub fn resolve_storage_bindings(desc : @types.PipelineDesc) -> FixedArray[Int] {
+  resolve_slots(desc.storage_slots, desc.storage_bindings, desc.layout.storage_base)
+}
+
+///|
+/// Resolves `@group(0)` storage-image binding numbers for a graphics pipeline.
+pub fn resolve_storage_image_bindings(
+  desc : @types.PipelineDesc,
+) -> FixedArray[Int] {
+  resolve_slots(desc.storage_image_slots, desc.storage_image_bindings, 0)
+}
+
+///|
+/// Computes the split sampler binding corresponding to a texture binding under
+/// `plan`: preserves both contiguous `2d` layouts (`texture_base=2,
+/// sampler_base=5`), legacy `rhi` layouts (`texture_base=0,
+/// sampler_base=texture_slots`), and sparse `3d` layouts (`texture_base=0,
+/// sampler_base=16`).
+pub fn resolve_sampler_binding(plan : BindingPlan, tex_binding : Int) -> Int {
+  tex_binding - plan.texture_base + plan.sampler_base
+}
+
+///|
 /// Validates a shader word blob for WebGPU consumption: rejects empty blobs and
 /// raw SPIR-V magic (`0x07230203`), and unpacks the WGSL UTF-8 text.
 pub fn validate_wgsl_words(
