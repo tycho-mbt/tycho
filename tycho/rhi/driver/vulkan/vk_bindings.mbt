@@ -100,7 +100,7 @@ fn write_image_descriptor(
 // have no frame to be distinct from, so they share slot 0.
 fn frame_slot(c : VkCmdState) -> Int {
   if c.frame < 0 {
-    0
+    (c.gen % MAX_FRAMES.to_uint64()).to_int()
   } else {
     c.frame % MAX_FRAMES
   }

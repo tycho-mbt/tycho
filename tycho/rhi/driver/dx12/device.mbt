@@ -74,6 +74,8 @@ priv struct Dx12CommandState {
   mut depth_active : Bool
   mut resolves : Array[(@d3d12.Texture, @d3d12.Texture)]
   mut bound : Dx12PipelineState?
+  vbufs : FixedArray[(@d3d12.Buffer, Int, Int)?]
+  mut vbufs_dirty : Bool
   mut error : String?
   ts_pools : Array[@d3d12.TimestampPool]
   owned_target : Bool
@@ -85,6 +87,15 @@ priv struct Dx12TimestampPoolState {
 
 priv struct Dx12AccelState {
   accel : @d3d12.AccelStruct
+}
+
+priv struct Dx12FenceState {
+  fence : @d3d12.Fence
+  pending_cmds : Array[@d3d12.CommandList]
+}
+
+priv struct Dx12BindlessState {
+  heap : @d3d12.BindlessHeap
 }
 
 ///|
@@ -99,6 +110,8 @@ pub struct Dx12Driver {
   priv cmds : @driver.SlotTable[Dx12CommandState]
   priv timestamps : @driver.SlotTable[Dx12TimestampPoolState]
   priv accels : @driver.SlotTable[Dx12AccelState]
+  priv fences : @driver.SlotTable[Dx12FenceState]
+  priv bindless : @driver.SlotTable[Dx12BindlessState]
 }
 
 ///|
@@ -114,6 +127,8 @@ pub fn Dx12Driver::new() -> Dx12Driver {
     cmds: @driver.SlotTable::new(),
     timestamps: @driver.SlotTable::new(),
     accels: @driver.SlotTable::new(),
+    fences: @driver.SlotTable::new(),
+    bindless: @driver.SlotTable::new(),
   }
 }
 
@@ -388,7 +403,7 @@ fn dx12_capabilities(state : Dx12DeviceState) -> @types.DeviceCapabilities {
     min_uniform_buffer_offset_alignment: 256,
     supports_anisotropy: true,
     supports_indirect_draw: true,
-    supports_bindless: false,
+    supports_bindless: true,
     supports_mesh_shader: mesh != 0,
     supports_ray_query: ray != 0,
   }

@@ -107,19 +107,25 @@ def compile_glsl_to_dxil(
         if res.returncode != 0:
             raise RuntimeError(f"glslangValidator failed for {label}:\n{res.stdout}\n{res.stderr}")
 
-        res = subprocess.run(
-            [
-                spirv_cross,
-                str(spv_path),
-                "--hlsl",
-                "--shader-model",
-                sm,
-                "--output",
-                str(hlsl_path),
-            ],
-            capture_output=True,
-            text=True,
-        )
+        sc_args = [
+            spirv_cross,
+            str(spv_path),
+            "--hlsl",
+            "--shader-model",
+            sm,
+            "--output",
+            str(hlsl_path),
+        ]
+        if suffix == ".vert":
+            sc_args.extend(
+                [
+                    "--hlsl-support-nonzero-basevertex-baseinstance",
+                    "--hlsl-basevertex-baseinstance-binding",
+                    "14",
+                    "0",
+                ]
+            )
+        res = subprocess.run(sc_args, capture_output=True, text=True)
         if res.returncode != 0:
             raise RuntimeError(f"spirv-cross failed for {label}:\n{res.stdout}\n{res.stderr}")
 
@@ -201,19 +207,25 @@ def compile_spv_to_dxil(
         dxil_path = t / "shader.dxil"
         spv_path.write_bytes(struct.pack(f"<{len(spv_words)}I", *spv_words))
 
-        res = subprocess.run(
-            [
-                spirv_cross,
-                str(spv_path),
-                "--hlsl",
-                "--shader-model",
-                sm,
-                "--output",
-                str(hlsl_path),
-            ],
-            capture_output=True,
-            text=True,
-        )
+        sc_args = [
+            spirv_cross,
+            str(spv_path),
+            "--hlsl",
+            "--shader-model",
+            sm,
+            "--output",
+            str(hlsl_path),
+        ]
+        if suffix == ".vert":
+            sc_args.extend(
+                [
+                    "--hlsl-support-nonzero-basevertex-baseinstance",
+                    "--hlsl-basevertex-baseinstance-binding",
+                    "14",
+                    "0",
+                ]
+            )
+        res = subprocess.run(sc_args, capture_output=True, text=True)
         if res.returncode != 0:
             raise RuntimeError(f"spirv-cross failed for {label}:\n{res.stdout}\n{res.stderr}")
 

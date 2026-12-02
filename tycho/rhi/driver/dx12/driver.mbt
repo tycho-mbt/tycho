@@ -1054,6 +1054,8 @@ pub impl @driver.RhiDriver for Dx12Driver with device_begin_commands(
       depth_active: false,
       resolves: [],
       bound: None,
+      vbufs: FixedArray::make(8, None),
+      vbufs_dirty: false,
       error: None,
       ts_pools: [],
       owned_target: false,
@@ -1092,6 +1094,122 @@ pub impl @driver.RhiDriver for Dx12Driver with device_end_commands(
     (-1 : Int32)
   } else {
     (0 : Int32)
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with device_submit_commands(
+  self,
+  _dev_id,
+  cmd_id,
+  fence_id,
+) {
+  let cmd = match self.cmds.remove(cmd_id) {
+    Some(c) => c
+    None => {
+      self.fail("submit_commands: unknown DX12 command id")
+      return (-1 : Int32)
+    }
+  }
+  match cmd.error {
+    Some(msg) => {
+      cmd.commands.destroy()
+      self.fail(msg)
+      return (-1 : Int32)
+    }
+    None => ()
+  }
+  for pool in cmd.ts_pools {
+    let _ = pool.resolve(cmd.commands)
+  }
+  if fence_id != (0 : UInt64) {
+    match self.fences.get(fence_id) {
+      Some(f) => {
+        if cmd.commands.submit_fence(cmd.device, Some(f.fence)) {
+          f.pending_cmds.push(cmd.commands)
+          (0 : Int32)
+        } else {
+          cmd.commands.destroy()
+          self.fail("DX12 async command submission failed")
+          (-1 : Int32)
+        }
+      }
+      None => {
+        cmd.commands.destroy()
+        self.fail("submit_commands: unknown DX12 fence id")
+        (-1 : Int32)
+      }
+    }
+  } else {
+    let ok = cmd.commands.execute_wait(cmd.device)
+    cmd.commands.destroy()
+    if !ok {
+      self.fail("DX12 command submission failed")
+      (-1 : Int32)
+    } else {
+      (0 : Int32)
+    }
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with device_create_fence(
+  self,
+  dev_id,
+  signaled,
+) {
+  match self.devices.get(dev_id) {
+    Some(state) =>
+      match @d3d12.Fence::create(state.device, signaled~) {
+        Some(fence) => self.fences.insert({ fence, pending_cmds: [] })
+        None => {
+          self.fail("DX12 fence creation failed")
+          (0 : UInt64)
+        }
+      }
+    None => {
+      self.fail("create_fence: unknown DX12 device id")
+      (0 : UInt64)
+    }
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with fence_wait(self, id) {
+  match self.fences.get(id) {
+    Some(f) => {
+      let _ = f.fence.wait()
+      for c in f.pending_cmds {
+        c.destroy()
+      }
+      f.pending_cmds.clear()
+    }
+    None => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with fence_reset(self, id) {
+  match self.fences.get(id) {
+    Some(f) => f.fence.reset()
+    None => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with fence_destroy(self, id) {
+  match self.fences.remove(id) {
+    Some(f) => {
+      if f.pending_cmds.length() > 0 {
+        let _ = f.fence.wait()
+        for c in f.pending_cmds {
+          c.destroy()
+        }
+        f.pending_cmds.clear()
+      }
+      f.fence.destroy()
+    }
+    None => ()
   }
 }
 
@@ -1343,6 +1461,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_pipeline(
           cmd.commands.set_compute_pipeline(c)
       }
       cmd.bound = Some(pipe)
+      cmd.vbufs_dirty = true
     }
     _ => self.fail("bind_pipeline: unknown DX12 command or pipeline id")
   }
@@ -1358,24 +1477,11 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_vertex(
 ) {
   match (self.cmds.get(cmd_id), self.buffers.get(buf_id)) {
     (Some(cmd), Some(buf)) =>
-      match cmd.bound {
-        Some(p) =>
-          match p.kind {
-            Dx12PipeKind::Graphics(_, _, strides, _, _, _, _, _, _, _) =>
-              if slot < 0 || slot >= strides.length() || strides[slot] <= 0 {
-                dx12_unsupported(cmd, "vertex slot out of range")
-              } else {
-                let _ = cmd.commands.bind_vertex(
-                  slot,
-                  buf.buffer,
-                  buf.size - offset,
-                  strides[slot],
-                  offset~,
-                )
-              }
-            _ => dx12_unsupported(cmd, "bind_vertex on non-graphics pipeline")
-          }
-        None => dx12_unsupported(cmd, "bind_vertex without a bound pipeline")
+      if slot < 0 || slot >= cmd.vbufs.length() {
+        dx12_unsupported(cmd, "vertex slot out of range")
+      } else {
+        cmd.vbufs[slot] = Some((buf.buffer, buf.size - offset, offset))
+        cmd.vbufs_dirty = true
       }
     _ => self.fail("bind_vertex: unknown DX12 command or buffer id")
   }
@@ -1598,6 +1704,50 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_storage_image
 }
 
 ///|
+pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_bindless_heap(
+  self,
+  cmd_id,
+  pipe_id,
+  heap_id,
+  _set_index,
+) {
+  match (
+    self.cmds.get(cmd_id),
+    self.pipelines.get(pipe_id),
+    self.bindless.get(heap_id),
+  ) {
+    (Some(cmd), Some(pipe), Some(bh)) =>
+      match pipe.kind {
+        Dx12PipeKind::Graphics(
+          _,
+          uniform_slots,
+          _,
+          texture_slots,
+          storage_slots,
+          accel_slots,
+          has_bindless,
+          _,
+          _,
+          _,
+        ) =>
+          if has_bindless {
+            let srv_root = uniform_slots +
+              texture_slots * 2 +
+              storage_slots +
+              accel_slots
+            let samp_root = srv_root + 1
+            let _ = cmd.commands.set_bindless(srv_root, samp_root, bh.heap)
+          }
+        _ => dx12_unsupported(cmd, "bindless heap on non-graphics pipeline")
+      }
+    _ =>
+      self.fail(
+        "bind_bindless_heap: unknown DX12 command, pipeline or bindless heap id",
+      )
+  }
+}
+
+///|
 pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_accel_struct(
   self,
   cmd_id,
@@ -1788,6 +1938,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_draw(
   match self.cmds.get(cmd_id) {
     Some(cmd) =>
       if cmd.target is Some(_) || cmd.depth_active {
+        dx12_flush_vbufs(cmd)
         let _ = cmd.commands.draw_opt(cmd.target, vertices, instances~, flip_y=true)
       } else {
         dx12_unsupported(cmd, "draw without a bound render target")
@@ -1808,6 +1959,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_draw_instanced(
   match self.cmds.get(cmd_id) {
     Some(cmd) =>
       if cmd.target is Some(_) || cmd.depth_active {
+        dx12_flush_vbufs(cmd)
         let _ = cmd.commands.draw_instanced_opt(
           cmd.target,
           vertices,
@@ -1848,6 +2000,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_draw_indexed_full(
   match self.cmds.get(cmd_id) {
     Some(cmd) =>
       if cmd.target is Some(_) || cmd.depth_active {
+        dx12_flush_vbufs(cmd)
         let _ = cmd.commands.draw_indexed_opt(
           cmd.target,
           indices,
@@ -2322,6 +2475,79 @@ pub impl @driver.RhiDriver for Dx12Driver with device_create_tlas(
 pub impl @driver.RhiDriver for Dx12Driver with accel_struct_destroy(self, id) {
   match self.accels.remove(id) {
     Some(a) => a.accel.destroy()
+    None => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with device_create_bindless_heap(
+  self,
+  dev_id,
+  capacity,
+) {
+  match self.devices.get(dev_id) {
+    Some(state) =>
+      match @d3d12.BindlessHeap::create(state.device, capacity) {
+        Some(heap) => self.bindless.insert({ heap, })
+        None => {
+          self.fail("DX12 bindless heap creation failed")
+          (0 : UInt64)
+        }
+      }
+    None => {
+      self.fail("create_bindless_heap: unknown DX12 device id")
+      (0 : UInt64)
+    }
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with bindless_heap_destroy(self, id) {
+  match self.bindless.remove(id) {
+    Some(bh) => bh.heap.destroy()
+    None => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with bindless_heap_register_texture(
+  self,
+  heap_id,
+  tex_id,
+  samp_id,
+  out_idx,
+) {
+  match (self.bindless.get(heap_id), self.textures.get(tex_id)) {
+    (Some(bh), Some(tex)) => {
+      let idx = match self.samplers.get(samp_id) {
+        Some(s) => bh.heap.register_texture(tex.tex, sampler=s.sampler)
+        None => bh.heap.register_texture(tex.tex)
+      }
+      if idx < 0 {
+        self.fail("DX12 bindless heap register_texture failed")
+        (-1 : Int32)
+      } else {
+        if out_idx.length() > 0 {
+          out_idx[0] = idx
+        }
+        (0 : Int32)
+      }
+    }
+    _ => {
+      self.fail("bindless_heap_register_texture: unknown DX12 heap or texture id")
+      (-1 : Int32)
+    }
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with bindless_heap_unregister_texture(
+  self,
+  heap_id,
+  index,
+) {
+  match self.bindless.get(heap_id) {
+    Some(bh) => bh.heap.unregister_texture(index)
     None => ()
   }
 }

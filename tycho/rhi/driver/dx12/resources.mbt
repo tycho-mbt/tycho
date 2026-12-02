@@ -580,8 +580,8 @@ fn Dx12Driver::create_sampler_impl(
   }
   let address = match desc.address {
     @types.AddressMode::Repeat => 0
-    @types.AddressMode::ClampToEdge => 1
-    @types.AddressMode::ClampToBorder => 2
+    @types.AddressMode::ClampToEdge => 2
+    @types.AddressMode::ClampToBorder => 3
   }
   let border = match desc.border_color {
     @types.BorderColor::TransparentBlack => 0
@@ -987,45 +987,61 @@ fn Dx12Driver::create_blas_impl(
     self.fail("D3D12 ray tracing tier 1.0 is required for acceleration structures")
     return (0 : UInt64)
   }
-  if geometries.length() != 1 {
-    self.fail("the DX12 backend builds a BLAS from exactly one geometry so far")
+  let n = geometries.length()
+  if n <= 0 {
+    self.fail("create_blas: at least one geometry is required")
     return (0 : UInt64)
   }
-  let geometry = geometries[0]
-  let vertex_address = match self.buffers.get(geometry.vertex_buffer) {
-    Some(b) => b.buffer.gpu_address()
-    None => {
-      self.fail("create_blas: unknown DX12 vertex buffer id")
-      return (0 : UInt64)
+  let vaddrs = FixedArray::make(n, (0 : UInt64))
+  let vcounts = FixedArray::make(n, 0)
+  let vstrides = FixedArray::make(n, 12)
+  let iaddrs = FixedArray::make(n, (0 : UInt64))
+  let icounts = FixedArray::make(n, 0)
+  let index32s = FixedArray::make(n, 1)
+  let opaques = FixedArray::make(n, 1)
+  for i = 0; i < n; i = i + 1 {
+    let geometry = geometries[i]
+    let vertex_address = match self.buffers.get(geometry.vertex_buffer) {
+      Some(b) => b.buffer.gpu_address()
+      None => {
+        self.fail("create_blas: unknown DX12 vertex buffer id")
+        return (0 : UInt64)
+      }
     }
-  }
-  let mut index_address : UInt64 = (0 : UInt64)
-  if geometry.index_count > 0 {
-    match geometry.index_buffer {
-      Some(ib_id) =>
-        match self.buffers.get(ib_id) {
-          Some(b) => index_address = b.buffer.gpu_address()
-          None => {
-            self.fail("create_blas: unknown DX12 index buffer id")
-            return (0 : UInt64)
+    let mut index_address : UInt64 = (0 : UInt64)
+    if geometry.index_count > 0 {
+      match geometry.index_buffer {
+        Some(ib_id) =>
+          match self.buffers.get(ib_id) {
+            Some(b) => index_address = b.buffer.gpu_address()
+            None => {
+              self.fail("create_blas: unknown DX12 index buffer id")
+              return (0 : UInt64)
+            }
           }
-        }
-      None => ()
+        None => ()
+      }
     }
+    vaddrs[i] = vertex_address
+    vcounts[i] = geometry.vertex_count
+    vstrides[i] = geometry.vertex_stride
+    iaddrs[i] = index_address
+    icounts[i] = geometry.index_count
+    index32s[i] = match geometry.index_type {
+      @types.IndexType::Uint16 => 0
+      @types.IndexType::Uint32 => 1
+    }
+    opaques[i] = if geometry.is_opaque { 1 } else { 0 }
   }
-  let index32 = match geometry.index_type {
-    @types.IndexType::Uint16 => false
-    @types.IndexType::Uint32 => true
-  }
-  match @d3d12.AccelStruct::create_blas(
+  match @d3d12.AccelStruct::create_blas_multi(
     state.device,
-    vertex_address,
-    geometry.vertex_count,
-    vertex_stride=geometry.vertex_stride,
-    index_address~,
-    index_count=geometry.index_count,
-    index32~,
-    is_opaque=geometry.is_opaque,
+    vaddrs,
+    vcounts,
+    vstrides,
+    iaddrs,
+    icounts,
+    index32s,
+    opaques,
   ) {
     Some(accel) => self.accels.insert({ accel, })
     None => {
@@ -1044,34 +1060,43 @@ fn Dx12Driver::create_tlas_impl(
     self.fail("D3D12 ray tracing tier 1.0 is required for acceleration structures")
     return (0 : UInt64)
   }
-  if instances.length() != 1 {
-    self.fail("the DX12 backend builds a TLAS from exactly one instance so far")
+  let n = instances.length()
+  if n <= 0 {
+    self.fail("create_tlas: at least one instance is required")
     return (0 : UInt64)
   }
-  let instance = instances[0]
-  let blas_address = match self.accels.get(instance.blas) {
-    Some(a) => a.accel.gpu_address()
-    None => {
-      self.fail("create_tlas: unknown DX12 BLAS id")
-      return (0 : UInt64)
+  let blas_addrs = FixedArray::make(n, (0 : UInt64))
+  let transforms = FixedArray::make(n * 12, (0.0 : Float))
+  let custom_indices = FixedArray::make(n, 0)
+  let masks = FixedArray::make(n, 0xFF)
+  for k = 0; k < n; k = k + 1 {
+    let instance = instances[k]
+    let blas_address = match self.accels.get(instance.blas) {
+      Some(a) => a.accel.gpu_address()
+      None => {
+        self.fail("create_tlas: unknown DX12 BLAS id")
+        return (0 : UInt64)
+      }
     }
-  }
-  let transform = FixedArray::make(12, (0.0 : Float))
-  for i = 0; i < 12; i = i + 1 {
-    transform[i] = if i < instance.transform.length() {
-      instance.transform[i]
-    } else if i % 5 == 0 {
-      (1.0 : Float)
-    } else {
-      (0.0 : Float)
+    blas_addrs[k] = blas_address
+    for i = 0; i < 12; i = i + 1 {
+      transforms[k * 12 + i] = if i < instance.transform.length() {
+        instance.transform[i]
+      } else if i % 5 == 0 {
+        (1.0 : Float)
+      } else {
+        (0.0 : Float)
+      }
     }
+    custom_indices[k] = instance.custom_index
+    masks[k] = instance.mask
   }
-  match @d3d12.AccelStruct::create_tlas(
+  match @d3d12.AccelStruct::create_tlas_multi(
     state.device,
-    blas_address,
-    transform,
-    custom_index=instance.custom_index,
-    mask=instance.mask,
+    blas_addrs,
+    transforms,
+    custom_indices,
+    masks,
   ) {
     Some(accel) => self.accels.insert({ accel, })
     None => {

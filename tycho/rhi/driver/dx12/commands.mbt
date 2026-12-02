@@ -6,6 +6,39 @@ fn dx12_unsupported(cmd : Dx12CommandState, what : String) -> Unit {
   }
 }
 
+fn dx12_flush_vbufs(cmd : Dx12CommandState) -> Unit {
+  if !cmd.vbufs_dirty {
+    return
+  }
+  match cmd.bound {
+    Some(p) =>
+      match p.kind {
+        Dx12PipeKind::Graphics(_, _, strides, _, _, _, _, _, _, _) => {
+          let n = strides.length()
+          for slot = 0; slot < n && slot < cmd.vbufs.length(); slot = slot + 1 {
+            if strides[slot] > 0 {
+              match cmd.vbufs[slot] {
+                Some((buf, sz, off)) => {
+                  let _ = cmd.commands.bind_vertex(
+                    slot,
+                    buf,
+                    sz,
+                    strides[slot],
+                    offset=off,
+                  )
+                }
+                None => ()
+              }
+            }
+          }
+          cmd.vbufs_dirty = false
+        }
+        _ => ()
+      }
+    None => ()
+  }
+}
+
 fn dx12_indirect(
   cmd : Dx12CommandState,
   buffer : Dx12BufferState,
@@ -47,6 +80,7 @@ fn dx12_indirect(
     )
     return
   }
+  dx12_flush_vbufs(cmd)
   match cmd.target {
     Some(target) => {
       let _ = cmd.commands.execute_indirect(
@@ -108,6 +142,7 @@ fn dx12_indirect_counted(
     )
     return
   }
+  dx12_flush_vbufs(cmd)
   match cmd.target {
     Some(target) => {
       let _ = cmd.commands.execute_indirect_counted(

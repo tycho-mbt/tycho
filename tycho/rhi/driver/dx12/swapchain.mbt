@@ -135,6 +135,8 @@ fn Dx12Driver::begin_frame_commands_impl(
       depth_active: false,
       resolves: [],
       bound: None,
+      vbufs: FixedArray::make(8, None),
+      vbufs_dirty: false,
       error: None,
       ts_pools: [],
       owned_target: true,

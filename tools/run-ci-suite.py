@@ -76,6 +76,12 @@ DX12_RHI_EXAMPLES = [
     "3d/clearcoat/native",
     "3d/transmission/native",
     "3d/transparency/native",
+    "3d/gpu-driven/native",
+    "3d/ray-shadow/native",
+    "3d/custom-shader/native",
+    "3d/debug-lines/native",
+    "3d/point-shadow/native",
+    "3d/brdf-fallback/native",
     "3d/showcase/native",
 ]
 
