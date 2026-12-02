@@ -1,6 +1,6 @@
-# Tycho — Pure-MoonBit Native Graphics Stack
+# Tycho — Pure-MoonBit Native & Browser Graphics Stack
 
-> Build Vulkan & Direct3D 12 graphics in pure MoonBit — one stack for the RHI, 2D, 3D and UI — with **zero user C**, packaged cleanly for [mooncakes.io](https://mooncakes.io) under the `laplaceliu/*` namespace.
+> Build Vulkan, Direct3D 12 & WebGPU graphics in pure MoonBit — one stack for the RHI, 2D, 3D and UI, on desktop, Android and in the browser — with **zero user C**, packaged cleanly for [mooncakes.io](https://mooncakes.io) under the `laplaceliu/*` namespace.
 
 ![Tycho 3D PBR Showcase — Cook-Torrance GGX, Cubemap IBL, PCF Shadows, HDR Bloom & ACES](https://raw.githubusercontent.com/tycho-mbt/examples/main/rhi/pbr-showcase/screenshot.png)
 
@@ -32,13 +32,28 @@
 
 ## What's New
 
-- **`laplaceliu/tycho_3d` (0.11)** — a three.js-inspired 3D layer on top of the RHI: arena scene graph
+- **WebGPU, native *and* browser** — `laplaceliu/tycho_webgpu` (0.1) binds the standard
+  `webgpu.h` C ABI and runtime-loads wgpu-native or Dawn (no import library, no link flags, no
+  build-time SDK). The RHI drives it through the same surface as Vulkan and DX12, and the `js`
+  target renders a pixel-checked frame in Chrome through `navigator.gpu`.
+- **One RHI, five matrix cells** — `RhiDriver` + `DriverRouter` sit behind a virtual ABI
+  (`tycho/rhi/backend`), with Vulkan, DX12, wgpu-native, wgpu-js and a Metal seam as isolated
+  drivers in `tycho/rhi/driver/*`. `2d`, `3d` and `ui` draw through that seam, so the same scene
+  code runs on a desktop GPU and in the browser; `matrix.toml` records each cell's status and
+  `tools/check-gates.py` keeps the layering honest. See
+  [docs/backend-matrix.md](docs/backend-matrix.md).
+- **Android** — the `native + Vulkan` cell cross-builds through the NDK toolchain: headless
+  `adb` runs over the whole example suite, NativeActivity APKs render on screen, touch is mapped
+  to mouse events, and a GameActivity host is packaged by
+  `tools/android/package-gameactivity-apk.py` (offscreen readback verified; on-screen
+  compositing still in progress).
+- **`laplaceliu/tycho_3d` (0.12)** — a three.js-inspired 3D layer on top of the RHI: arena scene graph
   with generation-checked `NodeId`s, glTF/binary-glTF loading, `AnimationClip` / `AnimationMixer`,
   forward PBR with split-sum IBL, shadow atlas, TAA, SSAO, MSAA, bloom + ACES, physical
   clearcoat/sheen/iridescence/transmission, GPU skinning, morph targets, distance LOD, automatic
   instancing, GPU-driven culling, picking with a per-mesh BVH, and `ShaderMaterial`-style custom
   shader pipelines.
-- **`laplaceliu/tycho_geometry` (0.11)** — zero-dependency mesh data layer: canonical
+- **`laplaceliu/tycho_geometry` (0.11.1)** — zero-dependency mesh data layer: canonical
   `MeshData`, parametric primitives (box/sphere/cylinder/cone/torus/tube/capsule/plane,
   `catmull_rom_chain`, …), merging/transform/normal utilities and geometry-only glTF/OBJ IO.
   Compiles on `native`, `wasm` and `js`.
@@ -77,6 +92,7 @@ still builds the whole stack.
 | `tycho/` | **this repository** | `laplaceliu/tycho` (RHI) |
 | `vulkan/` | [`tycho-mbt/vulkan`](https://github.com/tycho-mbt/vulkan) | `laplaceliu/tycho_vulkan` |
 | `dx12/` | [`tycho-mbt/dx12`](https://github.com/tycho-mbt/dx12) | `laplaceliu/tycho_dx12` |
+| `webgpu/` | [`tycho-mbt/webgpu`](https://github.com/tycho-mbt/webgpu) | `laplaceliu/tycho_webgpu` |
 | `window/` | [`tycho-mbt/window`](https://github.com/tycho-mbt/window) | `laplaceliu/tycho_window` |
 | `shader/` | [`tycho-mbt/shader`](https://github.com/tycho-mbt/shader) | `laplaceliu/tycho_shader` |
 | `io/` | [`tycho-mbt/io`](https://github.com/tycho-mbt/io) | `laplaceliu/tycho_io` |
@@ -111,16 +127,59 @@ git add math && git commit -m "chore: bump math"      # records the new SHA
 `tycho/` is the only module whose sources live next to this README, so it never
 needs a pointer bump.
 
+## Backends & Targets
+
+One virtual RHI ABI (`tycho/rhi/backend`) is served by target-selected packages,
+and the drivers behind it are peers: each lives in `tycho/rhi/driver/`, registers
+with `DriverRouter`, and only sees the contract in `tycho/rhi/types`. `matrix.toml`
+lists every (compilation target × backend) cell with its verification status — this
+table is that file, rendered:
+
+| Target | Backend | Driver | Platforms | Status |
+|---|---|---|---|---|
+| `native` | Vulkan 1.3 | `driver/vulkan` | Linux (X11 / Wayland), Windows, macOS (MoltenVK), Android | **verified** |
+| `native` | Direct3D 12 | `driver/dx12` | Windows | compiles |
+| `native` | WebGPU (`webgpu.h` → wgpu-native / Dawn) | `driver/wgpu_native` + `driver/wgpu_common` | Linux, Windows, macOS | compiles |
+| `js` | WebGPU (`navigator.gpu`) | `driver/wgpu_js` + `driver/wgpu_common` | browser | **verified** |
+| `native` | Metal | `driver/metal` (seam only) | macOS | planned |
+
+- `verified` — a frame has been rendered and its pixels checked on that cell.
+- `compiles` — the driver builds, links and routes through `DriverRouter`.
+- `planned` — the seam and contract exist, the implementation does not.
+
+The rest of the RHI module is layered the same way: `tycho/app` owns the frame
+loop (and is the only place that knows a browser device starts *pending* and how to
+wait for it without blocking the promise), `tycho/pool` holds the `FrameRing`
+double-slot upload ring and the `RtPool` render-target pool shared by `2d`/`3d`,
+and `tycho/plat` carries the window, typed input/events and Vulkan surface
+extensions. The `laplaceliu/tycho` root facade re-exports all of them, so consumers
+still write `@tycho.Device` and nothing else.
+
+Browser builds are ordinary `moon build --target js`:
+
+```bash
+moon check --target js                            # the whole module must type-check for the browser
+moon build --target js tycho/rhi/smoke_js         # RHI over navigator.gpu
+moon build --target js 2d/smoke_js                # 2D engine
+node tools/smoke-js.js                            # headed Chrome; checks the rendered pixels
+python3 tools/verify-js-parity.py --all-runnable  # native PNG vs browser PNG (MAE + windowed SSIM)
+```
+
+`tools/verify-js-parity.py` renders the same cross-target example twice — native
+under Vulkan and inside real Chrome WebGPU — and compares the exported PNGs, so
+"the browser backend draws the same picture" is a measurement rather than a claim.
+
 ## Architecture (Multi-Module Workspace)
 
 | Module (`mooncakes.io`) | Directory | Purpose | Native Link Deps |
 |---|---|---|---|
 | `laplaceliu/tycho_vulkan` | `vulkan/` | Pure-MoonBit Vulkan bindings generated from `vk.xml` 1.4.363 (root package, headers vendored in-package: no Vulkan SDK needed; runtime loads `libvulkan.so.1` / `vulkan-1.dll` / `libvulkan.1.dylib` / `MoltenVK` dynamically) | *(none)* |
 | `laplaceliu/tycho_dx12` | `dx12/` | Pure-MoonBit Direct3D 12 bindings: device, command list, DXIL pipeline, render target + readback, resource-state tracking, DXGI flip-model swapchain, plus a generated **full-surface** COM dispatch layer (125 interfaces / 2753 methods, 100% of d3d12.h + dxgi*.h, with a coverage gate); runtime loads `d3d12.dll` / `dxgi.dll`, no import libs | *(none)* |
+| `laplaceliu/tycho_webgpu` | `webgpu/` | Pure-MoonBit WebGPU bindings over the standard `webgpu.h` C ABI, runtime-loaded from wgpu-native or Dawn (no import library, no link flags, no build-time SDK); `native/` drives wgpu-native/Dawn, `js/` drives `navigator.gpu`, and the two share the standard subset so one WGSL pipeline description serves both | *(none)* |
 | `laplaceliu/tycho_window` | `window/` | Thin native window + input events + Vulkan WSI surface helper across Linux (Wayland/X11 via `dlopen`), Windows (Win32 via `LoadLibraryA`), and macOS (Cocoa + `CAMetalLayer` via `dlopen`) | *(none)* |
 | `laplaceliu/tycho_shader` | `shader/` | GLSL (`glslangValidator`), Slang (`slangc`), pure-MoonBit SPIR-V reflection (`reflect_spirv`), & PPM/BMP/PNG/HDR image helpers | *(none)* |
 | `laplaceliu/tycho_io` | `io/` | Backend-neutral file, asset and clock seam: `read_file` / `write_file` / `asset_exists` / `now_ms`, one implementation per target — POSIX file system with an executable-directory walk-up (12 levels) on `native` via a small C stub, an in-page virtual file system on `js` — so `tycho_image` and everything above it never inherit a native-only edge | *(none)* |
-| `laplaceliu/tycho` | `tycho/` | Unified pure-MoonBit RHI over Vulkan 1.3 dynamic rendering, sync2, 2 frames-in-flight, free-list sub-allocator, auto-reflected pipelines (`from_spirv`), MRT, mipmaps, storage images, bindless, mesh shaders, inline Ray Query (BLAS/TLAS), stencil state, GPU timestamps, and custom `ShaderMaterial` pipelines with aligned UBO slots; typed math seams via `tycho_math` (`push_constants_mat4`, `RayInstanceDesc::from_affine3`); `BackendKind::Dx12` selects the DX12 backend (present/clear/draw/readback, uniform slots via root CBVs, vertex/index buffers, multi-slot texture+sampler descriptor tables, UAV compute, depth targets, multi-render-target output with sRGB formats, indirect draws (including GPU-side counts), timestamps, push constants (root constants), storage buffers and mesh shader pipelines); everything else raises `BackendUnsupported` instead of silently doing nothing | *(none)* |
+| `laplaceliu/tycho` | `tycho/` | Unified pure-MoonBit RHI over Vulkan 1.3 dynamic rendering, sync2, 2 frames-in-flight, free-list sub-allocator, auto-reflected pipelines (`from_spirv`), MRT, mipmaps, storage images, bindless, mesh shaders, inline Ray Query (BLAS/TLAS), stencil state, GPU timestamps, and custom `ShaderMaterial` pipelines with aligned UBO slots; typed math seams via `tycho_math` (`push_constants_mat4`, `RayInstanceDesc::from_affine3`); `BackendKind::{Vulkan, Dx12, WebGpu}` are resolved by `DriverRouter` into the isolated drivers in `tycho/rhi/driver/*` (the DX12 driver covers present/clear/draw/readback, uniform slots via root CBVs, vertex/index buffers, multi-slot texture+sampler descriptor tables, UAV compute, depth targets, multi-render-target output with sRGB formats, indirect draws including GPU-side counts, timestamps, push constants (root constants), storage buffers and mesh shader pipelines); a cell with no registered driver raises `BackendUnsupported` instead of silently doing nothing | *(none)* |
 | `laplaceliu/tycho_math` | `math/` | Zero-dependency pure-MoonBit fixed-dimension graphics & geometry math: `Vec2/3/4`, `IVec`/`UVec`, `Quat`, column-major `Mat2/3/4`, `Affine2/3`, `Transform`, clip-space-aware projections, `Ray`/`Aabb`/`Frustum`, std140/std430 packing, batch kernels | *(none)* |
 | `laplaceliu/tycho_geometry` | `geometry/` | Zero-dependency CPU content layer: canonical `MeshData` (positions/normals/uvs/indices + optional tangents, colors, skin, morph targets), parametric primitive generators, merge/transform/line/tube utilities, and geometry-only glTF/OBJ parsing; no GPU dependency, runs on `native` / `wasm` / `js` | *(none)* |
 | `laplaceliu/tycho_nurbs` | `nurbs/` | Zero-dependency pure-MoonBit B-spline/NURBS kernel: a **math-only** generic `BSpline[V]` core (NURBS = homogeneous 4D projection, so one algorithm set serves curves/surfaces and 2D/3D), exact knot algebra (insert/remove, split, degree elevate/reduce, Bézier decomposition), arc length, interpolation/least-squares fitting, `extrude`/`revolve`/`sweep`/`loft`, closest-point projection, curve/curve-surface/surface-surface intersection, and a 2D offset/boolean/fillet + CDT toolkit; runs on `native` / `wasm` / `js` | *(none)* |
@@ -130,18 +189,21 @@ needs a pointer bump.
 | `laplaceliu/tycho_3d` | `3d/` | three.js-inspired 3D layer over the RHI: arena scene graph with generation-checked `NodeId`, dirty-flag transforms, frustum culling and reparenting; `AnimationClip` / `AnimationMixer`; `Renderer3D` forward PBR (metallic-roughness, clearcoat, sheen, thin-film iridescence, screen-space transmission), shadow atlas with PCF, point cube shadows, split-sum IBL + PMREM, TAA, SSAO, MSAA, bloom + ACES; glTF/GLB instances with physical extensions; skinning, morph targets, distance LOD, automatic instancing, GPU-driven culling, BVH picking, fog, debug/line nodes, `OrbitCamera`/`FlyCamera`, and 2D HUD composition | *(none)* |
 | `laplaceliu/tycho_ui` | `ui/` | Flutter-inspired declarative UI framework: Widget/Element/RenderObject/Layer trees, fine-grained `Signal[T]`, single-pass `BoxConstraints` (`Row`/`Column`/`Stack`/`Wrap`), `GestureArena`, `TextField`, `ThemeData`, virtualized `ListView`, `AppRunner` & headless `WidgetTester` | *(none)* |
 | `laplaceliu/tycho_codegen` *(not published)* | `codegen/` | Khronos `vk.xml` → MoonBit + C shim generator | *(none)* |
-| `laplaceliu/tycho_examples` *(not published)* | `examples/` | 120 pure-MoonBit examples grouped by the module they teach: `examples/vulkan/` (32 low-level `tycho_vulkan` API suites), `examples/rhi/` (21 unified `@tycho` RHI demos), `examples/dx12/` (23 DX12 binding + backend demos), `examples/3d/` (29 `tycho_3d` scenes), `examples/2d/` (7), `examples/window/` (2), `examples/geometry/`, `examples/nurbs/` (2: headless CAD validation + a rendered NURBS gallery), `examples/ui/`, and `examples/general/` (2 cross-module compositions: `frog-ferry`, `3d-hud`); the shared window/CLI policy lives in `examples/exwin`, `examples/exwin_rhi`, `examples/exwin_native` and `examples/exwin_2d` | *(none)* |
+| `laplaceliu/tycho_examples` *(not published)* | `examples/` | 133 pure-MoonBit examples grouped by the module they teach: `examples/vulkan/` (32 low-level `tycho_vulkan` API suites), `examples/rhi/` (25 unified `@tycho` RHI demos), `examples/dx12/` (23 DX12 binding + backend demos), `examples/3d/` (29 `tycho_3d` scenes), `examples/2d/` (7), `examples/ui/` (2), `examples/window/` (2), `examples/geometry/` (1), `examples/nurbs/` (2: headless CAD validation + a rendered NURBS gallery), `examples/android/` (8 host probes: headless smoke, window smoke, UBO/SSBO/depth/render-target probes and frog-ferry), and `examples/general/` (2 cross-module compositions: `frog-ferry`, `3d-hud`); every cross-target example splits into a `scene.mbt` plus thin `native/`, `js/` and `android/` entry points, and the shared window/CLI policy lives in `examples/exwin`, `examples/exwin_rhi`, `examples/exwin_native` and `examples/exwin_2d` | *(none)* |
 
 Documentation:
 - [Architecture Overview](docs/architecture.md)
+- [Backend Matrix — every target × backend cell and its gates](docs/backend-matrix.md)
 - [RHI Programming Guide](docs/rhi-guide.md)
+- [Running the examples on Android](examples/ANDROID.md)
 - [`laplaceliu/tycho_3d` guide and three.js mapping](https://github.com/tycho-mbt/3d)
 - [`laplaceliu/tycho_geometry`](https://github.com/tycho-mbt/geometry) · [`laplaceliu/tycho_io`](https://github.com/tycho-mbt/io) · [`laplaceliu/tycho_image`](https://github.com/tycho-mbt/image) · [`laplaceliu/tycho_nurbs`](https://github.com/tycho-mbt/nurbs) · [`laplaceliu/tycho_nurbs_mesh`](https://github.com/tycho-mbt/nurbs_mesh)
 - [Example conventions (CLI, headless-first, 800x600 screenshots)](https://github.com/tycho-mbt/examples/blob/main/README.md)
 
 Roadmap:
-- `laplaceliu/tycho_metal` (macOS/iOS) on the same RHI surface, plus cross-platform shader
-  compilation (SPIR-V today, DXIL/MSL artifacts next).
+- `laplaceliu/tycho_metal` (macOS/iOS): the `driver/metal` seam and the `Metal` cell in
+  `matrix.toml` exist; the driver itself and on-device verification are next. Shader artifacts
+  are already generated per backend (GLSL → SPIR-V, HLSL → DXIL, WGSL); MSL joins them.
 - Per-object motion vectors so TAA stops ghosting fast geometry; ray-traced SSAO/GI next to the
   existing ray-query sun shadows.
 - Grow `tycho_3d` toward the rest of the three.js example catalogue (skinned crowds, morph-heavy
@@ -151,7 +213,7 @@ Roadmap:
 
 1. **Clean root package import**: users import `"laplaceliu/tycho_vulkan" @vk` or `"laplaceliu/tycho" @tycho` directly (no `/generated` subpackage).
 2. **Self-contained vendored headers**: Vulkan 1.4.363 C headers (including `vk_video/`) live inside `vulkan/include/vulkan/` and are included via relative `#include "include/vulkan/vulkan.h"` — requiring **zero `-I` flags** and **zero Vulkan SDK** for downstream consumers. `1.4.363` is only the Khronos header/spec revision shipped with the package: it never forces a matching loader, because every command is fetched through `vkGetInstanceProcAddr` / `vkGetDeviceProcAddr` and the RHI requests API version **1.3**.
-3. **Zero link flags across Linux, Windows & macOS**: `laplaceliu/tycho_vulkan` and `laplaceliu/tycho_window` load Vulkan (`libvulkan.so.1` / `vulkan-1.dll` / `libvulkan.1.dylib` / `libMoltenVK.dylib`) and windowing libraries (`libwayland-client.so.0`, `libX11.so.6`, `user32.dll`, `AppKit` + `QuartzCore`) dynamically at runtime, so downstream executables need **no `cc-link-flags`** (`-lvulkan`, `-lX11`, `vulkan-1.lib`, or `-framework`). `vk.xml` stays in `codegen/registry/` so the published `laplaceliu/tycho_vulkan` tarball stays compact (~1.3 MB).
+3. **Zero link flags across Linux, Windows & macOS**: `laplaceliu/tycho_vulkan` and `laplaceliu/tycho_window` load Vulkan (`libvulkan.so.1` / `vulkan-1.dll` / `libvulkan.1.dylib` / `libMoltenVK.dylib`) and windowing libraries (`libwayland-client.so.0`, `libX11.so.6`, `user32.dll`, `AppKit` + `QuartzCore`) dynamically at runtime, so downstream executables need **no `cc-link-flags`** (`-lvulkan`, `-lX11`, `vulkan-1.lib`, or `-framework`). `laplaceliu/tycho_webgpu` keeps the same invariant by loading wgpu-native or Dawn at runtime. `vk.xml` stays in `codegen/registry/` so the published `laplaceliu/tycho_vulkan` tarball stays compact (~1.3 MB).
 4. **Compile-time ABI audit**: generated stubs embed thousands of static-assert checks (`_Static_assert` / C89 fallback for MSVC) enforcing `sizeof(C type) <= MoonBit type width` across all generated struct fields and scalar command parameters.
 5. **Layered 2D/3D instead of one monolith**: `tycho_math` and `tycho_geometry` are leaf packages, `tycho` (RHI) depends only on the math façade, and `tycho_2d` / `tycho_3d` compose the RHI with the content layers — enforced by `tools/check-gates.py` (`math-layering` and `3d-layering`), which also pins the `tycho_nurbs` core to be math-only (its mesh adapter is a separate module).
 
@@ -161,11 +223,12 @@ The `1.4.363` number is the Khronos header/spec revision used **at generation ti
 
 | Requirement | Why | Not required |
 |---|---|---|
-| Vulkan loader (`libvulkan.so.1` / `vulkan-1.dll` / `libvulkan.1.dylib` or `libMoltenVK.dylib`) ≥ 1.3 | RHI creates the instance with `apiVersion = 1.3` (`tycho/vk_backend.mbt`) | LunarG **Vulkan SDK** at build time |
-| GPU driver supporting Vulkan 1.3 (`dynamicRendering` + `synchronization2`, e.g. NVIDIA, AMD, Mesa `lavapipe`, MoltenVK) | RHI core path; checked explicitly, missing support raises `DeviceFailed` instead of crashing | matching 1.4.363 headers on the system |
-| Zero `cc-link-flags` in `moon.pkg` | Dynamic runtime loading (`dlopen` / `LoadLibraryA`) replaces `-lvulkan`, `-lX11`, `-framework Cocoa`, and `vulkan-1.lib` | `-I`, `VULKAN_SDK`, `-lX11`, or `libx11-dev` / `libvulkan-dev` |
+| Vulkan loader (`libvulkan.so.1` / `vulkan-1.dll` / `libvulkan.1.dylib` or `libMoltenVK.dylib`), 1.1 or newer | `tycho/rhi/driver/vulkan/vk_device.mbt` requests 1.3 and clamps to what `vkEnumerateInstanceVersion` reports, so a 1.1/1.2 loader is accepted | LunarG **Vulkan SDK** at build time |
+| GPU driver with `dynamicRendering` + `synchronization2` — core on Vulkan 1.3, or via `VK_KHR_dynamic_rendering` / `VK_KHR_synchronization2` on 1.1/1.2 (the Android path), e.g. NVIDIA, AMD, Mesa `lavapipe`, MoltenVK | Checked explicitly; 1.2-only features (indirect count, descriptor indexing / bindless) are gated off on a 1.1 device, and a driver with neither path raises `DeviceFailed` instead of crashing | matching 1.4.363 headers on the system |
+| `libwgpu_native.so` / `.dylib` / `wgpu_native.dll` (or Dawn) — only for `BackendKind::WebGpu` | `tycho_webgpu` loads it at runtime; `TYCHO_WGPU_LIB` overrides the search path | linking wgpu-native/Dawn, or any WebGPU SDK at build time |
+| Zero `cc-link-flags` in `moon.pkg` | Dynamic runtime loading (`dlopen` / `LoadLibraryA`) replaces `-lvulkan`, `-lX11`, `-framework Cocoa`, `vulkan-1.lib` and `wgpu_native` import libs | `-I`, `VULKAN_SDK`, `-lX11`, or `libx11-dev` / `libvulkan-dev` |
 
-Bindings never reference 1.4-only entry points: all 813 commands go through `vkGetInstanceProcAddr` / `vkGetDeviceProcAddr`, so an older 1.3 loader is enough (verified against `libvulkan.so.1.3.204` on Ubuntu 22.04, which does not even export 1.4 or `NV` extension symbols). On a pre-1.3 loader the RHI reports `VK_ERROR_INCOMPATIBLE_DRIVER` with an explicit hint.
+Bindings never reference 1.4-only entry points: all 813 commands go through `vkGetInstanceProcAddr` / `vkGetDeviceProcAddr`, so an older 1.3 loader is enough (verified against `libvulkan.so.1.3.204` on Ubuntu 22.04, which does not even export 1.4 or `NV` extension symbols). Below 1.3 the instance is created at the reported version and the two required features are taken from the KHR extensions; if neither the core features nor the extensions are available, the device fails with an explicit message instead of crashing.
 
 ## Upgrading to a Newer Vulkan SDK / `vk.xml`
 
@@ -192,7 +255,7 @@ Automatic on upgrade:
 Still manual:
 
 1. **New platform header**: the update script only refreshes the headers this package already vendors and *lists* the ones upstream adds; pass `--add-headers` to adopt them (this also widens the compilable surface that `tools/vulkan-coverage.py` measures). If a backend needs one, add a matching `VK_USE_PLATFORM_*` entry to the `platforms` map in `codegen/main.mbt` (plus WSI wiring in `tycho_window`).
-2. **The RHI is hand-written** and stays on Vulkan 1.3: header bumps do not move its runtime requirement. Adopting a newer core version is a deliberate change in `tycho/vk_backend.mbt` (`set_apiVersion`), not part of an upgrade.
+2. **The RHI is hand-written** and stays on Vulkan 1.3 (with the 1.1/1.2 KHR-extension fallback): header bumps do not move its runtime requirement. Adopting a newer core version is a deliberate change in `tycho/rhi/driver/vulkan/vk_device.mbt` (`set_apiVersion`), not part of an upgrade.
 3. **Doc numbers** (`813` commands, `5,520` constants, `664/664` coverage) are quoted for 1.4.363 and need a refresh; `tools/vulkan-coverage.py` recomputes them from `vk.xml`.
 4. **Package versions**: bump the eleven published `moon.mod` versions (`vulkan`, `shader`, `window`, `math`, `geometry`, `io`, `image`, `tycho`, `2d`, `3d`, `ui`) and republish in dependency order; dependents pin exact versions (`@0.8.0` / `@0.9.0` / `@0.10.0` / `@0.11.0` today), so their `import` lines move too.
 
@@ -232,6 +295,7 @@ python3 tools/run-gates.py
 python3 tools/verify.py         # fast gate: moon check + every package's unit tests + 10 headless examples
 python3 tools/codegen.py check  # codegen zero-diff check
 python3 tools/check-gates.py          # examples stay pure MoonBit; math/3d layering contracts
+moon check --target js                # the module must type-check for the browser (CI `web` job)
 ```
 
 `tools/verify.py` builds on demand and only needs *a* Vulkan driver, so it is the
@@ -241,19 +305,32 @@ walks every example; set `VK_DRIVER_FILES` to choose the driver.
 
 ## Quick Start (Android)
 
-Android is served by the same `native + Vulkan` cell of the backend matrix
-(NativeActivity host, `VK_KHR_android_surface`, touch + lifecycle events). See
-[docs/android-design.md](docs/android-design.md) for the full design.
+Android is the same `native + Vulkan` cell of the backend matrix
+(`VK_KHR_android_surface`, touch + lifecycle events), with no scene changes: each
+cross-target example already splits into `scene.mbt` + thin `native/`, `js/` and
+`android/` executables. See [examples/ANDROID.md](examples/ANDROID.md) for the full
+design (two host modes, portrait size policy, touch mapping, probes).
 
 ```bash
 # Requires Android SDK + NDK (ANDROID_NDK_HOME); min API 28, arm64-v8a.
-python3 tools/android/build.py examples/android/headless-smoke   # cross-compile
-adb push _build/native/debug/build/laplaceliu/tycho_examples/android/headless-smoke/headless-smoke.exe /data/local/tmp/tycho-smoke
-adb shell chmod 755 /data/local/tmp/tycho-smoke && adb shell /data/local/tmp/tycho-smoke
+python3 tools/android/setup-toolchain.sh
 
-# On-screen APK + touch + lifecycle verification (needs an attached device/emulator):
+# Headless over adb: cross-build, push assets/fonts, run, assert "OK", pull a screenshot
+python3 tools/android/run-example.py 2d/svg-icons
+
+# On-screen APK: --apk packages, installs and launches; package-apk.py does the packaging alone
+python3 tools/android/run-example.py 3d/hello --apk
+python3 tools/android/package-apk.py --package io.tycho.hello --label Hello
+
+# Device suite: the smoke scenes plus screenshots on an attached device/emulator
 python3 tools/android/run-device-suite.py
 ```
+
+NativeActivity is the default on-screen host. A GameActivity (`androidx.games`)
+host is also wired — `bash tools/android/gameactivity/setup-gameactivity.sh`, then
+build with `TYCHO_ANDROID_GAMEACTIVITY=1 TYCHO_ANDROID_SO=1` and package with
+`tools/android/package-gameactivity-apk.py`; its offscreen readback is verified,
+while on-screen SurfaceView compositing is still in progress.
 
 ## Quick Start (Windows)
 
