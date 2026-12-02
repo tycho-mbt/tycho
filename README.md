@@ -53,6 +53,10 @@
   `wasm` and `js`.
 - **`laplaceliu/tycho_image` (0.9)** — pure-MoonBit `stb_image` v2.34 decoder (PNG, JPEG, BMP,
   TGA, GIF, PSD, HDR, PNM) plus `Image` helpers; the C `stb_image.h` shim is gone.
+- **`laplaceliu/tycho_io` (0.1)** — the four-function IO seam `tycho_image` needed: `read_file`,
+  `write_file`, `asset_exists` and `now_ms`, implemented per target (POSIX + executable-directory
+  walk-up on `native`, an in-page virtual file system on `js`) instead of through the
+  native-only shader stub, so image decoding builds for the browser too.
 - **DX12 is complete** — the generated full-surface COM layer covers 125 interfaces / 2753 methods
   (100% of `d3d12.h` + `dxgi*.h`) behind coverage gates, with raw device/command-list/DXGI/state
   examples, ray query and a live Vulkan↔DX12 shared-memory + fence interop example.
@@ -75,6 +79,7 @@ still builds the whole stack.
 | `dx12/` | [`tycho-mbt/dx12`](https://github.com/tycho-mbt/dx12) | `laplaceliu/tycho_dx12` |
 | `window/` | [`tycho-mbt/window`](https://github.com/tycho-mbt/window) | `laplaceliu/tycho_window` |
 | `shader/` | [`tycho-mbt/shader`](https://github.com/tycho-mbt/shader) | `laplaceliu/tycho_shader` |
+| `io/` | [`tycho-mbt/io`](https://github.com/tycho-mbt/io) | `laplaceliu/tycho_io` |
 | `image/` | [`tycho-mbt/image`](https://github.com/tycho-mbt/image) | `laplaceliu/tycho_image` |
 | `math/` | [`tycho-mbt/math`](https://github.com/tycho-mbt/math) | `laplaceliu/tycho_math` |
 | `geometry/` | [`tycho-mbt/geometry`](https://github.com/tycho-mbt/geometry) | `laplaceliu/tycho_geometry` |
@@ -114,6 +119,7 @@ needs a pointer bump.
 | `laplaceliu/tycho_dx12` | `dx12/` | Pure-MoonBit Direct3D 12 bindings: device, command list, DXIL pipeline, render target + readback, resource-state tracking, DXGI flip-model swapchain, plus a generated **full-surface** COM dispatch layer (125 interfaces / 2753 methods, 100% of d3d12.h + dxgi*.h, with a coverage gate); runtime loads `d3d12.dll` / `dxgi.dll`, no import libs | *(none)* |
 | `laplaceliu/tycho_window` | `window/` | Thin native window + input events + Vulkan WSI surface helper across Linux (Wayland/X11 via `dlopen`), Windows (Win32 via `LoadLibraryA`), and macOS (Cocoa + `CAMetalLayer` via `dlopen`) | *(none)* |
 | `laplaceliu/tycho_shader` | `shader/` | GLSL (`glslangValidator`), Slang (`slangc`), pure-MoonBit SPIR-V reflection (`reflect_spirv`), & PPM/BMP/PNG/HDR image helpers | *(none)* |
+| `laplaceliu/tycho_io` | `io/` | Backend-neutral file, asset and clock seam: `read_file` / `write_file` / `asset_exists` / `now_ms`, one implementation per target — POSIX file system with an executable-directory walk-up (12 levels) on `native` via a small C stub, an in-page virtual file system on `js` — so `tycho_image` and everything above it never inherit a native-only edge | *(none)* |
 | `laplaceliu/tycho` | `tycho/` | Unified pure-MoonBit RHI over Vulkan 1.3 dynamic rendering, sync2, 2 frames-in-flight, free-list sub-allocator, auto-reflected pipelines (`from_spirv`), MRT, mipmaps, storage images, bindless, mesh shaders, inline Ray Query (BLAS/TLAS), stencil state, GPU timestamps, and custom `ShaderMaterial` pipelines with aligned UBO slots; typed math seams via `tycho_math` (`push_constants_mat4`, `RayInstanceDesc::from_affine3`); `BackendKind::Dx12` selects the DX12 backend (present/clear/draw/readback, uniform slots via root CBVs, vertex/index buffers, multi-slot texture+sampler descriptor tables, UAV compute, depth targets, multi-render-target output with sRGB formats, indirect draws (including GPU-side counts), timestamps, push constants (root constants), storage buffers and mesh shader pipelines); everything else raises `BackendUnsupported` instead of silently doing nothing | *(none)* |
 | `laplaceliu/tycho_math` | `math/` | Zero-dependency pure-MoonBit fixed-dimension graphics & geometry math: `Vec2/3/4`, `IVec`/`UVec`, `Quat`, column-major `Mat2/3/4`, `Affine2/3`, `Transform`, clip-space-aware projections, `Ray`/`Aabb`/`Frustum`, std140/std430 packing, batch kernels | *(none)* |
 | `laplaceliu/tycho_geometry` | `geometry/` | Zero-dependency CPU content layer: canonical `MeshData` (positions/normals/uvs/indices + optional tangents, colors, skin, morph targets), parametric primitive generators, merge/transform/line/tube utilities, and geometry-only glTF/OBJ parsing; no GPU dependency, runs on `native` / `wasm` / `js` | *(none)* |
@@ -130,7 +136,7 @@ Documentation:
 - [Architecture Overview](docs/architecture.md)
 - [RHI Programming Guide](docs/rhi-guide.md)
 - [`laplaceliu/tycho_3d` guide and three.js mapping](https://github.com/tycho-mbt/3d)
-- [`laplaceliu/tycho_geometry`](https://github.com/tycho-mbt/geometry) · [`laplaceliu/tycho_image`](https://github.com/tycho-mbt/image) · [`laplaceliu/tycho_nurbs`](https://github.com/tycho-mbt/nurbs) · [`laplaceliu/tycho_nurbs_mesh`](https://github.com/tycho-mbt/nurbs_mesh)
+- [`laplaceliu/tycho_geometry`](https://github.com/tycho-mbt/geometry) · [`laplaceliu/tycho_io`](https://github.com/tycho-mbt/io) · [`laplaceliu/tycho_image`](https://github.com/tycho-mbt/image) · [`laplaceliu/tycho_nurbs`](https://github.com/tycho-mbt/nurbs) · [`laplaceliu/tycho_nurbs_mesh`](https://github.com/tycho-mbt/nurbs_mesh)
 - [Example conventions (CLI, headless-first, 800x600 screenshots)](https://github.com/tycho-mbt/examples/blob/main/README.md)
 
 Roadmap:
@@ -188,7 +194,7 @@ Still manual:
 1. **New platform header**: the update script only refreshes the headers this package already vendors and *lists* the ones upstream adds; pass `--add-headers` to adopt them (this also widens the compilable surface that `tools/vulkan-coverage.py` measures). If a backend needs one, add a matching `VK_USE_PLATFORM_*` entry to the `platforms` map in `codegen/main.mbt` (plus WSI wiring in `tycho_window`).
 2. **The RHI is hand-written** and stays on Vulkan 1.3: header bumps do not move its runtime requirement. Adopting a newer core version is a deliberate change in `tycho/vk_backend.mbt` (`set_apiVersion`), not part of an upgrade.
 3. **Doc numbers** (`813` commands, `5,520` constants, `664/664` coverage) are quoted for 1.4.363 and need a refresh; `tools/vulkan-coverage.py` recomputes them from `vk.xml`.
-4. **Package versions**: bump the ten published `moon.mod` versions (`vulkan`, `shader`, `window`, `math`, `geometry`, `image`, `tycho`, `2d`, `3d`, `ui`) and republish in dependency order; dependents pin exact versions (`@0.8.0` / `@0.9.0` / `@0.10.0` / `@0.11.0` today), so their `import` lines move too.
+4. **Package versions**: bump the eleven published `moon.mod` versions (`vulkan`, `shader`, `window`, `math`, `geometry`, `io`, `image`, `tycho`, `2d`, `3d`, `ui`) and republish in dependency order; dependents pin exact versions (`@0.8.0` / `@0.9.0` / `@0.10.0` / `@0.11.0` today), so their `import` lines move too.
 
 ## Linux Vulkan API Coverage
 
@@ -328,6 +334,7 @@ moon add laplaceliu/tycho_math
 moon add laplaceliu/tycho_geometry
 moon add laplaceliu/tycho_nurbs
 moon add laplaceliu/tycho_nurbs_mesh
+moon add laplaceliu/tycho_io
 moon add laplaceliu/tycho_image
 moon add laplaceliu/tycho
 moon add laplaceliu/tycho_2d
@@ -347,6 +354,7 @@ Or publish from source in dependency order (after `moon login` as `laplaceliu`):
 (cd geometry && moon publish)   # 3d depends on it
 (cd nurbs && moon publish)      # math-only core; nurbs_mesh depends on it
 (cd nurbs_mesh && moon publish) # adapter: nurbs + geometry + math
+(cd io && moon publish)         # backend-neutral file/asset/clock seam; image depends on it
 (cd image && moon publish)      # 2d / 3d depend on it
 (cd tycho && moon publish)      # RHI: needs math
 (cd 2d && moon publish)
