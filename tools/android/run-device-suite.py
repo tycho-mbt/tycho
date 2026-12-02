@@ -49,14 +49,20 @@ def device_present() -> bool:
 def android_build(pkg: str, so: bool = False) -> Path:
     env = build_env()
     env["PATH"] = str(ROOT / ".toolchain-android") + ":" + env["PATH"]
-    if so:
-        env["TYCHO_ANDROID_SO"] = "1"
+    # Normalize the link mode: a leaked TYCHO_ANDROID_SO=1 in the parent shell
+    # would otherwise build an executable request as a shared object (entry 0).
+    env["TYCHO_ANDROID_SO"] = "1" if so else "0"
+    name = pkg.rsplit("/", 1)[-1]
+    out = ROOT / f"_build/native/debug/build/laplaceliu/tycho_examples/android/{name}/{name}.exe"
+    # moon's cache cannot see TYCHO_ANDROID_SO change; drop the artifact so it
+    # relinks in the requested mode instead of reusing a stale .so/exe.
+    if out.exists():
+        out.unlink()
     r = subprocess.run([moon_exe(), "build", "--target", "native", "-g", pkg],
                        cwd=str(ROOT), env=env)
     if r.returncode != 0:
         raise RuntimeError(f"android build failed: {pkg}")
-    name = pkg.rsplit("/", 1)[-1]
-    return ROOT / f"_build/native/debug/build/laplaceliu/tycho_examples/android/{name}/{name}.exe"
+    return out
 
 
 def l2_headless(skip_build: bool) -> bool:
@@ -78,7 +84,7 @@ def l2_headless(skip_build: bool) -> bool:
     return ok
 
 
-def screencap_centre(x: int = 540, y: int = 1212) -> tuple[int, int, int]:
+def screencap_centre(x: int | None = None, y: int | None = None) -> tuple[int, int, int]:
     import struct
     import zlib
     adb("shell", "screencap", "-p", "/data/local/tmp/tycho-cap.png")
@@ -118,8 +124,24 @@ def screencap_centre(x: int = 540, y: int = 1212) -> tuple[int, int, int]:
                 line[i] = (line[i] + pr) & 255
         out += line
         prev = line
+    # Default to the real centre of whatever orientation this capture is
+    # (portrait vs landscape), not a fixed portrait coordinate.
+    if x is None:
+        x = w // 2
+    if y is None:
+        y = h // 2
     o = (y * w + x) * ch
     return (out[o], out[o + 1], out[o + 2])
+
+
+def screen_size() -> tuple[int, int]:
+    """Current display size from a screencap IHDR (honours rotation)."""
+    import struct
+    adb("shell", "screencap", "-p", "/data/local/tmp/tycho-size.png")
+    sh(["adb", "pull", "/data/local/tmp/tycho-size.png", "/tmp/tycho-size.png"])
+    d = Path("/tmp/tycho-size.png").read_bytes()
+    w, h = struct.unpack(">II", d[16:24])
+    return w, h
 
 
 def near(px: tuple, want: tuple, tol: int = 4) -> bool:
@@ -151,9 +173,12 @@ def l3_onscreen(skip_build: bool) -> bool:
         (shots / "android-window-smoke.png").write_bytes(png.stdout)
         print("screenshot:", shots / "android-window-smoke.png")
     pixel_ok = "pixel_check=true" in stdout
-    # Touch: colour must change.
+    # Touch: colour must change. Swipe across the mid-line of the current
+    # orientation (portrait or landscape) so the drag stays on screen.
+    sw, sh_ = screen_size()
     before = screencap_centre()
-    adb("shell", "input", "swipe", "200", "1200", "900", "1200", "300")
+    adb("shell", "input", "swipe", str(sw // 5), str(sh_ // 2),
+        str(sw * 4 // 5), str(sh_ // 2), "300")
     time.sleep(2)
     after = screencap_centre()
     touch_ok = before != after
