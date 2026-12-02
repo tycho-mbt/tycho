@@ -35,10 +35,11 @@
 - **WebGPU, native *and* browser** — `laplaceliu/tycho_webgpu` (0.1) binds the standard
   `webgpu.h` C ABI and runtime-loads `wgpu-native v29.0.1.1` or Dawn (no import library, no link
   flags, no build-time SDK). `tycho/rhi/driver/wgpu_native` + `wgpu_common` implements the full
-  RHI (`36/36` verified on Linux Lavapipe with 0 validation errors: `examples/webgpu/smoke`,
-  12/12 unified `examples/rhi/*`, `2d/svg-icons` SSIM=0.9833, `2d/showcase`, `ui/*`, and
-  19/19 `examples/3d/*`, driven by WGSL shaders from `tools/gen-wgsl-shaders.py` / `--3d`), while
-  the `js` target renders pixel-checked frames in Chrome through `navigator.gpu`.
+  RHI (`36/36` verified across Linux, Windows, and macOS CI with 0 validation errors:
+  `examples/webgpu/smoke`, 12/12 unified `examples/rhi/*`, `2d/svg-icons` SSIM=0.9833–0.9834,
+  `2d/showcase`, `ui/*`, and 19/19 `examples/3d/*`, driven by WGSL shaders from
+  `tools/gen-wgsl-shaders.py` / `--3d`), while the `js` target renders pixel-checked frames in
+  Chrome through `navigator.gpu`.
 - **Native Metal (macOS)** — `laplaceliu/tycho_metal` (`metal/`) binds Metal,
   QuartzCore (`CAMetalLayer`), and Foundation via pure C99 `dlopen` + `objc_msgSend` (zero
   Apple headers or `-framework` link flags), and `tycho/rhi/driver/metal` implements the full
