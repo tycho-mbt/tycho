@@ -43,3 +43,6 @@
 [submodule "webgpu"]
 	path = webgpu
 	url = git@github.com:tycho-mbt/webgpu.git
+[submodule "io"]
+	path = io
+	url = git@github.com:tycho-mbt/io.git
