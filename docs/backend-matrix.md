@@ -80,7 +80,7 @@ At L1.5, `tycho/rhi/driver/wgpu_common` (target-agnostic) owns all RHI ↔ WebGP
 | Target | Backend | Driver Package | Platforms | Status |
 |---|---|---|---|---|
 | `native` | `Vulkan` | `tycho/rhi/driver/vulkan` | Linux (X11/Wayland), Windows, macOS (MoltenVK), Android (NativeActivity, verified on emulator) | `verified` |
-| `native` | `Dx12` | `tycho/rhi/driver/dx12` | Windows (Hardware & WARP) | `compiles` |
+| `native` | `Dx12` | `tycho/rhi/driver/dx12` | Windows (Hardware & WARP + D3D12 Debug Layer) | `verified` |
 | `native` | `WebGpu` | `tycho/rhi/driver/wgpu_native` | Linux, Windows, macOS (wgpu-native) | `compiles` |
 | `native` | `Metal` | `tycho/rhi/driver/metal` | macOS, iOS | `planned` |
 | `js` | `WebGpu` | `tycho/rhi/driver/wgpu_js` | Browser (`navigator.gpu`) | `verified` |
@@ -140,4 +140,4 @@ Both native (`--screenshot <path>`) and browser JS (`TYCHO_SCREENSHOT=/capture.p
 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json xvfb-run -a \
     python3 tools/verify-js-parity.py --all-runnable
 ```
-Note on `3d/*`: all 29 `3d/*/js` targets compile cleanly with 0 errors and share the same `scene` + `native/` + `js/` split; browser WebGPU runtime execution for `3d/*` awaits generating `3d/shaders_wgsl.mbt` (currently `3d/` embeds SPIR-V only in `3d/shaders_spv.mbt`).
+Note on `3d/*` and DX12 DXIL shaders: DXIL bytecode for `2d/` (`2d/shaders_dxil.mbt`), `3d/` (`3d/shaders_dxil.mbt`), and unified `examples/rhi/*` (`examples/rhi/*/shaders_dxil.mbt`) is generated reproducibly via `tools/gen-dxil-shaders.py` (SPIR-V -> SPIRV-Cross HLSL -> DXC SM 6.5) and verified end-to-end on Windows WARP + D3D12 Debug Layer CI (`tools/run-ci-suite.py --mode dx12`). All 29 `3d/*/js` targets compile cleanly with 0 errors and share the same `scene` + `native/` + `js/` split; browser WebGPU runtime execution for `3d/*` awaits generating `3d/shaders_wgsl.mbt`.

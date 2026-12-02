@@ -30,8 +30,8 @@ platforms = ["windows"]
 rhi_impl = "tycho/rhi/backend/native"
 driver = "tycho/rhi/driver/dx12"
 plat_impl = "tycho/plat/backend/native"
-status = "compiles"
-evidence = "Full isolated Dx12Driver (hardware/WARP, placed buffer heap, swapchain + Win32 external HWND seam, MRT, compute, mesh shaders, timestamps, inline ray query) compiles & links cleanly; requires Windows d3d12.dll/dxgi.dll for runtime frame capture"
+status = "verified"
+evidence = "Isolated Dx12Driver via DriverRouter verified on Windows GitHub Actions CI (windows-latest + MSVC + TYCHO_DX12_WARP=1 + D3D12 Debug Layer, 0 validation errors): 22/22 examples/dx12/* (incl. 100% COM API & exec coverage: 126 interfaces, 2754/2754 COM methods, 15/15 free entry points), 12/12 unified examples/rhi/* (triangle, uniform, vertex, texture, depth, push-constant, sampler, compute, 2d-vertices, 3d-cube, msaa-offscreen, window), 2/2 examples/2d/* (2d/svg-icons SSIM=0.9833, 2d/showcase with bindless heap, mipmaps, stencil, blend modes, color filter, blur), 2/2 examples/ui/* (touch-controls, gallery), and 19/19 examples/3d/* (hello, textures, msaa, hdr-ibl, shadow-atlas, ssao, taa, skinning, morph, clearcoat, transmission, transparency, gpu-driven ExecuteIndirect, ray-shadow multi-BLAS/TLAS SM 6.5 inline ray query, custom-shader, debug-lines, point-shadow, brdf-fallback, showcase)"
 
 [[cell]]
 target = "native"

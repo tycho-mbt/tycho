@@ -263,7 +263,12 @@ pub impl @driver.RhiDriver for VulkanDriver with swapchain_is_fullscreen(
   sc,
 ) {
   match peek_vk_swap(sc) {
-    Some(s) => s.fullscreen
+    Some(s) =>
+      if s.window_id != (0 : UInt64) {
+        @win.is_fullscreen(s.window_id)
+      } else {
+        s.fullscreen
+      }
     None => false
   }
 }
@@ -277,7 +282,11 @@ pub impl @driver.RhiDriver for VulkanDriver with swapchain_set_fullscreen(
   match peek_vk_swap(sc) {
     Some(s) => {
       s.win.set_fullscreen(on)
-      s.fullscreen = on
+      s.fullscreen = if s.window_id != (0 : UInt64) {
+        @win.is_fullscreen(s.window_id)
+      } else {
+        on
+      }
     }
     None => ()
   }
@@ -310,6 +319,10 @@ pub impl @driver.RhiDriver for VulkanDriver with swapchain_poll_events(
         match ev {
           @tycho_plat.Event::SurfaceDestroyed => handle_surface_destroyed(s)
           @tycho_plat.Event::SurfaceCreated => s.needs_recreate = true
+          @tycho_plat.Event::Resized(w, h) =>
+            if w > 0 && h > 0 && (w != s.width || h != s.height) {
+              s.needs_recreate = true
+            }
           _ => ()
         }
       }

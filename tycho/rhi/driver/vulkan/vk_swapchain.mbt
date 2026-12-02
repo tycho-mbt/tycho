@@ -24,9 +24,9 @@ priv struct VkSwapState {
   mut depth_image : @vk.VkImage
   mut depth_view : @vk.VkImageView
   mut depth_alloc : MemAlloc?
-  has_readback : Bool
-  readback_buf : @vk.VkBuffer
-  readback_alloc : MemAlloc?
+  mut has_readback : Bool
+  mut readback_buf : @vk.VkBuffer
+  mut readback_alloc : MemAlloc?
   pool : @vk.VkCommandPool
   cmds : FixedArray[@vk.VkCommandBuffer]
   mut render_finished : Array[@vk.VkSemaphore]
@@ -561,12 +561,14 @@ fn recreate_swapchain(s : VkSwapState) -> Bool {
   let old_depth_image = s.depth_image
   let old_depth_view = s.depth_view
   let old_depth_alloc = s.depth_alloc
+  let req_w = if s.win.width() > 0 { s.win.width() } else { s.width }
+  let req_h = if s.win.height() > 0 { s.win.height() } else { s.height }
   match build_swapchain(
     d,
     s.surface,
     s.win,
-    s.width,
-    s.height,
+    req_w,
+    req_h,
     old_swapchain,
     s.has_depth,
     s.depth_format,
@@ -588,6 +590,25 @@ fn recreate_swapchain(s : VkSwapState) -> Bool {
         }
       }
       (d.dfn.vkDestroySwapchainKHR)(d.dev, old_swapchain, na)
+      if s.has_readback && (w != s.width || h != s.height) {
+        (d.dfn.vkDestroyBuffer)(d.dev, s.readback_buf, na)
+        match s.readback_alloc {
+          Some(alloc) => d.alloc.free(alloc)
+          None => ()
+        }
+        match create_readback_buffer(d, w * h * 4) {
+          Some((buf, alloc)) => {
+            s.readback_buf = buf
+            s.readback_alloc = Some(alloc)
+            s.has_readback = true
+          }
+          None => {
+            s.readback_buf = @vk.VkBuffer::null()
+            s.readback_alloc = None
+            s.has_readback = false
+          }
+        }
+      }
       s.swapchain = new_sw
       s.format = fmt
       s.width = w
