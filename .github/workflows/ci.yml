@@ -216,6 +216,11 @@ jobs:
           if (Get-ChildItem -Path examples -Filter *.c -Recurse) {
             throw "Found C files under examples/"
           }
+      - name: Run DX12 RHI / 2D / UI / 3D suite on WARP
+        shell: pwsh
+        env:
+          TYCHO_DX12_WARP: "1"
+        run: python tools/run-ci-suite.py --mode dx12 --backend dx12 --require-pass 20
       - name: Run examples on lavapipe and WARP
         shell: pwsh
         env:

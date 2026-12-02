@@ -5,10 +5,6 @@ fn Dx12Driver::create_swapchain_impl(
   state : Dx12DeviceState,
   desc : @types.SwapchainDesc,
 ) -> UInt64 {
-  if desc.depth {
-    self.fail("depth targets are not implemented on the DX12 swapchain yet")
-    return (0 : UInt64)
-  }
   let (window, hwnd) = match desc.external_surface {
     Some(ext) =>
       match ext.kind {
@@ -57,9 +53,34 @@ fn Dx12Driver::create_swapchain_impl(
       return (0 : UInt64)
     }
   }
+  let depth_tex : @d3d12.Texture? = if desc.depth {
+    match @d3d12.Texture::create_depth(
+      state.device,
+      desc.width,
+      desc.height,
+      format=dx12_format_code(desc.depth_format),
+    ) {
+      Some(dt) => Some(dt)
+      None => {
+        readback.destroy()
+        swapchain.destroy()
+        if window != (0 : UInt64) {
+          @win.destroy(window)
+        }
+        self.fail("DX12 swapchain depth buffer allocation failed")
+        return (0 : UInt64)
+      }
+    }
+  } else {
+    None
+  }
   let commands = match @d3d12.CommandList::create(state.device) {
     Some(c) => c
     None => {
+      match depth_tex {
+        Some(dt) => dt.destroy()
+        None => ()
+      }
       readback.destroy()
       swapchain.destroy()
       if window != (0 : UInt64) {
@@ -75,6 +96,9 @@ fn Dx12Driver::create_swapchain_impl(
       swapchain,
       commands,
       readback,
+      depth: depth_tex,
+      has_depth: desc.depth,
+      depth_format: desc.depth_format,
       window,
       width: desc.width,
       height: desc.height,
@@ -107,6 +131,9 @@ fn Dx12Driver::begin_frame_commands_impl(
       device: sc.device,
       commands: sc.commands,
       target: Some(target),
+      swapchain_target: Some(target),
+      depth_active: false,
+      resolves: [],
       bound: None,
       error: None,
       ts_pools: [],
@@ -127,9 +154,13 @@ fn Dx12Driver::end_frame_impl(
       return (-1 : Int32)
     }
   }
+  let back_buf = match cmd.swapchain_target {
+    Some(t) => Some(t)
+    None => cmd.target
+  }
   match cmd.error {
     Some(msg) => {
-      match cmd.target {
+      match back_buf {
         Some(t) => if cmd.owned_target { t.destroy() }
         None => ()
       }
@@ -139,7 +170,7 @@ fn Dx12Driver::end_frame_impl(
     None => ()
   }
   let mut ok = true
-  match cmd.target {
+  match back_buf {
     Some(target) => {
       if sc.enable_readback {
         ok = ok &&
@@ -154,12 +185,46 @@ fn Dx12Driver::end_frame_impl(
     let _ = pool.resolve(cmd.commands)
   }
   ok = ok && cmd.commands.execute_wait(sc.device)
-  match cmd.target {
+  match back_buf {
     Some(target) => if cmd.owned_target { target.destroy() }
     None => ()
   }
   if !ok {
     self.fail("DX12 end frame failed")
+    return (-1 : Int32)
+  }
+  match sc.swapchain.present() {
+    @d3d12.PresentResult::Failed => {
+      self.fail("DX12 Present failed")
+      (-1 : Int32)
+    }
+    _ => (0 : Int32)
+  }
+}
+
+fn Dx12Driver::present_texture_impl(
+  self : Dx12Driver,
+  sc : Dx12SwapchainState,
+  tex : Dx12TextureState,
+) -> Int32 {
+  let target = match sc.swapchain.target(sc.swapchain.current_index()) {
+    Some(t) => t
+    None => {
+      self.fail("present_texture: DX12 back buffer unavailable")
+      return (-1 : Int32)
+    }
+  }
+  let mut ok = sc.commands.begin()
+  ok = ok && sc.commands.blit(tex.tex, target, linear=true)
+  if sc.enable_readback {
+    ok = ok && sc.commands.transition(target, @d3d12.ResourceState::CopySource)
+    ok = ok && sc.commands.copy_to_readback(target, sc.readback)
+  }
+  ok = ok && sc.commands.transition(target, @d3d12.ResourceState::Present)
+  ok = ok && sc.commands.execute_wait(sc.device)
+  target.destroy()
+  if !ok {
+    self.fail("DX12 present_texture failed")
     return (-1 : Int32)
   }
   match sc.swapchain.present() {
@@ -195,6 +260,26 @@ fn Dx12Driver::sync_size_impl(
     None => {
       self.fail("DX12 readback resize allocation failed")
       return (-1 : Int32)
+    }
+  }
+  if sc.has_depth {
+    match @d3d12.Texture::create_depth(
+      sc.device,
+      w,
+      h,
+      format=dx12_format_code(sc.depth_format),
+    ) {
+      Some(new_dt) => {
+        match sc.depth {
+          Some(old_dt) => old_dt.destroy()
+          None => ()
+        }
+        sc.depth = Some(new_dt)
+      }
+      None => {
+        self.fail("DX12 depth resize allocation failed")
+        return (-1 : Int32)
+      }
     }
   }
   sc.width = w

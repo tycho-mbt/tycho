@@ -126,6 +126,10 @@ pub impl @driver.RhiDriver for Dx12Driver with swapchain_destroy(self, id) {
   match self.swaps.remove(id) {
     Some(sc) => {
       let _ = sc.device.wait_idle()
+      match sc.depth {
+        Some(dt) => dt.destroy()
+        None => ()
+      }
       sc.readback.destroy()
       sc.commands.destroy()
       sc.swapchain.destroy()
@@ -175,6 +179,22 @@ pub impl @driver.RhiDriver for Dx12Driver with swapchain_color_format(
   _id,
 ) {
   @types.TextureFormat::RGBA8
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with swapchain_depth_format(self, id) {
+  match self.swaps.get(id) {
+    Some(sc) => sc.depth_format
+    None => @types.TextureFormat::Depth32F
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with swapchain_has_depth(self, id) {
+  match self.swaps.get(id) {
+    Some(sc) => sc.has_depth
+    None => false
+  }
 }
 
 ///|
@@ -421,6 +441,21 @@ pub impl @driver.RhiDriver for Dx12Driver with swapchain_end_frame(
     Some(sc) => self.end_frame_impl(sc, cmd_id)
     None => {
       self.fail("end_frame: unknown DX12 swapchain id")
+      (-1 : Int32)
+    }
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with swapchain_present_texture(
+  self,
+  sc_id,
+  tex_id,
+) {
+  match (self.swaps.get(sc_id), self.textures.get(tex_id)) {
+    (Some(sc), Some(tex)) => self.present_texture_impl(sc, tex)
+    _ => {
+      self.fail("present_texture: unknown DX12 swapchain or texture id")
       (-1 : Int32)
     }
   }
@@ -679,6 +714,80 @@ pub impl @driver.RhiDriver for Dx12Driver with device_create_texture_desc(
 }
 
 ///|
+pub impl @driver.RhiDriver for Dx12Driver with device_create_texture_mipmapped(
+  self,
+  dev_id,
+  width,
+  height,
+  format,
+  data,
+) {
+  match self.devices.get(dev_id) {
+    Some(state) =>
+      self.create_texture_mipmapped_impl(state, width, height, format, data)
+    None => {
+      self.fail("create_texture_mipmapped: unknown DX12 device id")
+      (0 : UInt64)
+    }
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with device_create_texture_array(
+  self,
+  dev_id,
+  width,
+  height,
+  layers,
+  format,
+  data,
+) {
+  match self.devices.get(dev_id) {
+    Some(state) =>
+      self.create_texture_array_impl(state, width, height, layers, format, data)
+    None => {
+      self.fail("create_texture_array: unknown DX12 device id")
+      (0 : UInt64)
+    }
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with device_create_cubemap(
+  self,
+  dev_id,
+  size,
+  format,
+  faces,
+) {
+  match self.devices.get(dev_id) {
+    Some(state) => self.create_cubemap_impl(state, size, format, faces)
+    None => {
+      self.fail("create_cubemap: unknown DX12 device id")
+      (0 : UInt64)
+    }
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with device_create_cubemap_mipmapped(
+  self,
+  dev_id,
+  size,
+  format,
+  mips_faces,
+) {
+  match self.devices.get(dev_id) {
+    Some(state) =>
+      self.create_cubemap_mipmapped_impl(state, size, format, mips_faces)
+    None => {
+      self.fail("create_cubemap_mipmapped: unknown DX12 device id")
+      (0 : UInt64)
+    }
+  }
+}
+
+///|
 pub impl @driver.RhiDriver for Dx12Driver with texture_destroy(self, id) {
   match self.textures.remove(id) {
     Some(t) => t.tex.destroy()
@@ -703,10 +812,53 @@ pub impl @driver.RhiDriver for Dx12Driver with texture_height(self, id) {
 }
 
 ///|
+pub impl @driver.RhiDriver for Dx12Driver with texture_layers(self, id) {
+  match self.textures.get(id) {
+    Some(t) => t.layers
+    None => (1 : Int32)
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with texture_mip_levels(self, id) {
+  match self.textures.get(id) {
+    Some(t) => t.mip_levels
+    None => (1 : Int32)
+  }
+}
+
+///|
 pub impl @driver.RhiDriver for Dx12Driver with texture_format(self, id) {
   match self.textures.get(id) {
     Some(t) => t.format
     None => @types.TextureFormat::RGBA8
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with texture_upload_subregion(
+  self,
+  id,
+  x,
+  y,
+  w,
+  h,
+  data,
+  layer,
+  mip,
+) {
+  match self.textures.get(id) {
+    Some(t) =>
+      if t.tex.upload_subregion(t.device, x, y, w, h, data, layer~, mip~) {
+        (0 : Int32)
+      } else {
+        self.fail("DX12 texture_upload_subregion failed")
+        (-1 : Int32)
+      }
+    None => {
+      self.fail("texture_upload_subregion: unknown DX12 texture id")
+      (-1 : Int32)
+    }
   }
 }
 
@@ -725,6 +877,31 @@ pub impl @driver.RhiDriver for Dx12Driver with texture_readback(self, id, out) {
       }
     None => {
       self.fail("texture_readback: unknown DX12 texture id")
+      (-1 : Int32)
+    }
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with texture_readback_mip(
+  self,
+  id,
+  mip,
+  out,
+) {
+  match self.textures.get(id) {
+    Some(t) =>
+      match self.readback_texture_mip_impl(t, mip) {
+        Some(px) => {
+          if out.length() > 0 {
+            out[0] = px
+          }
+          (0 : Int32)
+        }
+        None => (-1 : Int32)
+      }
+    None => {
+      self.fail("texture_readback_mip: unknown DX12 texture id")
       (-1 : Int32)
     }
   }
@@ -800,6 +977,21 @@ pub impl @driver.RhiDriver for Dx12Driver with device_create_compute_pipeline(
 }
 
 ///|
+pub impl @driver.RhiDriver for Dx12Driver with device_create_compute_pipeline_auto(
+  self,
+  dev_id,
+  cs,
+) {
+  match self.devices.get(dev_id) {
+    Some(state) => self.create_compute_pipeline_auto_impl(state, cs)
+    None => {
+      self.fail("create_compute_pipeline_auto: unknown DX12 device id")
+      (0 : UInt64)
+    }
+  }
+}
+
+///|
 pub impl @driver.RhiDriver for Dx12Driver with device_create_mesh_pipeline(
   self,
   dev_id,
@@ -819,9 +1011,9 @@ pub impl @driver.RhiDriver for Dx12Driver with pipeline_destroy(self, id) {
   match self.pipelines.remove(id) {
     Some(p) =>
       match p.kind {
-        Dx12PipeKind::Graphics(g, _, _, _, _, _) => g.destroy()
+        Dx12PipeKind::Graphics(g, _, _, _, _, _, _, _, _, _) => g.destroy()
         Dx12PipeKind::Mesh(m) => m.destroy()
-        Dx12PipeKind::Compute(c, _, _, _, _, _, _) => c.destroy()
+        Dx12PipeKind::Compute(c, _, _, _, _, _, _, _) => c.destroy()
       }
     None => ()
   }
@@ -858,6 +1050,9 @@ pub impl @driver.RhiDriver for Dx12Driver with device_begin_commands(
       device: state.device,
       commands: cmd,
       target: None,
+      swapchain_target: None,
+      depth_active: false,
+      resolves: [],
       bound: None,
       error: None,
       ts_pools: [],
@@ -925,55 +1120,65 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_begin_render_pass(
       return (-1 : Int32)
     }
   }
-  if colors.length() == 0 || colors.length() > 4 {
-    self.fail("the DX12 backend binds between one and four colour targets")
+  if colors.length() > 4 || (colors.length() == 0 && depth.texture == (0 : UInt64)) {
+    self.fail("the DX12 backend requires 1..4 colour targets or a depth target")
     return (-1 : Int32)
   }
-  let color = colors[0]
-  let target = match self.textures.get(color.texture) {
-    Some(t) => t
-    None => {
-      self.fail("begin_render_pass: unknown DX12 colour texture")
-      return (-1 : Int32)
-    }
-  }
-  let mut ok = cmd.commands.transition(
-    target.tex,
-    @d3d12.ResourceState::RenderTarget,
-  )
-  cmd.target = Some(target.tex)
-  let extras : Array[@d3d12.Texture] = []
-  for i = 1; i < colors.length(); i = i + 1 {
-    match self.textures.get(colors[i].texture) {
-      Some(extra) => {
-        ok = ok &&
-          cmd.commands.transition(extra.tex, @d3d12.ResourceState::RenderTarget)
-        extras.push(extra.tex)
+  // Reset any state left over from a previous render pass in this command buffer.
+  let _ = cmd.commands.set_extra_targets(None, None, None)
+  let _ = cmd.commands.clear_depth_target()
+  let _ = cmd.commands.reset_viewport_scissor()
+  cmd.target = None
+  cmd.depth_active = false
+  cmd.resolves = []
+
+  let mut ok = true
+  if colors.length() > 0 {
+    let extras : Array[@d3d12.Texture] = []
+    for i = 0; i < colors.length(); i = i + 1 {
+      let color = colors[i]
+      let t = match self.textures.get(color.texture) {
+        Some(tex) => tex
+        None => {
+          self.fail("begin_render_pass: unknown DX12 colour texture")
+          return (-1 : Int32)
+        }
       }
-      None => {
-        self.fail("begin_render_pass: unknown DX12 MRT colour texture")
-        return (-1 : Int32)
-      }
-    }
-  }
-  if extras.length() > 0 {
-    let _ = cmd.commands.set_extra_targets(
-      Some(extras[0]),
-      if extras.length() > 1 { Some(extras[1]) } else { None },
-      if extras.length() > 2 { Some(extras[2]) } else { None },
-    )
-  }
-  match color.load_op {
-    @types.LoadOp::Clear =>
       ok = ok &&
-        cmd.commands.clear(
-          target.tex,
-          color.clear_color.r,
-          color.clear_color.g,
-          color.clear_color.b,
-          color.clear_color.a,
-        )
-    _ => ()
+        cmd.commands.transition(t.tex, @d3d12.ResourceState::RenderTarget)
+      if i == 0 {
+        cmd.target = Some(t.tex)
+      } else {
+        extras.push(t.tex)
+      }
+      match color.load_op {
+        @types.LoadOp::Clear =>
+          ok = ok &&
+            cmd.commands.clear(
+              t.tex,
+              color.clear_color.r,
+              color.clear_color.g,
+              color.clear_color.b,
+              color.clear_color.a,
+            )
+        _ => ()
+      }
+      match color.resolve_texture {
+        Some(res_id) =>
+          match self.textures.get(res_id) {
+            Some(rt) => cmd.resolves.push((t.tex, rt.tex))
+            None => ()
+          }
+        None => ()
+      }
+    }
+    if extras.length() > 0 {
+      let _ = cmd.commands.set_extra_targets(
+        Some(extras[0]),
+        if extras.length() > 1 { Some(extras[1]) } else { None },
+        if extras.length() > 2 { Some(extras[2]) } else { None },
+      )
+    }
   }
   if depth.texture != (0 : UInt64) {
     match self.textures.get(depth.texture) {
@@ -981,10 +1186,24 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_begin_render_pass(
         ok = ok &&
           cmd.commands.transition(ds.tex, @d3d12.ResourceState::DepthWrite)
         ok = ok && cmd.commands.set_depth(ds.tex)
-        match depth.load_op {
-          @types.LoadOp::Clear =>
-            ok = ok && cmd.commands.clear_depth(ds.tex, depth=depth.clear_depth)
-          _ => ()
+        cmd.depth_active = true
+        let clear_d = match depth.load_op {
+          @types.LoadOp::Clear => true
+          _ => false
+        }
+        let clear_s = match depth.stencil_load_op {
+          @types.LoadOp::Clear => true
+          _ => false
+        }
+        if clear_d || clear_s {
+          ok = ok &&
+            cmd.commands.clear_depth_stencil(
+              ds.tex,
+              clear_d,
+              depth.clear_depth,
+              clear_s,
+              depth.clear_stencil,
+            )
         }
       }
       None => {
@@ -1008,13 +1227,15 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_end_render_pass(
 ) {
   match self.cmds.get(cmd_id) {
     Some(cmd) => {
-      match cmd.target {
-        Some(t) => {
-          let _ = cmd.commands.transition(t, @d3d12.ResourceState::CopySource)
-        }
-        None => ()
+      for pair in cmd.resolves {
+        let (src, dst) = pair
+        let _ = cmd.commands.resolve(src, dst)
       }
+      cmd.resolves = []
+      let _ = cmd.commands.set_extra_targets(None, None, None)
+      let _ = cmd.commands.clear_depth_target()
       cmd.target = None
+      cmd.depth_active = false
     }
     None => ()
   }
@@ -1024,16 +1245,26 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_end_render_pass(
 pub impl @driver.RhiDriver for Dx12Driver with command_buffer_begin_swapchain_pass(
   self,
   cmd_id,
-  _sc_id,
+  sc_id,
   load_op,
   clear_color,
 ) {
   match self.cmds.get(cmd_id) {
-    Some(cmd) =>
-      match load_op {
-        @types.LoadOp::Clear =>
-          match cmd.target {
-            Some(target) => {
+    Some(cmd) => {
+      let _ = cmd.commands.set_extra_targets(None, None, None)
+      let _ = cmd.commands.clear_depth_target()
+      let _ = cmd.commands.reset_viewport_scissor()
+      cmd.depth_active = false
+      cmd.resolves = []
+      match cmd.swapchain_target {
+        Some(target) => {
+          cmd.target = Some(target)
+          let _ = cmd.commands.transition(
+            target,
+            @d3d12.ResourceState::RenderTarget,
+          )
+          match load_op {
+            @types.LoadOp::Clear => {
               let _ = cmd.commands.clear(
                 target,
                 clear_color.r,
@@ -1042,10 +1273,48 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_begin_swapchain_pa
                 clear_color.a,
               )
             }
+            _ => ()
+          }
+        }
+        None => ()
+      }
+      match self.swaps.get(sc_id) {
+        Some(sc) =>
+          match sc.depth {
+            Some(dt) => {
+              let _ = cmd.commands.transition(
+                dt,
+                @d3d12.ResourceState::DepthWrite,
+              )
+              let _ = cmd.commands.set_depth(dt)
+              let _ = cmd.commands.clear_depth_stencil(
+                dt,
+                true,
+                (1.0 : Float),
+                true,
+                0,
+              )
+              cmd.depth_active = true
+            }
             None => ()
           }
-        _ => ()
+        None => ()
       }
+    }
+    None => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with command_buffer_end_swapchain_pass(
+  self,
+  cmd_id,
+) {
+  match self.cmds.get(cmd_id) {
+    Some(cmd) => {
+      let _ = cmd.commands.clear_depth_target()
+      cmd.depth_active = false
+    }
     None => ()
   }
 }
@@ -1059,10 +1328,18 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_pipeline(
   match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id)) {
     (Some(cmd), Some(pipe)) => {
       let _ = match pipe.kind {
-        Dx12PipeKind::Graphics(g, _, _, _, _, _) =>
-          cmd.commands.set_pipeline(g)
+        Dx12PipeKind::Graphics(g, _, _, _, _, _, _, _, _, stencil_ref) => {
+          let ok = cmd.commands.set_pipeline(g)
+          match stencil_ref {
+            Some(rv) => {
+              let _ = cmd.commands.set_stencil_ref(rv)
+            }
+            None => ()
+          }
+          ok
+        }
         Dx12PipeKind::Mesh(m) => cmd.commands.set_mesh_pipeline(m)
-        Dx12PipeKind::Compute(c, _, _, _, _, _, _) =>
+        Dx12PipeKind::Compute(c, _, _, _, _, _, _, _) =>
           cmd.commands.set_compute_pipeline(c)
       }
       cmd.bound = Some(pipe)
@@ -1084,7 +1361,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_vertex(
       match cmd.bound {
         Some(p) =>
           match p.kind {
-            Dx12PipeKind::Graphics(_, _, strides, _, _, _) =>
+            Dx12PipeKind::Graphics(_, _, strides, _, _, _, _, _, _, _) =>
               if slot < 0 || slot >= strides.length() || strides[slot] <= 0 {
                 dx12_unsupported(cmd, "vertex slot out of range")
               } else {
@@ -1146,11 +1423,11 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_uniform(
   ) {
     (Some(cmd), Some(pipe), Some(buf)) => {
       let (uniform_slots, is_compute) = match pipe.kind {
-        Dx12PipeKind::Graphics(_, u, _, _, _, _) => (u, false)
-        Dx12PipeKind::Compute(_, u, _, _, _, _, _) => (u, true)
+        Dx12PipeKind::Graphics(_, u, _, _, _, _, _, _, _, _) => (u, false)
+        Dx12PipeKind::Compute(_, u, _, _, _, _, _, _) => (u, true)
         Dx12PipeKind::Mesh(_) => (0, false)
       }
-      if slot < 0 || slot >= uniform_slots || offset + 16 > buf.size {
+      if slot < 0 || slot >= uniform_slots || offset < 0 || offset >= buf.size {
         dx12_unsupported(cmd, "uniform slot out of range")
       } else if is_compute {
         let _ = cmd.commands.set_compute_cbv(slot, buf.buffer, offset~)
@@ -1178,7 +1455,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_texture(
   ) {
     (Some(cmd), Some(pipe), Some(tex)) =>
       match pipe.kind {
-        Dx12PipeKind::Graphics(_, uniform_slots, _, texture_slots, _, _) => {
+        Dx12PipeKind::Graphics(_, uniform_slots, _, texture_slots, _, _, _, _, _, _) => {
           if slot < 0 || slot >= texture_slots {
             dx12_unsupported(cmd, "texture slot out of range")
             return
@@ -1187,12 +1464,12 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_texture(
             Some(s) => Some(s.sampler)
             None => None
           }
-          let root_index = uniform_slots + slot
-          let sampler_root = uniform_slots + texture_slots
+          let srv_root = uniform_slots + slot
+          let sampler_root = uniform_slots + texture_slots + slot
           let _ = match sampler {
             Some(s) =>
-              cmd.commands.set_texture(root_index, sampler_root, tex.tex, sampler=s)
-            None => cmd.commands.set_texture(root_index, sampler_root, tex.tex)
+              cmd.commands.set_texture(srv_root, sampler_root, tex.tex, sampler=s)
+            None => cmd.commands.set_texture(srv_root, sampler_root, tex.tex)
           }
         }
         _ => dx12_unsupported(cmd, "bind_texture on non-graphics pipeline")
@@ -1209,7 +1486,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_storage(
   slot,
   buf_id,
   offset,
-  _size,
+  size,
 ) {
   match (
     self.cmds.get(cmd_id),
@@ -1218,15 +1495,61 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_storage(
   ) {
     (Some(cmd), Some(pipe), Some(buf)) =>
       match pipe.kind {
-        Dx12PipeKind::Compute(_, uniform_slots, storage_slots, _, _, _, _) =>
-          if !buf.storage || slot < 0 || slot >= storage_slots {
-            dx12_unsupported(cmd, "storage buffer slot \{slot}")
-          } else if offset != 0 {
-            dx12_unsupported(cmd, "non-zero storage buffer offset (\{offset})")
+        Dx12PipeKind::Graphics(
+          _,
+          uniform_slots,
+          _,
+          texture_slots,
+          storage_slots,
+          _,
+          _,
+          _,
+          _,
+          _,
+        ) =>
+          if slot < 0 || slot >= storage_slots {
+            dx12_unsupported(cmd, "graphics storage buffer slot \{slot}")
           } else {
-            let _ = cmd.commands.set_buffer_uav(uniform_slots + slot, buf.buffer)
+            let root_index = uniform_slots + texture_slots * 2 + slot
+            let _ = cmd.commands.set_buffer_srv(
+              root_index,
+              buf.buffer,
+              offset~,
+              size~,
+              compute=false,
+            )
           }
-        _ => dx12_unsupported(cmd, "storage buffers in graphics passes")
+        Dx12PipeKind::Compute(
+          _,
+          uniform_slots,
+          storage_slots,
+          storage_srv_mask,
+          _,
+          _,
+          _,
+          _,
+        ) =>
+          if slot < 0 || slot >= storage_slots {
+            dx12_unsupported(cmd, "storage buffer slot \{slot}")
+          } else if (storage_srv_mask & (1 << slot)) != 0 {
+            let _ = cmd.commands.set_buffer_srv(
+              uniform_slots + slot,
+              buf.buffer,
+              offset~,
+              size~,
+              compute=true,
+            )
+          } else if !buf.storage {
+            dx12_unsupported(cmd, "UAV bind on non-storage buffer slot \{slot}")
+          } else {
+            let _ = cmd.commands.set_buffer_uav_ex(
+              uniform_slots + slot,
+              buf.buffer,
+              offset~,
+              size~,
+            )
+          }
+        _ => dx12_unsupported(cmd, "storage buffers on mesh pipelines")
       }
     _ => self.fail("bind_storage: unknown DX12 command, pipeline or buffer id")
   }
@@ -1251,6 +1574,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_storage_image
           _,
           uniform_slots,
           storage_slots,
+          _,
           storage_image_slots,
           _,
           _,
@@ -1288,10 +1612,29 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_accel_struct(
   ) {
     (Some(cmd), Some(pipe), Some(acc)) =>
       match pipe.kind {
+        Dx12PipeKind::Graphics(
+          _,
+          uniform_slots,
+          _,
+          texture_slots,
+          storage_slots,
+          accel_slots,
+          _,
+          _,
+          _,
+          _,
+        ) =>
+          if slot < 0 || slot >= accel_slots {
+            dx12_unsupported(cmd, "graphics accel struct slot \{slot}")
+          } else {
+            let root = uniform_slots + texture_slots * 2 + storage_slots + slot
+            let _ = cmd.commands.set_accel(root, acc.accel, compute=false)
+          }
         Dx12PipeKind::Compute(
           _,
           uniform_slots,
           storage_slots,
+          _,
           storage_image_slots,
           accel_slots,
           _,
@@ -1306,12 +1649,60 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_accel_struct(
               compute=true,
             )
           }
-        _ => dx12_unsupported(cmd, "accel structs in graphics passes")
+        _ => dx12_unsupported(cmd, "accel structs on mesh pipelines")
       }
     _ =>
       self.fail(
         "bind_accel_struct: unknown DX12 command, pipeline or accel id",
       )
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with command_buffer_set_viewport(
+  self,
+  cmd_id,
+  x,
+  y,
+  w,
+  h,
+) {
+  match self.cmds.get(cmd_id) {
+    Some(cmd) => {
+      let _ = cmd.commands.set_viewport(x, y, w, h, flip_y=true)
+    }
+    None => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with command_buffer_set_scissor(
+  self,
+  cmd_id,
+  x,
+  y,
+  w,
+  h,
+) {
+  match self.cmds.get(cmd_id) {
+    Some(cmd) => {
+      let _ = cmd.commands.set_scissor(x, y, w, h)
+    }
+    None => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with command_buffer_set_stencil_reference(
+  self,
+  cmd_id,
+  ref_val,
+) {
+  match self.cmds.get(cmd_id) {
+    Some(cmd) => {
+      let _ = cmd.commands.set_stencil_ref(ref_val)
+    }
+    None => ()
   }
 }
 
@@ -1326,7 +1717,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_push_constants_byt
   match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id)) {
     (Some(cmd), Some(pipe)) =>
       match pipe.kind {
-        Dx12PipeKind::Graphics(_, _, _, _, push_index, push_bytes) =>
+        Dx12PipeKind::Graphics(_, _, _, _, _, _, _, push_index, push_bytes, _) =>
           if push_bytes <= 0 {
             dx12_unsupported(cmd, "push constants on pipeline without push block")
           } else {
@@ -1336,7 +1727,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_push_constants_byt
               offset~,
             )
           }
-        Dx12PipeKind::Compute(_, _, _, _, _, push_index, push_bytes) =>
+        Dx12PipeKind::Compute(_, _, _, _, _, _, push_index, push_bytes) =>
           if push_bytes <= 0 {
             dx12_unsupported(cmd, "push constants on compute pipeline without push block")
           } else {
@@ -1364,13 +1755,13 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_push_constants_flo
   match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id)) {
     (Some(cmd), Some(pipe)) =>
       match pipe.kind {
-        Dx12PipeKind::Graphics(_, _, _, _, push_index, push_bytes) =>
+        Dx12PipeKind::Graphics(_, _, _, _, _, _, _, push_index, push_bytes, _) =>
           if push_bytes <= 0 {
             dx12_unsupported(cmd, "push constants on pipeline without push block")
           } else {
             let _ = cmd.commands.set_root_constants(push_index, data, offset~)
           }
-        Dx12PipeKind::Compute(_, _, _, _, _, push_index, push_bytes) =>
+        Dx12PipeKind::Compute(_, _, _, _, _, _, push_index, push_bytes) =>
           if push_bytes <= 0 {
             dx12_unsupported(cmd, "push constants on compute pipeline without push block")
           } else {
@@ -1396,11 +1787,10 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_draw(
 ) {
   match self.cmds.get(cmd_id) {
     Some(cmd) =>
-      match cmd.target {
-        Some(target) => {
-          let _ = cmd.commands.draw(target, vertices, instances~, flip_y=true)
-        }
-        None => dx12_unsupported(cmd, "draw without a bound render target")
+      if cmd.target is Some(_) || cmd.depth_active {
+        let _ = cmd.commands.draw_opt(cmd.target, vertices, instances~, flip_y=true)
+      } else {
+        dx12_unsupported(cmd, "draw without a bound render target")
       }
     None => ()
   }
@@ -1417,19 +1807,17 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_draw_instanced(
 ) {
   match self.cmds.get(cmd_id) {
     Some(cmd) =>
-      match cmd.target {
-        Some(target) => {
-          let _ = cmd.commands.draw_instanced(
-            target,
-            vertices,
-            instances~,
-            first_vertex~,
-            first_instance~,
-            flip_y=true,
-          )
-        }
-        None =>
-          dx12_unsupported(cmd, "draw_instanced without a bound render target")
+      if cmd.target is Some(_) || cmd.depth_active {
+        let _ = cmd.commands.draw_instanced_opt(
+          cmd.target,
+          vertices,
+          instances~,
+          first_vertex~,
+          first_instance~,
+          flip_y=true,
+        )
+      } else {
+        dx12_unsupported(cmd, "draw_instanced without a bound render target")
       }
     None => ()
   }
@@ -1459,20 +1847,18 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_draw_indexed_full(
 ) {
   match self.cmds.get(cmd_id) {
     Some(cmd) =>
-      match cmd.target {
-        Some(target) => {
-          let _ = cmd.commands.draw_indexed(
-            target,
-            indices,
-            instances~,
-            first_index~,
-            vertex_offset~,
-            first_instance~,
-            flip_y=true,
-          )
-        }
-        None =>
-          dx12_unsupported(cmd, "draw_indexed without a bound render target")
+      if cmd.target is Some(_) || cmd.depth_active {
+        let _ = cmd.commands.draw_indexed_opt(
+          cmd.target,
+          indices,
+          instances~,
+          first_index~,
+          vertex_offset~,
+          first_instance~,
+          flip_y=true,
+        )
+      } else {
+        dx12_unsupported(cmd, "draw_indexed without a bound render target")
       }
     None => ()
   }
@@ -1684,6 +2070,108 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_copy_buffer(
     }
     _ => ()
   }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with command_buffer_blit_texture(
+  self,
+  cmd_id,
+  src_id,
+  dst_id,
+  filter,
+) {
+  match (
+    self.cmds.get(cmd_id),
+    self.textures.get(src_id),
+    self.textures.get(dst_id),
+  ) {
+    (Some(cmd), Some(src), Some(dst)) => {
+      let linear = match filter {
+        @types.Filter::Linear => true
+        @types.Filter::Nearest => false
+      }
+      let _ = cmd.commands.blit(src.tex, dst.tex, linear~)
+    }
+    _ => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with command_buffer_blit_to_swapchain(
+  self,
+  cmd_id,
+  _sc_id,
+  src_id,
+) {
+  match (self.cmds.get(cmd_id), self.textures.get(src_id)) {
+    (Some(cmd), Some(src)) =>
+      match cmd.swapchain_target {
+        Some(target) => {
+          let _ = cmd.commands.blit(src.tex, target, linear=true)
+        }
+        None => dx12_unsupported(cmd, "blit_to_swapchain without a swapchain frame")
+      }
+    _ => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with command_buffer_transition_for_sampling(
+  self,
+  cmd_id,
+  tex_id,
+) {
+  match (self.cmds.get(cmd_id), self.textures.get(tex_id)) {
+    (Some(cmd), Some(tex)) => {
+      let st = if tex.is_depth {
+        @d3d12.ResourceState::DepthRead
+      } else {
+        @d3d12.ResourceState::ShaderResource
+      }
+      let _ = cmd.commands.transition(tex.tex, st)
+    }
+    _ => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with command_buffer_transition_for_compute(
+  self,
+  cmd_id,
+  tex_id,
+) {
+  match (self.cmds.get(cmd_id), self.textures.get(tex_id)) {
+    (Some(cmd), Some(tex)) => {
+      let _ = cmd.commands.transition(
+        tex.tex,
+        @d3d12.ResourceState::UnorderedAccess,
+      )
+    }
+    _ => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with command_buffer_barrier(
+  self,
+  cmd_id,
+) {
+  match self.cmds.get(cmd_id) {
+    Some(cmd) => {
+      let _ = cmd.commands.uav_barrier()
+    }
+    None => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with command_buffer_reset_timestamps(
+  _self,
+  _cmd_id,
+  _pool_id,
+) {
+  // D3D12 timestamp query heaps do not require an explicit reset before writing.
+  ()
 }
 
 ///|

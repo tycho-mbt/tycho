@@ -47,6 +47,38 @@ RHI_EXAMPLES = [
     "ui/gallery/native",
 ]
 
+DX12_RHI_EXAMPLES = [
+    "rhi/triangle/native",
+    "rhi/uniform/native",
+    "rhi/vertex/native",
+    "rhi/texture/native",
+    "rhi/depth/native",
+    "rhi/push-constant/native",
+    "rhi/msaa-offscreen/native",
+    "rhi/2d-vertices/native",
+    "rhi/window/native",
+    "rhi/sampler/native",
+    "rhi/compute/native",
+    "rhi/3d-cube/native",
+    "2d/svg-icons/native",
+    "2d/showcase/native",
+    "ui/touch-controls/native",
+    "ui/gallery/native",
+    "3d/hello/native",
+    "3d/textures/native",
+    "3d/msaa/native",
+    "3d/hdr-ibl/native",
+    "3d/shadow-atlas/native",
+    "3d/ssao/native",
+    "3d/taa/native",
+    "3d/skinning/native",
+    "3d/morph/native",
+    "3d/clearcoat/native",
+    "3d/transmission/native",
+    "3d/transparency/native",
+    "3d/showcase/native",
+]
+
 WORD_FAIL = re.compile(r"\bFAIL\b")
 WORD_SKIP = re.compile(r"\bSKIP\b")
 VACUOUS_OK = re.compile(r"OK — 0 |commands=0 ")
@@ -57,6 +89,12 @@ def discover_examples(root: pathlib.Path, mode: str) -> list[str]:
         return [
             name
             for name in RHI_EXAMPLES
+            if (root / "examples" / name / "moon.pkg").is_file()
+        ]
+    if mode == "dx12":
+        return [
+            name
+            for name in DX12_RHI_EXAMPLES
             if (root / "examples" / name / "moon.pkg").is_file()
         ]
     names = []
@@ -77,7 +115,7 @@ def main() -> int:
         "--build-dir",
         default="_build/native/debug/build/laplaceliu/tycho_examples",
     )
-    parser.add_argument("--mode", choices=("rhi", "all"), default="rhi")
+    parser.add_argument("--mode", choices=("rhi", "dx12", "all"), default="rhi")
     parser.add_argument("--backend", default="", help="Forward TYCHO_BACKEND=<name>")
     parser.add_argument("--skip", default="")
     parser.add_argument("--timeout", type=int, default=90)
