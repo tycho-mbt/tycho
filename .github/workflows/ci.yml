@@ -7,7 +7,6 @@ on:
 
 jobs:
   linux:
-    if: false # TEMP: macOS Metal iteration only — re-enable before final full CI check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -55,7 +54,6 @@ jobs:
         run: python3 ./tools/vulkan-coverage.py
 
   web:
-    if: false # TEMP: macOS Metal iteration only — re-enable before final full CI check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -86,7 +84,6 @@ jobs:
         run: python3 tools/check-gates.py
 
   windows:
-    if: false # TEMP: macOS Metal iteration only — re-enable before final full CI check
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
@@ -342,4 +339,4 @@ jobs:
         env:
           MTL_DEBUG_LAYER: "1"
           TYCHO_BACKEND: "metal"
-        run: python3 tools/run-ci-suite.py --mode metal --backend metal --require-pass 30
+        run: python3 tools/run-ci-suite.py --mode metal --backend metal --require-pass 36

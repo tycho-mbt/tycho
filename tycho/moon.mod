@@ -10,9 +10,9 @@ repository = "https://github.com/tycho-mbt/tycho"
 
 preferred_target = "native"
 
-description = "Tycho RHI — unified pure-MoonBit render hardware interface: Vulkan 1.3, Direct3D 12 and WebGPU (native + browser) drivers behind one virtual ABI; Metal seam planned"
+description = "Tycho RHI — unified pure-MoonBit render hardware interface: Vulkan 1.3, Direct3D 12, Metal, and WebGPU (native + browser) drivers behind one virtual ABI"
 
-keywords = [ "graphics", "rhi", "vulkan", "webgpu", "gpu", "tycho" ]
+keywords = [ "graphics", "rhi", "vulkan", "dx12", "metal", "webgpu", "gpu", "tycho" ]
 
 import {
   "laplaceliu/tycho_vulkan@0.9.0",
