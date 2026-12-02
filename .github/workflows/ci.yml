@@ -248,7 +248,7 @@ jobs:
               printf("device=%s registryID=%llu unified=%d lowPower=%d headless=%d\n",
                 dev.name.UTF8String, (unsigned long long)dev.registryID,
                 (int)dev.hasUnifiedMemory, (int)dev.isLowPower, (int)dev.isHeadless);
-              printf("argBufTier=%lu (1=Tier1,2=Tier2) d24s8=%d maxBuf=%llu rwTex=%lu\n",
+              printf("argBufTier=%lu (0=Tier1,1=Tier2) d24s8=%d maxBuf=%llu rwTex=%lu\n",
                 (unsigned long)dev.argumentBuffersSupport,
                 (int)dev.isDepth24Stencil8PixelFormatSupported,
                 (unsigned long long)dev.maxBufferLength,
@@ -278,13 +278,7 @@ jobs:
                 (int)[dev supportsCounterSampling:MTLCounterSamplingPointAtDrawBoundary],
                 (int)[dev supportsCounterSampling:MTLCounterSamplingPointAtBlitBoundary],
                 (int)[dev supportsCounterSampling:MTLCounterSamplingPointAtDispatchBoundary]);
-              MTLIndirectCommandBufferDescriptor *icbDesc = [MTLIndirectCommandBufferDescriptor new];
-              icbDesc.commandTypes = MTLIndirectCommandTypeDraw | MTLIndirectCommandTypeDrawIndexed;
-              icbDesc.inheritBuffers = YES;
-              icbDesc.inheritPipelineState = YES;
-              id<MTLIndirectCommandBuffer> icb = [dev newIndirectCommandBufferWithDescriptor:icbDesc maxCommandCount:4 options:MTLResourceStorageModeShared];
-              printf("icb=%d maxThreadsPerGroup=(%lu,%lu,%lu)\n",
-                icb != nil ? 1 : 0,
+              printf("maxThreadsPerGroup=(%lu,%lu,%lu)\n",
                 (unsigned long)dev.maxThreadsPerThreadgroup.width,
                 (unsigned long)dev.maxThreadsPerThreadgroup.height,
                 (unsigned long)dev.maxThreadsPerThreadgroup.depth);
