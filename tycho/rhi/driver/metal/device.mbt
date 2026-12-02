@@ -250,7 +250,7 @@ fn mtl_vertex_format_code(f : @types.VertexFormat) -> Int {
 
 // Parse first line `// TYCHO_MSL_META {"local_size":[x,y,z],"push":0|1,"ubos":[...],"ssbos":[...],"texs":[...],"rwtexs":[...],"accels":[...],"bindless":0|1}`.
 fn extract_first_line(words : FixedArray[UInt32]) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   let n = words.length()
   let limit = if n > 128 { 128 } else { n }
   for i = 0; i < limit; i = i + 1 {

@@ -1070,7 +1070,10 @@ MOONBIT_FFI_EXPORT uint64_t tycho_mtl_sampler_create(
   m_call1_ulong_void(sd, "setSAddressMode:", mtl_address_mode(addr_u));
   m_call1_ulong_void(sd, "setTAddressMode:", mtl_address_mode(addr_v));
   m_call1_ulong_void(sd, "setRAddressMode:", mtl_address_mode(addr_w));
-  m_call1_ulong_void(sd, "setBorderColor:", (unsigned long)(border_color >= 0 && border_color <= 2 ? border_color : 0));
+  int is_border = (addr_u == 3 || addr_v == 3 || addr_w == 3);
+  if (is_border) {
+    m_call1_ulong_void(sd, "setBorderColor:", (unsigned long)(border_color >= 0 && border_color <= 2 ? border_color : 0));
+  }
   unsigned long aniso = (unsigned long)(max_aniso >= 1.0f ? max_aniso : 1.0f);
   if (aniso > 16) aniso = 16;
   m_call1_ulong_void(sd, "setMaxAnisotropy:", aniso);
@@ -1079,8 +1082,12 @@ MOONBIT_FFI_EXPORT uint64_t tycho_mtl_sampler_create(
   if (compare_op >= 0 && compare_op <= 7) {
     m_call1_ulong_void(sd, "setCompareFunction:", (unsigned long)compare_op);
   }
-  // Crucial for Metal Argument Buffers (BindlessHeap)!
-  m_call1_bool_void(sd, "setSupportArgumentBuffers:", 1);
+  // Metal API Validation on Mac2/Paravirtual disallows supportArgumentBuffers=YES
+  // combined with non-transparent border colors; only enable it for samplers that
+  // can be encoded in BindlessHeap argument buffers.
+  if (!is_border && compare_op < 0) {
+    m_call1_bool_void(sd, "setSupportArgumentBuffers:", 1);
+  }
 
   void *smp = m_call1_ptr(d->dev, "newSamplerStateWithDescriptor:", sd);
   m_release(sd);

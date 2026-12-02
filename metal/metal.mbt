@@ -450,7 +450,7 @@ extern "c" fn mtl_cmd_write_timestamp_ffi(
 // ---------------------------------------------------------------------------
 
 fn ascii_bytes_to_string(buf : FixedArray[Byte], len : Int) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   for i = 0; i < len; i = i + 1 {
     let b = buf[i].to_int()
     if b == 0 {
