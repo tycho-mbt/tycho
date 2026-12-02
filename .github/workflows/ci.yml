@@ -43,7 +43,11 @@ jobs:
         run: python3 tools/check-gates.py
       - name: Run examples on lavapipe
         run: |
-          export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+          if [ -f /usr/share/vulkan/icd.d/lvp_icd.x86_64.json ]; then
+            export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+          else
+            export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json
+          fi
           xvfb-run -a python3 tools/run-ci-suite.py --mode all \
             --skip vulkan/slang,win32-interop,vulkan-interop --require-pass 60
       - name: Report Vulkan API coverage
