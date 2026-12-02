@@ -43,6 +43,7 @@ PIPELINES = {
     "path_cover": ("path_cover.vert", "path_cover.frag", 0),
     "path_stencil": ("path_stencil.vert", "path_stencil.frag", 0),
     "prim2d": ("prim2d.vert", "prim2d.frag", 3),
+    "prim2d_bindless": ("prim2d.vert", "prim2d_bindless.frag", 3),
 }
 
 # Per-pipeline binding plans, for shaders that already occupy binding numbers of
@@ -85,6 +86,15 @@ PLANS = {
         # only level there is.
         "sample_level0": True,
     },
+    # Same group 0 layout as prim2d, plus @group(1) binding_array<texture_2d<f32>>
+    # (@binding(0)) and binding_array<sampler> (@binding(1)) for wgpu-native.
+    "prim2d_bindless": {
+        "textures": [2, 3, 4],
+        "samplers": [5, 6, 7],
+        "push": 8,
+        "storage": [0, 1],
+        "sample_level0": True,
+    },
 }
 
 PUSH_BLOCK_RE = re.compile(
@@ -93,6 +103,9 @@ PUSH_BLOCK_RE = re.compile(
 )
 SAMPLER_DECL_RE = re.compile(
     r"layout\(set\s*=\s*(\d+),\s*binding\s*=\s*(\d+)\)\s*uniform\s+sampler2D\s+(\w+)\s*;"
+)
+BINDLESS_SAMPLER_DECL_RE = re.compile(
+    r"layout\(set\s*=\s*(\d+),\s*binding\s*=\s*(\d+)\)\s*uniform\s+sampler2D\s+(\w+)\s*\[\s*\]\s*;"
 )
 VEC4_RE = re.compile(r"^\s*vec4\s+\w+\s*;", re.M)
 
@@ -154,6 +167,28 @@ def rewrite(src: str, plan: dict, stage: str) -> tuple[str, str, int]:
 
 def rewrite_samplers(src: str, plan: dict, stage: str) -> str:
     if stage == "frag":
+        # Rewrite unsized bindless sampler2D arrays (`set = 1, binding = 0`) into
+        # paired texture2D[] (@binding(0)) + sampler[] (@binding(1)) arrays.
+        bindless_names = BINDLESS_SAMPLER_DECL_RE.findall(src)
+        for set_no, binding_no, name in bindless_names:
+            b_tex = int(binding_no)
+            b_samp = b_tex + 1
+            decl = (
+                f"layout(set = {set_no}, binding = {b_tex}) uniform texture2D {name}[];\n"
+                f"layout(set = {set_no}, binding = {b_samp}) uniform sampler {name}_sampler[];"
+            )
+            src = re.sub(
+                r"layout\(set\s*=\s*%s,\s*binding\s*=\s*%s\)\s*uniform\s+sampler2D\s+%s\s*\[\s*\]\s*;"
+                % (set_no, binding_no, name),
+                decl,
+                src,
+                count=1,
+            )
+            src = re.sub(
+                r"\btexture\(\s*%s\[([^\]]+)\]\s*," % name,
+                rf"texture(sampler2D({name}[\1], {name}_sampler[\1]),",
+                src,
+            )
         names = SAMPLER_DECL_RE.findall(src)
         for index, (set_no, _binding, name) in enumerate(names):
             if index >= len(plan["textures"]):
@@ -176,7 +211,7 @@ def rewrite_samplers(src: str, plan: dict, stage: str) -> str:
                 f"texture(sampler2D({name}, {name}_sampler),",
                 src,
             )
-        remaining = SAMPLER_DECL_RE.search(src)
+        remaining = SAMPLER_DECL_RE.search(src) or BINDLESS_SAMPLER_DECL_RE.search(src)
         if remaining:
             raise SystemExit(f"unrewritten combined sampler: {remaining.group(0)}")
     return src
@@ -220,7 +255,13 @@ def pin_sample_level(wgsl: str) -> str:
     return "".join(out)
 
 
-def to_wgsl(glslang: str, naga: str, source: str, suffix: str) -> str:
+def to_wgsl(
+    glslang: str,
+    naga: str,
+    source: str,
+    suffix: str,
+    extra_defines: tuple[str, ...] = (),
+) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         src_path = pathlib.Path(tmp) / f"shader{suffix}"
         spv_path = pathlib.Path(tmp) / "shader.spv"
@@ -228,28 +269,37 @@ def to_wgsl(glslang: str, naga: str, source: str, suffix: str) -> str:
         src_path.write_text(source, encoding="utf-8")
         # glslang prints the shader name on success; keep the tool quiet so only
         # the pipeline summary reaches the caller.
-        result = subprocess.run(
-            [
-                glslang,
-                "-V",
-                "--target-env",
-                "vulkan1.0",
-                # Lets a shader keep a Vulkan-only fast path and provide the
-                # uniform-control-flow form WebGPU requires; see `prim2d.frag`.
-                "-DTYCHO_WGSL",
-                str(src_path),
-                "-o",
-                str(spv_path),
-            ],
-            capture_output=True,
-            text=True,
-        )
+        cmd = [
+            glslang,
+            "-V",
+            "--target-env",
+            "vulkan1.0",
+            # Lets a shader keep a Vulkan-only fast path and provide the
+            # uniform-control-flow form WebGPU requires; see `prim2d.frag`.
+            "-DTYCHO_WGSL",
+            *extra_defines,
+            str(src_path),
+            "-o",
+            str(spv_path),
+        ]
+        result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode != 0:
-            raise SystemExit(f"glslangValidator failed for {src_path.name}:\n{result.stdout}")
+            raise SystemExit(
+                f"glslangValidator failed for {src_path.name}:\n{result.stdout}\n{result.stderr}"
+            )
         result = subprocess.run([naga, str(spv_path), str(wgsl_path)], capture_output=True, text=True)
         if result.returncode != 0:
             raise SystemExit(f"naga failed for {src_path.name}:\n{result.stderr}")
         return wgsl_path.read_text(encoding="utf-8")
+
+
+def validate_wgsl(naga: str, wgsl: str, label: str) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        wgsl_path = pathlib.Path(tmp) / "check.wgsl"
+        wgsl_path.write_text(wgsl, encoding="utf-8")
+        res = subprocess.run([naga, str(wgsl_path)], capture_output=True, text=True)
+        if res.returncode != 0:
+            raise SystemExit(f"naga WGSL validation failed for {label}:\n{res.stderr}\n--- WGSL ---\n{wgsl}")
 
 
 def moonbit_string(text: str) -> str:
@@ -258,10 +308,285 @@ def moonbit_string(text: str) -> str:
     return " +\n  ".join('"%s"' % part for part in parts)
 
 
+# ---------------------------------------------------------------------------
+# 3D shader pipeline (`--3d` -> `3d/shaders_wgsl.mbt`)
+#
+# Binding convention shared with `3d/shader_choice.mbt` (`BindingLayout {
+# texture_base: 0, sampler_base: 16, storage_base: 0, uniform_base: 0, push: 31 }`):
+#   - UBOs / SSBOs:  keep original GLSL binding B (0..11)
+#   - Textures:      keep original GLSL binding B (0..10)
+#   - Samplers:      B + 16 (16..26)
+#   - Push constants: @group(0) @binding(31)
+#   - Bindless heap: @group(1) @binding(0) binding_array<texture_2d<f32>>,
+#                    @group(1) @binding(1) binding_array<sampler>
+# ---------------------------------------------------------------------------
+
+SAMPLER_3D_RE = re.compile(
+    r"layout\(\s*(?:set\s*=\s*(\d+)\s*,\s*)?binding\s*=\s*(\d+)\s*\)\s*uniform\s+"
+    r"(sampler2DShadow|samplerCube|sampler2D)\s+(\w+)\s*;"
+)
+BINDLESS_3D_RE = re.compile(
+    r"layout\(\s*set\s*=\s*(\d+)\s*,\s*binding\s*=\s*(\d+)\s*\)\s*uniform\s+sampler2D\s+(\w+)\s*\[\s*\]\s*;"
+)
+SHADER_3D_VARIANTS: dict[str, list[tuple[tuple[str, ...], str | None]]] = {
+    "pbr.frag": [
+        ((), None),
+        (("-DTYCHO_NO_BINDLESS",), "wgsl_pbr_frag_nobindless"),
+        # WebGPU core has no hardware ray queries; emit an empty placeholder.
+        (("__SKIP__",), "wgsl_pbr_frag_rt"),
+        (("-DTYCHO_TRANSMISSION",), "wgsl_pbr_frag_transmission"),
+        (
+            ("-DTYCHO_TRANSMISSION", "-DTYCHO_NO_BINDLESS"),
+            "wgsl_pbr_frag_transmission_nobindless",
+        ),
+    ],
+}
+
+
+def rewrite_3d_glsl(src: str) -> tuple[str, list[str], list[str]]:
+    """Rewrite a 3D GLSL shader for SPIR-V -> WGSL conversion.
+    Returns (rewritten_glsl, depth_tex_names, shadow_tex_names)."""
+    # 0. WGSL storage buffers support `read` and `read_write`, not `write`-only.
+    src = re.sub(r"\bwriteonly\s+buffer\b", "buffer", src)
+    # 1. Push constants -> @group(0) @binding(31).
+    m = PUSH_BLOCK_RE.search(src)
+    if m:
+        block_name = m.group(1)
+        body = m.group("body")
+        instance = m.group(3)
+        src = (
+            src[: m.start()]
+            + f"layout(set = 0, binding = 31) uniform {block_name}Wgpu {{{body}}} {instance};\n"
+            + src[m.end() :]
+        )
+
+    # 2. Rewrite bindless sampler2D[] at set 1 -> texture2D[] @0 + sampler[] @1.
+    for set_no, binding_no, name in BINDLESS_3D_RE.findall(src):
+        b_tex = int(binding_no)
+        b_samp = b_tex + 1
+        decl = (
+            f"layout(set = {set_no}, binding = {b_tex}) uniform texture2D {name}[];\n"
+            f"layout(set = {set_no}, binding = {b_samp}) uniform sampler {name}_sampler[];"
+        )
+        src = re.sub(
+            r"layout\(\s*set\s*=\s*%s\s*,\s*binding\s*=\s*%s\s*\)\s*uniform\s+sampler2D\s+%s\s*\[\s*\]\s*;"
+            % (set_no, binding_no, name),
+            decl,
+            src,
+            count=1,
+        )
+        src = re.sub(
+            r"\btexture\(\s*%s\[([^\]]+)\]\s*," % name,
+            rf"texture(sampler2D({name}[\1], {name}_sampler[\1]),",
+            src,
+        )
+
+    # 3. Inline `sampler2DShadow smap` parameter in `sample_shadow_atlas` to use
+    #    global `uShadow0` directly. SPIR-V erases `samplerShadow` on function
+    #    parameters to plain `OpTypeSampler`, which breaks naga's depth-texture
+    #    and comparison-sampler inference.
+    shadow_params = re.findall(r"\bsampler2DShadow\s+(\w+)\b", src)
+    declared_shadow = {name for _, _, kind, name in SAMPLER_3D_RE.findall(src) if kind == "sampler2DShadow"}
+    for pname in sorted(set(shadow_params) - declared_shadow):
+        src = re.sub(
+            rf"\bsampler2DShadow\s+{re.escape(pname)}\s*,\s*",
+            "",
+            src,
+        )
+        src = re.sub(
+            rf"\btexture\(\s*{re.escape(pname)}\s*,",
+            "texture(sampler2DShadow(uShadow0, uShadow0_sampler),",
+            src,
+        )
+
+    # 4. Rewrite combined set-0 samplers (`sampler2D`, `samplerCube`, `sampler2DShadow`)
+    #    into texture @B and sampler @(B + 16).
+    depth_tex_names: list[str] = []
+    shadow_tex_names: list[str] = []
+    for set_no, binding_no, kind, name in SAMPLER_3D_RE.findall(src):
+        set_i = int(set_no) if set_no else 0
+        b_i = int(binding_no)
+        s_i = b_i + 16
+        if kind == "sampler2D":
+            tex_type, smp_type = "texture2D", "sampler"
+            if name == "uDepth":
+                depth_tex_names.append(name)
+        elif kind == "samplerCube":
+            tex_type, smp_type = "textureCube", "sampler"
+        else:
+            tex_type, smp_type = "texture2D", "samplerShadow"
+            shadow_tex_names.append(name)
+        decl = (
+            f"layout(set = {set_i}, binding = {b_i}) uniform {tex_type} {name};\n"
+            f"layout(set = {set_i}, binding = {s_i}) uniform {smp_type} {name}_sampler;"
+        )
+        src = re.sub(
+            r"layout\(\s*(?:set\s*=\s*\d+\s*,\s*)?binding\s*=\s*%s\s*\)\s*uniform\s+%s\s+%s\s*;"
+            % (binding_no, kind, name),
+            decl,
+            src,
+            count=1,
+        )
+        if kind == "sampler2DShadow":
+            # Direct texture() call or helper argument like sample_shadow_atlas(uShadow0, ...)
+            src = re.sub(
+                rf"\btexture\(\s*{re.escape(name)}\s*,",
+                f"texture(sampler2DShadow({name}, {name}_sampler),",
+                src,
+            )
+            src = re.sub(
+                rf"sample_shadow_atlas\(\s*{re.escape(name)}\s*,\s*",
+                "sample_shadow_atlas(",
+                src,
+            )
+        else:
+            for fn in ("texture", "textureLod", "textureSize"):
+                src = re.sub(
+                    rf"\b{fn}\(\s*{re.escape(name)}\s*,",
+                    f"{fn}({kind}({name}, {name}_sampler),",
+                    src,
+                )
+            src = re.sub(
+                rf"\btextureQueryLevels\(\s*{re.escape(name)}\s*\)",
+                f"textureQueryLevels({kind}({name}, {name}_sampler))",
+                src,
+            )
+
+    return src, depth_tex_names, shadow_tex_names
+
+
+def postprocess_3d_wgsl(
+    wgsl: str,
+    depth_tex_names: list[str],
+    shadow_tex_names: list[str],
+) -> str:
+    # 1. Convert implicit-derivative `textureSample` to `textureSampleLevel(..., 0.0)`
+    #    and `textureSampleCompare` to `textureSampleCompareLevel` so non-uniform
+    #    branches in PBR/SSAO/TAA pass WGSL uniformity analysis.
+    wgsl = pin_sample_level(wgsl)
+    wgsl = wgsl.replace("textureSampleCompare(", "textureSampleCompareLevel(")
+
+    # 1b. Ensure every `sampler2DShadow` (even unused ones like `uShadow1`) keeps
+    #     `texture_depth_2d` + `sampler_comparison` so WebGPU binds depth/comparison
+    #     views cleanly without sample-type mismatch.
+    for name in shadow_tex_names:
+        wgsl = re.sub(
+            rf"(var\s+{re.escape(name)}_*\s*:\s*)texture_2d<f32>",
+            r"\1texture_depth_2d",
+            wgsl,
+        )
+        wgsl = re.sub(
+            rf"(var\s+{re.escape(name)}_sampler_*\s*:\s*)sampler\b",
+            r"\1sampler_comparison",
+            wgsl,
+        )
+
+    # 2. Convert depth-buffer sampled textures (`uDepth` in ssao.frag / taa.frag)
+    #    from `texture_2d<f32>` to `texture_depth_2d` (WebGPU requires Depth32Float
+    #    textures to be declared as `texture_depth_2d` and sampled with integer lod 0).
+    for name in depth_tex_names:
+        wgsl = re.sub(
+            rf"(var\s+{re.escape(name)}\s*:\s*)texture_2d<f32>",
+            r"\1texture_depth_2d",
+            wgsl,
+        )
+        # Replace `textureSampleLevel(uDepth, uDepth_sampler, <expr>, 0.0)` with
+        # `vec4<f32>(textureSampleLevel(uDepth, uDepth_sampler, <expr>, 0), 0.0, 0.0, 1.0)`.
+        prefix = f"textureSampleLevel({name}, {name}_sampler,"
+        out = []
+        i = 0
+        while True:
+            j = wgsl.find(prefix, i)
+            if j < 0:
+                out.append(wgsl[i:])
+                break
+            open_idx = wgsl.find("(", j)
+            depth = 0
+            k = open_idx
+            while k < len(wgsl):
+                if wgsl[k] == "(":
+                    depth += 1
+                elif wgsl[k] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                k += 1
+            call_inner = wgsl[open_idx + 1 : k]
+            # Strip trailing `, 0.0` (or `, 0f`) float lod and replace with integer `0`.
+            last_comma = call_inner.rfind(",")
+            args_no_lod = call_inner[:last_comma]
+            out.append(wgsl[i:j])
+            out.append(
+                f"vec4<f32>(textureSampleLevel({args_no_lod}, 0), 0.0, 0.0, 1.0)"
+            )
+            i = k + 1
+        wgsl = "".join(out)
+    return wgsl
+
+
+def pack_wgsl_words(text: str) -> list[int]:
+    import struct
+    data = text.encode("utf-8")
+    rem = len(data) % 4
+    if rem != 0:
+        data += b"\x00" * (4 - rem)
+    return [w[0] for w in struct.iter_unpack("<I", data)]
+
+
+def format_mbt_words(ident: str, words: list[int]) -> list[str]:
+    lines = ["///|", f"let {ident} : FixedArray[UInt32] = ["]
+    for i in range(0, len(words), 8):
+        chunk = words[i : i + 8]
+        formatted = ", ".join(f"(0x{w:08X} : UInt32)" for w in chunk)
+        lines.append(f"  {formatted},")
+    lines.append("]")
+    lines.append("")
+    return lines
+
+
+def generate_3d(glslang: str, naga: str, src_dir: pathlib.Path, out_file: pathlib.Path) -> None:
+    lines = [
+        "// Generated by tools/gen-wgsl-shaders.py --3d — DO NOT EDIT.",
+        "// Embedded WGSL (UTF-8 zero-padded to 4-byte UInt32 words) for the 3D",
+        "// renderer on WebGPU (`wgpu-native` and `wgpu-js`).",
+        "",
+    ]
+    exts = {".vert", ".frag", ".comp"}
+    files = sorted(p for p in src_dir.iterdir() if p.is_file() and p.suffix in exts)
+    total = 0
+    for path in files:
+        variants = SHADER_3D_VARIANTS.get(path.name, [((), None)])
+        raw_src = path.read_text(encoding="utf-8")
+        for defines, custom_ident in variants:
+            ident = custom_ident or ("wgsl_" + path.name.replace(".", "_").replace("-", "_").lower())
+            if defines == ("__SKIP__",):
+                lines.extend(format_mbt_words(ident, []))
+                print(f"3d/{ident}: skipped (WebGPU has no hardware ray queries)")
+                total += 1
+                continue
+            rewritten, depth_names, shadow_names = rewrite_3d_glsl(raw_src)
+            wgsl = to_wgsl(glslang, naga, rewritten, path.suffix, extra_defines=defines)
+            wgsl = postprocess_3d_wgsl(wgsl, depth_names, shadow_names)
+            validate_wgsl(naga, wgsl, f"3d/{ident}")
+            words = pack_wgsl_words(wgsl)
+            lines.extend(format_mbt_words(ident, words))
+            print(f"3d/{ident}: {len(wgsl)} B WGSL ({len(words)} words)")
+            total += 1
+    out_file.write_text("\n".join(lines), encoding="utf-8")
+    print(f"Generated {out_file} ({total} shader variants)")
+
+
 def main() -> None:
     glslang = find_tool("glslangValidator")
     naga = find_tool("naga")
     root = pathlib.Path(__file__).resolve().parent.parent
+
+    if len(sys.argv) > 1 and sys.argv[1] == "--3d":
+        src_dir = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else root / "3d" / "shaders"
+        out_file = pathlib.Path(sys.argv[3]) if len(sys.argv) > 3 else root / "3d" / "shaders_wgsl.mbt"
+        generate_3d(glslang, naga, src_dir, out_file)
+        return
+
     src_dir = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else root / "2d" / "shaders"
     out_file = (
         pathlib.Path(sys.argv[2])

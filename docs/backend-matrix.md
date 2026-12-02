@@ -82,14 +82,14 @@ At L1.5, `tycho/rhi/driver/wgpu_common` (target-agnostic) owns all RHI ↔ WebGP
 |---|---|---|---|---|
 | `native` | `Vulkan` | `tycho/rhi/driver/vulkan` | Linux (X11/Wayland), Windows, macOS (MoltenVK), Android (NativeActivity, verified on emulator) | `verified` |
 | `native` | `Dx12` | `tycho/rhi/driver/dx12` | Windows (Hardware & WARP + D3D12 Debug Layer) | `verified` |
-| `native` | `WebGpu` | `tycho/rhi/driver/wgpu_native` | Linux, Windows, macOS (wgpu-native) | `compiles` |
+| `native` | `WebGpu` | `tycho/rhi/driver/wgpu_native` | Linux (Lavapipe / Vulkan), Windows, macOS (`wgpu-native v29.0.1.1`) | `verified` |
 | `native` | `Metal` | `tycho/rhi/driver/metal` | macOS (Apple Metal + `MTL_DEBUG_LAYER=1`), iOS (`CAMetalLayer` seam) | `verified` |
 | `js` | `WebGpu` | `tycho/rhi/driver/wgpu_js` | Browser (`navigator.gpu`) | `verified` |
 
-## 4. Platform & Native Backend Integration (Metal, iOS, Android)
+## 4. Platform & Native Backend Integration (Metal, WebGPU-native, iOS, Android)
 
-All upper-layer contracts needed for Metal, iOS, and Android are in place in `tycho/rhi/types` and `tycho/plat`:
-- `BackendKind::Metal` and `ShaderLanguage::Msl` (`tycho/rhi/types/types.mbt`)
+All upper-layer contracts needed for Metal, WebGPU-native, iOS, and Android are in place in `tycho/rhi/types` and `tycho/plat`:
+- `BackendKind::Metal`, `BackendKind::WebGpu`, `ShaderLanguage::Msl`, and `ShaderLanguage::Wgsl` (`tycho/rhi/types/types.mbt`)
 - `ExternalSurface` & `ExternalSurfaceKind` (`MetalLayer`, `AndroidNativeWindow`, `Win32`, `Xlib`, `Xcb`, `Wayland`, `WebCanvas`, `Headless`) on `SwapchainDesc.external_surface`
 - `@tycho_plat.Target` capability helpers (`supports_metal`, `supports_dx12`, `supports_webgpu`, `is_mobile`, `uses_external_surface`)
 - Mobile touch & host lifecycle events (`TouchDown`, `TouchMove`, `TouchUp`, `SurfaceCreated`, `SurfaceDestroyed`, `AppSuspended`, `AppResumed`) in `tycho/plat/input.mbt`
@@ -100,12 +100,18 @@ All upper-layer contracts needed for Metal, iOS, and Android are in place in `ty
 - **MSL shader pipeline**: `tools/gen-msl-shaders.py` (SPIR-V -> SPIRV-Cross `--msl --msl-version 20400 --flip-vert-y`) generates `2d/shaders_msl.mbt`, `3d/shaders_msl.mbt`, and all 12 unified `examples/rhi/*/shaders_msl.mbt` selected automatically when `device.shader_language() == ShaderLanguage::Msl`.
 - **CI verification**: Verified on `macos-15` (`Apple Paravirtual device`, `TYCHO_BACKEND=metal`, `MTL_DEBUG_LAYER=1`) via `python3 tools/run-ci-suite.py --mode metal --backend metal --require-pass 36` (36/36 passed, 0 validation errors, `2d/svg-icons` SSIM=0.9834).
 
-### 4.2 iOS Host Integration
+### 4.2 WebGPU-Native (`wgpu-native v29.0.1.1`) — IMPLEMENTED & VERIFIED
+- **L0 binding module**: `webgpu/` (`laplaceliu/tycho_webgpu/native`, `supported_targets = "native"`, `wgpu_stub.c`) runtime-loads `libwgpu_native.so` / `libwgpu_native.dylib` / `wgpu_native.dll` via `dlopen`/`LoadLibraryA` + `TYCHO_WGPU_LIB` (zero `cc-link-flags`; builds cleanly and returns `available() == false` when absent).
+- **Driver implementation**: `tycho/rhi/driver/wgpu_native` (`WgpuNativeDriver`) + `tycho/rhi/driver/wgpu_common` (pure-MoonBit WGSL `@group(0)` reflector & binding planner) implements full `RhiDriver`: real adapter limits & optional features (`TimestampQuery`, `IndirectFirstInstance`, `MultiDrawIndirectCount`, `TextureBindingArray`, `AddressModeClampToBorder`), buffer readback & copy, compute pipelines & storage resources, MRT & depth-only shadow passes, comparison shadow samplers & depth bias, cubemaps & mipmapped cubemaps, texture arrays & subregions, dynamic viewport/scissor/stencil ref, emulated 256 B push constants, fullscreen resampling blits, indirect & indirect-count draw, `BindlessHeap` (`@group(1)` `binding_array`), `Fence` (`wgpuQueueOnSubmittedWorkDone`), timestamp query pools, error scopes & uncaptured validation error accounting (`device_validation_errors() == 0`), and honest `supports_ray_query = false` / `device_raytracing_tier = 0`.
+- **WGSL shader pipeline**: `tools/gen-wgsl-shaders.py` (`glslangValidator` -> `naga`) generates `2d/shaders_wgsl.mbt` (including `prim2d_bindless`) and `--3d` generates `3d/shaders_wgsl.mbt` (all 29 3D shader variants), selected automatically by `3d/shader_choice.mbt` when `device.shader_language() == ShaderLanguage::Wgsl`.
+- **CI verification**: Verified on Linux Lavapipe (`wgpu-native v29.0.1.1`, `TYCHO_BACKEND=webgpu`) via `python3 tools/run-ci-suite.py --mode webgpu --backend webgpu --require-pass 36` (36/36 passed, 0 validation errors, `2d/svg-icons` SSIM=0.9833, `3d/gpu-driven` diff=0, `3d/brdf-fallback` diff=0).
+
+### 4.3 iOS Host Integration
 - Mobile hosts own the OS event loop (`UIApplication` / `CADisplayLink`).
 - Add `tycho/plat/backend/ios` (or host bridge) implementing `plat/backend` to forward UIKit touch/lifecycle events (`TouchDown`/`TouchMove`/`TouchUp`, `SurfaceCreated`/`SurfaceDestroyed`, `AppSuspended`/`AppResumed`) and expose the `CAMetalLayer*` handle via `ExternalSurface::metal_layer(ptr, w, h, scale)`.
 - `tycho/app` drives frames via host display-link callbacks instead of a blocking desktop `while !should_close()` loop.
 
-### 4.3 Android Host Integration — IMPLEMENTED (see `docs/android-design.md`)
+### 4.4 Android Host Integration — IMPLEMENTED (see `docs/android-design.md`)
 - `window/window_android.c` (NativeActivity + vendored `android_native_app_glue`) exports the desktop `tycho_win_*` ABI; `plat/backend/native` forwards unchanged, `tycho_window.Platform::Android` maps to `Os::Android` / `WindowSystem::Android` / `SurfaceKind::Android`. Lifecycle & touch arrive as the reserved `plat` events (codes 15–21).
 - `window/wsi` creates the surface via `vkCreateAndroidSurfaceKHR` (`VK_KHR_android_surface`), both for the managed path (`Window::new` adopts the host `ANativeWindow`) and for `ExternalSurfaceKind::AndroidNativeWindow` injection (`create_surface_from_handles`).
 - `vk_swapchain.mbt` recreates `VkSurfaceKHR` + `VkSwapchainKHR` on `SurfaceDestroyed` / `SurfaceCreated` while keeping the `VkDevice` and GPU resources alive (`surface_valid` / `owns_window`); `tycho/app` pauses on `AppSuspended` and resumes on `AppResumed`.
@@ -129,7 +135,7 @@ This checks:
 
 ## 6. Cross-Target Examples & Native/JS Image Parity (`laplaceliu/tycho_examples`)
 
-All cross-target examples (`2d/*`, `3d/*`, `ui/*`, `geometry/*`, `nurbs/*`, `general/3d-hud`, and the 12 unified cross-backend `rhi/*` scenes absorbing the former `examples/webgpu/*`) follow a uniform 3-package structure:
+All cross-target examples (`2d/*`, `3d/*`, `ui/*`, `geometry/*`, `nurbs/*`, `general/3d-hud`, and the 12 unified cross-backend `rhi/*` scenes) follow a uniform 3-package structure:
 - `examples/<cat>/<name>/`: target-agnostic `library` (`scene.mbt`, `pub async fn run()`, zero virtual overrides, zero L0 graphics/window API imports), driven by `examples/exwin` (`--backend`, `--screenshot`, `--window`, `--size`, `--frames`) and `examples/exwin_rhi` (`open_device`, `read_texture`, `select_shaders`, `next_frame_async` backed by `tycho/app`).
 - `examples/<cat>/<name>/native/`: thin `supported_targets = "native"` executable overriding `rhi/backend/native` + `plat/backend/native`.
 - `examples/<cat>/<name>/js/`: thin `supported_targets = "js"` executable overriding `rhi/backend/js` + `plat/backend/js`.
@@ -139,4 +145,4 @@ Both native (`--screenshot <path>`) and browser JS (`TYCHO_SCREENSHOT=/capture.p
 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json xvfb-run -a \
     python3 tools/verify-js-parity.py --all-runnable
 ```
-Note on `3d/*` and DX12 DXIL shaders: DXIL bytecode for `2d/` (`2d/shaders_dxil.mbt`), `3d/` (`3d/shaders_dxil.mbt`), and unified `examples/rhi/*` (`examples/rhi/*/shaders_dxil.mbt`) is generated reproducibly via `tools/gen-dxil-shaders.py` (SPIR-V -> SPIRV-Cross HLSL -> DXC SM 6.5) and verified end-to-end on Windows WARP + D3D12 Debug Layer CI (`tools/run-ci-suite.py --mode dx12`). All 29 `3d/*/js` targets compile cleanly with 0 errors and share the same `scene` + `native/` + `js/` split; browser WebGPU runtime execution for `3d/*` awaits generating `3d/shaders_wgsl.mbt`.
+Note on AOT shader pipelines: `2d/` and `3d/` ship reproducible AOT shader tables for all four backend languages — SPIR-V (`tools/gen-glsl-shaders.py`), DXIL (`tools/gen-dxil-shaders.py`), MSL 2.4 (`tools/gen-msl-shaders.py`), and WGSL (`tools/gen-wgsl-shaders.py` / `--3d`). All 36 unified examples (`smoke` + 12 `rhi/*` + 2 `2d/*` + 2 `ui/*` + 19 `3d/*`) are verified end-to-end across Vulkan, DX12 (Windows WARP), Metal (`macos-15`), and WebGPU-native (`wgpu-native v29.0.1.1`).

@@ -71,3 +71,55 @@ test "binding plan, mip resolution, and 256-byte row alignment" {
   assert_eq(aligned_bytes_per_row(64, 4), 256)
   assert_eq(aligned_bytes_per_row(65, 4), 512)
 }
+
+///|
+test "WGSL reflector parses group 0 resources and merges stages" {
+  let vs =
+    #|@group(0) @binding(0) var<uniform> frame : FrameUBO;
+    #|@group(0) @binding(1) var<storage, read> objects : array<Obj>;
+  let fs =
+    #|@group(0) @binding(0) var<uniform> frame : FrameUBO;
+    #|@group(0) @binding(4) var uShadow : texture_depth_2d;
+    #|@group(0) @binding(20) var uShadow_sampler : sampler_comparison;
+    #|@group(0) @binding(6) var uEnv : texture_cube<f32>;
+    #|@group(0) @binding(22) var uEnv_sampler : sampler;
+    #|@group(1) @binding(0) var uTextures : binding_array<texture_2d<f32>>;
+  let vb = reflect_wgsl_stage(vs, 1)
+  let fb = reflect_wgsl_stage(fs, 2)
+  let merged = merge_wgsl_bindings(vb, fb)
+  assert_eq(merged.length(), 6)
+  // binding 0 shared by vert + frag
+  assert_eq(merged[0].binding, 0)
+  assert_eq(merged[0].kind, 0)
+  assert_eq(merged[0].visibility, 3)
+  // binding 1 read-only storage
+  assert_eq(merged[1].binding, 1)
+  assert_eq(merged[1].kind, 1)
+  // binding 4 depth 2D
+  assert_eq(merged[2].binding, 4)
+  assert_eq(merged[2].kind, 7)
+  assert_eq(merged[2].extra, 0)
+  // binding 6 cube float
+  assert_eq(merged[3].binding, 6)
+  assert_eq(merged[3].kind, 6)
+  assert_eq(merged[3].extra, 2)
+  // binding 20 comparison sampler
+  assert_eq(merged[4].binding, 20)
+  assert_eq(merged[4].kind, 5)
+  // binding 22 filtering sampler
+  assert_eq(merged[5].binding, 22)
+  assert_eq(merged[5].kind, 3)
+  assert_true(wgsl_uses_group1(fs))
+  assert_false(wgsl_uses_group1(vs))
+  let cs =
+    #|@group(0) @binding(0) var<storage, read_write> outBuf : array<f32>;
+    #|@group(0) @binding(1) var outImg : texture_storage_2d<rgba8unorm, write>;
+    #|@compute @workgroup_size(8, 8, 1)
+    #|fn cs_main() {}
+  let cb = reflect_wgsl_stage(cs, 4)
+  assert_eq(cb.length(), 2)
+  assert_eq(cb[0].kind, 2)
+  assert_eq(cb[1].kind, 8)
+  assert_eq(cb[1].extra, 0)
+  assert_eq(wgsl_compute_entry_point(cs), "cs_main")
+}

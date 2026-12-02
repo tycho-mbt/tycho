@@ -40,8 +40,8 @@ platforms = ["linux", "windows", "macos"]
 rhi_impl = "tycho/rhi/backend/native"
 driver = "tycho/rhi/driver/wgpu_native"
 plat_impl = "tycho/plat/backend/native"
-status = "compiles"
-evidence = "Isolated WgpuNativeDriver over laplaceliu/tycho_webgpu/native + shared tycho/rhi/driver/wgpu_common (bind groups, uniforms, textures/samplers, emulated push constants, vertex/index buffers, swapchain depth/resize/readback, external surface seam); compiles & links cleanly, requires wgpu-native at runtime"
+status = "verified"
+evidence = "Isolated WgpuNativeDriver over laplaceliu/tycho_webgpu/native (runtime dlopen/LoadLibraryA of wgpu-native v29.0.1.1 via TYCHO_WGPU_LIB, zero cc-link-flags) + shared tycho/rhi/driver/wgpu_common (pure-MoonBit WGSL reflection, binding planner) verified on Linux Lavapipe CI (TYCHO_BACKEND=webgpu, 0 WebGPU validation errors): 36/36 passed via tools/run-ci-suite.py --mode webgpu — examples/webgpu/smoke (caps, compute, render, mipmaps, bindless, timestamps, error scope), webgpu/smoke, 12/12 unified examples/rhi/* (triangle, uniform, vertex, texture, depth, push-constant, sampler, compute, 2d-vertices, 3d-cube, msaa-offscreen, window), 2/2 examples/2d/* (2d/svg-icons SSIM=0.9833, 2d/showcase with bindless heap, mipmaps, stencil, blend modes, color filter, blur), 2/2 examples/ui/* (touch-controls, gallery), and 19/19 examples/3d/* (hello, textures, msaa, hdr-ibl, shadow-atlas, ssao, taa, skinning, morph, clearcoat, transmission, transparency, gpu-driven compute culling + indirect draw diff=0, ray-shadow honest capability fallback, custom-shader, debug-lines, point-shadow cubemap, brdf-fallback diff=0, showcase)"
 
 [[cell]]
 target = "native"

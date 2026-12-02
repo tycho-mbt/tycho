@@ -8,17 +8,20 @@ Unified pure-MoonBit Render Hardware Interface (RHI) built atop `laplaceliu/tych
 moon add laplaceliu/tycho
 ```
 
-No `cc-link-flags` are required. `laplaceliu/tycho_vulkan`, `laplaceliu/tycho_metal`, and `laplaceliu/tycho_window`
-resolve the Vulkan loader (`libvulkan.so.1` / `vulkan-1.dll` / `libvulkan.1.dylib` /
-`libMoltenVK.dylib`), Apple Metal (`Metal.framework` + `QuartzCore.framework`), and the OS
-windowing libraries (`libwayland-client`, `libX11`, `user32`, `AppKit` + `QuartzCore`) at
-runtime through `dlopen` / `LoadLibraryA`, so downstream `moon.pkg` files only need the imports.
+No `cc-link-flags` are required. `laplaceliu/tycho_vulkan`, `laplaceliu/tycho_metal`,
+`laplaceliu/tycho_webgpu`, and `laplaceliu/tycho_window` resolve the Vulkan loader
+(`libvulkan.so.1` / `vulkan-1.dll` / `libvulkan.1.dylib` / `libMoltenVK.dylib`), Apple Metal
+(`Metal.framework` + `QuartzCore.framework`), WebGPU (`libwgpu_native.so` / `libwgpu_native.dylib`
+/ `wgpu_native.dll` via `TYCHO_WGPU_LIB`), and the OS windowing libraries (`libwayland-client`,
+`libX11`, `user32`, `AppKit` + `QuartzCore`) at runtime through `dlopen` / `LoadLibraryA`, so
+downstream `moon.pkg` files only need the imports.
 
 Requirements: on Vulkan, a **1.3** loader + driver (`dynamicRendering` + `synchronization2`, or
 1.1/1.2 KHR fallbacks); on macOS Metal (`BackendKind::Metal`), built-in `Metal.framework` +
-`QuartzCore.framework`; on Windows DX12 (`BackendKind::Dx12`), built-in `d3d12.dll` + `dxgi.dll`.
-No Vulkan SDK, `-I`, `VULKAN_SDK`, or `-lvulkan` / `-lX11` / `-framework` dev package is needed
-at build time; the runtime libraries only have to be present at runtime.
+`QuartzCore.framework`; on Windows DX12 (`BackendKind::Dx12`), built-in `d3d12.dll` + `dxgi.dll`;
+on native WebGPU (`BackendKind::WebGpu`), `wgpu-native v29.0.1.1` (or Dawn) loadable via
+`TYCHO_WGPU_LIB`. No Vulkan SDK, `-I`, `VULKAN_SDK`, or `-lvulkan` / `-lX11` / `-framework` dev
+package is needed at build time; the runtime libraries only have to be present at runtime.
 
 ## Features (Vulkan 1.3 Backend)
 

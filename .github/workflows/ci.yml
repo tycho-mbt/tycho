@@ -37,6 +37,8 @@ jobs:
           moon test --target native 2d
           moon test --target native 3d
           moon test --target native ui
+          moon test --target native webgpu/types
+          moon test --target native tycho/rhi/driver/wgpu_common
       - name: Generated code is in sync
         run: python3 tools/codegen.py check
       - name: Examples stay pure MoonBit, layering contracts hold
@@ -50,6 +52,21 @@ jobs:
           fi
           xvfb-run -a python3 tools/run-ci-suite.py --mode all \
             --skip vulkan/slang,win32-interop,vulkan-interop --require-pass 60
+      - name: Run WebGPU-native (wgpu-native v29.0.1.1) RHI / 2D / UI / 3D suite on lavapipe
+        run: |
+          export PATH="$PWD/.toolchain:$HOME/.moon/bin:$PATH"
+          if [ -f /usr/share/vulkan/icd.d/lvp_icd.x86_64.json ]; then
+            export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+          else
+            export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json
+          fi
+          mkdir -p "$RUNNER_TEMP/wgpu-native"
+          curl -fsSL -o "$RUNNER_TEMP/wgpu-native.zip" \
+            https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
+          unzip -q -o "$RUNNER_TEMP/wgpu-native.zip" -d "$RUNNER_TEMP/wgpu-native"
+          export TYCHO_WGPU_LIB="$RUNNER_TEMP/wgpu-native/lib/libwgpu_native.so"
+          moon run --target native webgpu/smoke
+          xvfb-run -a python3 tools/run-ci-suite.py --mode webgpu --backend webgpu --require-pass 36
       - name: Report Vulkan API coverage
         run: python3 ./tools/vulkan-coverage.py
 
@@ -196,6 +213,8 @@ jobs:
           moon test --target native 2d
           moon test --target native 3d
           moon test --target native ui
+          moon test --target native webgpu/types
+          moon test --target native tycho/rhi/driver/wgpu_common
       - name: Static gates (examples purity, layering)
         shell: pwsh
         run: python tools/check-gates.py
@@ -228,6 +247,16 @@ jobs:
           # letting their hardware-first adapter choice depend on the image.
           TYCHO_DX12_WARP: "1"
         run: python tools/run-ci-suite.py --mode all --skip vulkan/slang,window/wayland --require-pass 70
+      - name: Run WebGPU-native (wgpu-native v29.0.1.1) suite on Windows
+        shell: pwsh
+        run: |
+          $wgpuZip = Join-Path $env:RUNNER_TEMP "wgpu-native-win.zip"
+          $wgpuDir = Join-Path $env:RUNNER_TEMP "wgpu-native-win"
+          Invoke-WebRequest -Uri "https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-windows-x86_64-msvc-release.zip" -OutFile $wgpuZip
+          Expand-Archive -Path $wgpuZip -DestinationPath $wgpuDir -Force
+          $env:TYCHO_WGPU_LIB = Join-Path $wgpuDir "lib\wgpu_native.dll"
+          moon run --target native webgpu/smoke
+          python tools/run-ci-suite.py --mode webgpu --backend webgpu --require-pass 36
 
   macos:
     runs-on: macos-15
@@ -331,6 +360,8 @@ jobs:
           moon test --target native 2d
           moon test --target native 3d
           moon test --target native ui
+          moon test --target native webgpu/types
+          moon test --target native tycho/rhi/driver/wgpu_common
       - name: Static gates (examples purity, layering)
         run: python3 tools/check-gates.py
       - name: Run RHI examples on MoltenVK
@@ -340,3 +371,18 @@ jobs:
           MTL_DEBUG_LAYER: "1"
           TYCHO_BACKEND: "metal"
         run: python3 tools/run-ci-suite.py --mode metal --backend metal --require-pass 36
+      - name: Run WebGPU-native (wgpu-native v29.0.1.1) RHI / 2D / UI / 3D suite on macOS Metal
+        run: |
+          ARCH="$(uname -m)"
+          if [ "$ARCH" = "arm64" ]; then
+            ASSET="wgpu-macos-aarch64-release.zip"
+          else
+            ASSET="wgpu-macos-x86_64-release.zip"
+          fi
+          mkdir -p "$RUNNER_TEMP/wgpu-native"
+          curl -fsSL -o "$RUNNER_TEMP/wgpu-native.zip" \
+            "https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/$ASSET"
+          unzip -q -o "$RUNNER_TEMP/wgpu-native.zip" -d "$RUNNER_TEMP/wgpu-native"
+          export TYCHO_WGPU_LIB="$RUNNER_TEMP/wgpu-native/lib/libwgpu_native.dylib"
+          moon run --target native webgpu/smoke
+          python3 tools/run-ci-suite.py --mode webgpu --backend webgpu --require-pass 36

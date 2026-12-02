@@ -1,4 +1,4 @@
-// Native WebGPU driver — swapchain, external-surface seam, and frame loop.
+// Native WebGPU driver — swapchain, external-surface seam, present_texture, and frame loop.
 
 fn WgpuNativeDriver::create_swapchain_impl(
   self : WgpuNativeDriver,
@@ -169,20 +169,7 @@ fn WgpuNativeDriver::begin_frame_commands_impl(
       return (0 : UInt64)
     }
   }
-  self.cmds.insert(
-    {
-      device: sc.device.device,
-      list: Some(list),
-      bound: None,
-      in_pass: false,
-      pending_uniforms: [],
-      pending_textures: [],
-      transient_buffers: [],
-      bind_group: None,
-      target: Some(target),
-      error: None,
-    },
-  )
+  self.cmds.insert(new_cmd_state(sc.device, list, Some(target)))
 }
 
 fn WgpuNativeDriver::begin_frame_impl(
@@ -214,18 +201,35 @@ fn WgpuNativeDriver::begin_frame_impl(
     Some(c) =>
       match c.target {
         Some(target) => {
-          let depth_att = match depth_tex {
-            Some(dt) => Some((dt, @types.LoadOp::Clear, (1.0 : Float)))
+          let att : @wgpu.ColorAttachmentDesc = {
+            texture: target,
+            resolve: None,
+            load_op: @wgpu.LoadOp::Clear,
+            store_op: @wgpu.StoreOp::Store,
+            r: sc.clear_color.r.to_double(),
+            g: sc.clear_color.g.to_double(),
+            b: sc.clear_color.b.to_double(),
+            a: sc.clear_color.a.to_double(),
+            mip_level: 0,
+            array_layer: 0,
+          }
+          let depth_att : @wgpu.DepthAttachmentDesc? = match depth_tex {
+            Some(dt) =>
+              Some(
+                {
+                  texture: dt,
+                  depth_load_op: @wgpu.LoadOp::Clear,
+                  depth_store_op: @wgpu.StoreOp::Store,
+                  depth_clear: 1.0,
+                  stencil_load_op: @wgpu.LoadOp::Clear,
+                  stencil_store_op: @wgpu.StoreOp::Discard,
+                  stencil_clear: 0,
+                  mip_level: 0,
+                },
+              )
             None => None
           }
-          if !self.begin_pass_on(
-            c,
-            target,
-            @types.LoadOp::Clear,
-            sc.clear_color,
-            depth_att,
-            None,
-          ) {
+          if !self.begin_pass_ex_impl(c, [att], depth_att) {
             return (0 : UInt64)
           }
         }
@@ -258,22 +262,25 @@ fn WgpuNativeDriver::end_frame_impl(
       return (-1 : Int32)
     }
   }
-  let code = self.finish_commands_impl(c)
+  let code = self.finish_commands_impl(c, (0 : UInt64))
   if code != 0 {
     target.destroy()
     return code
   }
   if sc.enable_readback {
-    let px = self.readback_texture_impl(
+    let px = self.readback_texture_mip_impl(
       {
         tex: target,
         device: sc.device.device,
         width: sc.width,
         height: sc.height,
+        layers: 1,
+        mip_levels: 1,
         format: sc.format,
         is_depth: false,
         samples: 1,
       },
+      0,
     )
     sc.pixels = px
   }
@@ -287,6 +294,33 @@ fn WgpuNativeDriver::end_frame_impl(
       (-1 : Int32)
     }
   }
+}
+
+fn WgpuNativeDriver::present_texture_impl(
+  self : WgpuNativeDriver,
+  sc : WgpuSwapState,
+  tex : WgpuTextureState,
+) -> Int32 {
+  let cmd_id = self.begin_frame_commands_impl(sc)
+  if cmd_id == (0 : UInt64) {
+    return (-1 : Int32)
+  }
+  match self.cmds.get(cmd_id) {
+    Some(c) =>
+      match c.target {
+        Some(target) =>
+          self.blit_resample_impl(
+            c,
+            tex.tex,
+            target,
+            sc.format,
+            @types.Filter::Linear,
+          )
+        None => cmd_record_error(c, "present_texture: no back buffer acquired")
+      }
+    None => return (-1 : Int32)
+  }
+  self.end_frame_impl(sc, cmd_id)
 }
 
 fn WgpuNativeDriver::sync_size_impl(
