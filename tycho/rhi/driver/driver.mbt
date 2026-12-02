@@ -875,8 +875,8 @@ impl RhiDriver with command_buffer_draw_indirect(
   self,
   _cmd,
   _buf,
-  _off,
   _cnt,
+  _off,
   _stride,
 ) {
   self.set_error("\{self.name()}: draw_indirect is not supported")
@@ -886,8 +886,8 @@ impl RhiDriver with command_buffer_draw_indexed_indirect(
   self,
   _cmd,
   _buf,
-  _off,
   _cnt,
+  _off,
   _stride,
 ) {
   self.set_error("\{self.name()}: draw_indexed_indirect is not supported")
@@ -898,9 +898,9 @@ impl RhiDriver with command_buffer_draw_indirect_count(
   _cmd,
   _buf,
   _cnt_buf,
+  _max,
   _off,
   _cnt_off,
-  _max,
   _stride,
 ) {
   self.set_error("\{self.name()}: draw_indirect_count is not supported")
@@ -911,9 +911,9 @@ impl RhiDriver with command_buffer_draw_indexed_indirect_count(
   _cmd,
   _buf,
   _cnt_buf,
+  _max,
   _off,
   _cnt_off,
-  _max,
   _stride,
 ) {
   self.set_error("\{self.name()}: draw_indexed_indirect_count is not supported")

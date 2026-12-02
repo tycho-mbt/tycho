@@ -284,6 +284,80 @@ pub impl @driver.RhiDriver for Dx12Driver with swapchain_is_mouse_down(
 }
 
 ///|
+pub impl @driver.RhiDriver for Dx12Driver with swapchain_set_cursor_mode(
+  self,
+  id,
+  mode,
+) {
+  match self.swaps.get(id) {
+    Some(sc) =>
+      if sc.window != (0 : UInt64) {
+        let wm = match mode {
+          @tycho_plat.CursorMode::Normal => @win.CursorMode::Normal
+          @tycho_plat.CursorMode::Hidden => @win.CursorMode::Hidden
+          @tycho_plat.CursorMode::Locked => @win.CursorMode::Locked
+        }
+        @win.set_cursor_mode(sc.window, wm)
+      }
+    None => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with swapchain_set_cursor_shape(
+  self,
+  id,
+  shape,
+) {
+  match self.swaps.get(id) {
+    Some(sc) =>
+      if sc.window != (0 : UInt64) {
+        let ws = match shape {
+          @tycho_plat.CursorShape::Default => @win.CursorShape::Default
+          @tycho_plat.CursorShape::Pointer => @win.CursorShape::Pointer
+          @tycho_plat.CursorShape::IBeam => @win.CursorShape::IBeam
+          @tycho_plat.CursorShape::Crosshair => @win.CursorShape::Crosshair
+          @tycho_plat.CursorShape::HResize => @win.CursorShape::HResize
+          @tycho_plat.CursorShape::VResize => @win.CursorShape::VResize
+        }
+        @win.set_cursor_shape(sc.window, ws)
+      }
+    None => ()
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with swapchain_clipboard_text(
+  self,
+  id,
+) {
+  match self.swaps.get(id) {
+    Some(sc) =>
+      if sc.window != (0 : UInt64) {
+        @win.clipboard_text(sc.window)
+      } else {
+        ""
+      }
+    None => ""
+  }
+}
+
+///|
+pub impl @driver.RhiDriver for Dx12Driver with swapchain_set_clipboard_text(
+  self,
+  id,
+  text,
+) {
+  match self.swaps.get(id) {
+    Some(sc) =>
+      if sc.window != (0 : UInt64) {
+        @win.set_clipboard_text(sc.window, text)
+      }
+    None => ()
+  }
+}
+
+///|
 pub impl @driver.RhiDriver for Dx12Driver with swapchain_window(self, id) {
   match self.swaps.get(id) {
     Some(sc) => sc.window
@@ -417,7 +491,7 @@ pub impl @driver.RhiDriver for Dx12Driver with device_create_buffer_usage(
   location,
 ) {
   match self.devices.get(dev_id) {
-    Some(state) => self.create_buffer_impl(state, size, usage, location)
+    Some(state) => self.create_buffer_impl(dev_id, state, size, usage, location)
     None => {
       self.fail("create_buffer_usage: unknown DX12 device id")
       (0 : UInt64)
@@ -428,7 +502,21 @@ pub impl @driver.RhiDriver for Dx12Driver with device_create_buffer_usage(
 ///|
 pub impl @driver.RhiDriver for Dx12Driver with buffer_destroy(self, id) {
   match self.buffers.remove(id) {
-    Some(b) => b.buffer.destroy()
+    Some(b) => {
+      b.buffer.destroy()
+      match b.placed_offset {
+        Some(offset) =>
+          match self.devices.get(b.dev_id) {
+            Some(state) =>
+              match state.buffers {
+                Some(pool) => pool.pool.free(offset, b.size.to_uint64())
+                None => ()
+              }
+            None => ()
+          }
+        None => ()
+      }
+    }
     None => ()
   }
 }
@@ -699,7 +787,8 @@ pub impl @driver.RhiDriver for Dx12Driver with device_create_compute_pipeline(
         state,
         cs,
         uniform_slots,
-        storage_slots + storage_image_slots,
+        storage_slots,
+        storage_image_slots,
         accel_slots,
         push_constant_size,
       )
@@ -732,7 +821,7 @@ pub impl @driver.RhiDriver for Dx12Driver with pipeline_destroy(self, id) {
       match p.kind {
         Dx12PipeKind::Graphics(g, _, _, _, _, _) => g.destroy()
         Dx12PipeKind::Mesh(m) => m.destroy()
-        Dx12PipeKind::Compute(c, _, _, _, _, _) => c.destroy()
+        Dx12PipeKind::Compute(c, _, _, _, _, _, _) => c.destroy()
       }
     None => ()
   }
@@ -973,7 +1062,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_pipeline(
         Dx12PipeKind::Graphics(g, _, _, _, _, _) =>
           cmd.commands.set_pipeline(g)
         Dx12PipeKind::Mesh(m) => cmd.commands.set_mesh_pipeline(m)
-        Dx12PipeKind::Compute(c, _, _, _, _, _) =>
+        Dx12PipeKind::Compute(c, _, _, _, _, _, _) =>
           cmd.commands.set_compute_pipeline(c)
       }
       cmd.bound = Some(pipe)
@@ -1056,13 +1145,15 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_uniform(
     self.buffers.get(buf_id),
   ) {
     (Some(cmd), Some(pipe), Some(buf)) => {
-      let uniform_slots = match pipe.kind {
-        Dx12PipeKind::Graphics(_, u, _, _, _, _) => u
-        Dx12PipeKind::Compute(_, u, _, _, _, _) => u
-        Dx12PipeKind::Mesh(_) => 0
+      let (uniform_slots, is_compute) = match pipe.kind {
+        Dx12PipeKind::Graphics(_, u, _, _, _, _) => (u, false)
+        Dx12PipeKind::Compute(_, u, _, _, _, _, _) => (u, true)
+        Dx12PipeKind::Mesh(_) => (0, false)
       }
       if slot < 0 || slot >= uniform_slots || offset + 16 > buf.size {
         dx12_unsupported(cmd, "uniform slot out of range")
+      } else if is_compute {
+        let _ = cmd.commands.set_compute_cbv(slot, buf.buffer, offset~)
       } else {
         let _ = cmd.commands.set_cbv(slot, buf.buffer, offset~)
       }
@@ -1117,7 +1208,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_storage(
   pipe_id,
   slot,
   buf_id,
-  _offset,
+  offset,
   _size,
 ) {
   match (
@@ -1127,11 +1218,13 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_storage(
   ) {
     (Some(cmd), Some(pipe), Some(buf)) =>
       match pipe.kind {
-        Dx12PipeKind::Compute(_, uniform_slots, _, _, _, _) =>
-          if !buf.storage || slot != 0 {
+        Dx12PipeKind::Compute(_, uniform_slots, storage_slots, _, _, _, _) =>
+          if !buf.storage || slot < 0 || slot >= storage_slots {
             dx12_unsupported(cmd, "storage buffer slot \{slot}")
+          } else if offset != 0 {
+            dx12_unsupported(cmd, "non-zero storage buffer offset (\{offset})")
           } else {
-            let _ = cmd.commands.set_buffer_uav(uniform_slots, buf.buffer)
+            let _ = cmd.commands.set_buffer_uav(uniform_slots + slot, buf.buffer)
           }
         _ => dx12_unsupported(cmd, "storage buffers in graphics passes")
       }
@@ -1154,11 +1247,22 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_storage_image
   ) {
     (Some(cmd), Some(pipe), Some(tex)) =>
       match pipe.kind {
-        Dx12PipeKind::Compute(_, uniform_slots, uav_slots, _, _, _) =>
-          if slot < 0 || slot >= uav_slots {
+        Dx12PipeKind::Compute(
+          _,
+          uniform_slots,
+          storage_slots,
+          storage_image_slots,
+          _,
+          _,
+          _,
+        ) =>
+          if slot < 0 || slot >= storage_image_slots {
             dx12_unsupported(cmd, "storage image slot \{slot}")
           } else {
-            let _ = cmd.commands.set_uav(uniform_slots, tex.tex)
+            let _ = cmd.commands.set_uav(
+              uniform_slots + storage_slots + slot,
+              tex.tex,
+            )
           }
         _ => dx12_unsupported(cmd, "storage images in graphics passes")
       }
@@ -1184,12 +1288,20 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_bind_accel_struct(
   ) {
     (Some(cmd), Some(pipe), Some(acc)) =>
       match pipe.kind {
-        Dx12PipeKind::Compute(_, uniform_slots, uav_slots, accel_slots, _, _) =>
+        Dx12PipeKind::Compute(
+          _,
+          uniform_slots,
+          storage_slots,
+          storage_image_slots,
+          accel_slots,
+          _,
+          _,
+        ) =>
           if slot < 0 || slot >= accel_slots {
             dx12_unsupported(cmd, "accel struct slot \{slot}")
           } else {
             let _ = cmd.commands.set_accel(
-              uniform_slots + uav_slots + slot,
+              uniform_slots + storage_slots + storage_image_slots + slot,
               acc.accel,
               compute=true,
             )
@@ -1209,7 +1321,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_push_constants_byt
   cmd_id,
   pipe_id,
   data,
-  _offset,
+  offset,
 ) {
   match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id)) {
     (Some(cmd), Some(pipe)) =>
@@ -1218,14 +1330,20 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_push_constants_byt
           if push_bytes <= 0 {
             dx12_unsupported(cmd, "push constants on pipeline without push block")
           } else {
-            let _ = cmd.commands.set_root_constants_bytes(push_index, data)
+            let _ = cmd.commands.set_root_constants_bytes(
+              push_index,
+              data,
+              offset~,
+            )
           }
-        Dx12PipeKind::Compute(_, _, _, _, push_index, push_bytes) =>
+        Dx12PipeKind::Compute(_, _, _, _, _, push_index, push_bytes) =>
           if push_bytes <= 0 {
             dx12_unsupported(cmd, "push constants on compute pipeline without push block")
           } else {
             let _ = cmd.commands.set_compute_root_constants_bytes(
-              push_index, data,
+              push_index,
+              data,
+              offset~,
             )
           }
         Dx12PipeKind::Mesh(_) =>
@@ -1241,7 +1359,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_push_constants_flo
   cmd_id,
   pipe_id,
   data,
-  _offset,
+  offset,
 ) {
   match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id)) {
     (Some(cmd), Some(pipe)) =>
@@ -1250,13 +1368,17 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_push_constants_flo
           if push_bytes <= 0 {
             dx12_unsupported(cmd, "push constants on pipeline without push block")
           } else {
-            let _ = cmd.commands.set_root_constants(push_index, data)
+            let _ = cmd.commands.set_root_constants(push_index, data, offset~)
           }
-        Dx12PipeKind::Compute(_, _, _, _, push_index, push_bytes) =>
+        Dx12PipeKind::Compute(_, _, _, _, _, push_index, push_bytes) =>
           if push_bytes <= 0 {
             dx12_unsupported(cmd, "push constants on compute pipeline without push block")
           } else {
-            let _ = cmd.commands.set_compute_root_constants(push_index, data)
+            let _ = cmd.commands.set_compute_root_constants(
+              push_index,
+              data,
+              offset~,
+            )
           }
         Dx12PipeKind::Mesh(_) =>
           dx12_unsupported(cmd, "push constants on mesh pipeline")
@@ -1290,10 +1412,27 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_draw_instanced(
   cmd_id,
   vertices,
   instances,
-  _first_vertex,
-  _first_instance,
+  first_vertex,
+  first_instance,
 ) {
-  @driver.RhiDriver::command_buffer_draw(self, cmd_id, vertices, instances)
+  match self.cmds.get(cmd_id) {
+    Some(cmd) =>
+      match cmd.target {
+        Some(target) => {
+          let _ = cmd.commands.draw_instanced(
+            target,
+            vertices,
+            instances~,
+            first_vertex~,
+            first_instance~,
+            flip_y=true,
+          )
+        }
+        None =>
+          dx12_unsupported(cmd, "draw_instanced without a bound render target")
+      }
+    None => ()
+  }
 }
 
 ///|
@@ -1316,7 +1455,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_draw_indexed_full(
   instances,
   first_index,
   vertex_offset,
-  _first_instance,
+  first_instance,
 ) {
   match self.cmds.get(cmd_id) {
     Some(cmd) =>
@@ -1328,6 +1467,7 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_draw_indexed_full(
             instances~,
             first_index~,
             vertex_offset~,
+            first_instance~,
             flip_y=true,
           )
         }
@@ -1343,8 +1483,8 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_draw_indirect(
   self,
   cmd_id,
   buf_id,
-  offset,
   draw_count,
+  offset,
   stride,
 ) {
   match (self.cmds.get(cmd_id), self.buffers.get(buf_id)) {
@@ -1366,8 +1506,8 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_draw_indexed_indir
   self,
   cmd_id,
   buf_id,
-  offset,
   draw_count,
+  offset,
   stride,
 ) {
   match (self.cmds.get(cmd_id), self.buffers.get(buf_id)) {
@@ -1390,9 +1530,9 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_draw_indirect_coun
   cmd_id,
   buf_id,
   cnt_id,
+  max_draws,
   offset,
   cnt_off,
-  max_draws,
   stride,
 ) {
   match (
@@ -1421,9 +1561,9 @@ pub impl @driver.RhiDriver for Dx12Driver with command_buffer_draw_indexed_indir
   cmd_id,
   buf_id,
   cnt_id,
+  max_draws,
   offset,
   cnt_off,
-  max_draws,
   stride,
 ) {
   match (

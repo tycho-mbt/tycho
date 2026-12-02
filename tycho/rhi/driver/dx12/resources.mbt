@@ -24,6 +24,7 @@ fn pack_uint16_le(data : FixedArray[UInt16], count : Int) -> Bytes {
 
 fn Dx12Driver::create_buffer_impl(
   self : Dx12Driver,
+  dev_id : UInt64,
   state : Dx12DeviceState,
   size : Int,
   usage : @types.BufferUsage,
@@ -55,20 +56,36 @@ fn Dx12Driver::create_buffer_impl(
   if is_storage {
     return match @d3d12.Buffer::create_storage(state.device, size) {
       Some(b) =>
-        self.buffers.insert({ device: state.device, buffer: b, size, storage: true })
+        self.buffers.insert(
+          {
+            dev_id,
+            device: state.device,
+            buffer: b,
+            size,
+            storage: true,
+            placed_offset: None,
+          },
+        )
       None => {
         self.fail("DX12 storage buffer allocation failed")
         (0 : UInt64)
       }
     }
   }
-  match dx12_buffer_place(state, size) {
+  match dx12_buffer_place(dev_id, state, size) {
     Some(placed) => self.buffers.insert(placed)
     None =>
       match @d3d12.Buffer::create(state.device, size) {
         Some(b) =>
           self.buffers.insert(
-            { device: state.device, buffer: b, size, storage: false },
+            {
+              dev_id,
+              device: state.device,
+              buffer: b,
+              size,
+              storage: false,
+              placed_offset: None,
+            },
           )
         None => {
           self.fail("DX12 upload buffer allocation failed")
@@ -318,10 +335,12 @@ fn Dx12Driver::create_compute_pipeline_impl(
   state : Dx12DeviceState,
   cs : FixedArray[UInt32],
   uniform_slots : Int,
-  uav_slots : Int,
+  storage_slots : Int,
+  storage_image_slots : Int,
   accel_slots : Int,
   push_bytes : Int,
 ) -> UInt64 {
+  let uav_slots = storage_slots + storage_image_slots
   match @d3d12.ComputePipeline::create(
     state.device,
     cs,
@@ -332,13 +351,14 @@ fn Dx12Driver::create_compute_pipeline_impl(
     push_bytes~,
   ) {
     Some(pipe) => {
-      let push_index = uniform_slots + (if uav_slots > 0 { 1 } else { 0 })
+      let push_index = uniform_slots + uav_slots + accel_slots
       self.pipelines.insert(
         {
           kind: Dx12PipeKind::Compute(
             pipe,
             uniform_slots,
-            uav_slots,
+            storage_slots,
+            storage_image_slots,
             accel_slots,
             push_index,
             push_bytes,

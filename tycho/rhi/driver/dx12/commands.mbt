@@ -19,7 +19,8 @@ fn dx12_indirect(
     @d3d12.IndirectKind::DrawIndexed => 20
     @d3d12.IndirectKind::Dispatch => 12
   }
-  if stride != native {
+  let eff_stride = if stride <= 0 { native } else { stride }
+  if eff_stride != native {
     dx12_unsupported(
       cmd,
       "an indirect argument stride of \{stride} bytes (D3D12 fixes it at \{native})",
@@ -77,7 +78,8 @@ fn dx12_indirect_counted(
     @d3d12.IndirectKind::DrawIndexed => 20
     @d3d12.IndirectKind::Dispatch => 12
   }
-  if stride != native {
+  let eff_stride = if stride <= 0 { native } else { stride }
+  if eff_stride != native {
     dx12_unsupported(
       cmd,
       "an indirect argument stride of \{stride} bytes (D3D12 fixes it at \{native})",

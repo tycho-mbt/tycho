@@ -17,7 +17,8 @@ priv struct Dx12DeviceState {
 priv enum Dx12PipeKind {
   Graphics(@d3d12.Pipeline, Int, FixedArray[Int], Int, Int, Int)
   Mesh(@d3d12.MeshPipeline)
-  Compute(@d3d12.ComputePipeline, Int, Int, Int, Int, Int)
+  // (pipe, uniform_slots, storage_slots, storage_image_slots, accel_slots, push_index, push_bytes)
+  Compute(@d3d12.ComputePipeline, Int, Int, Int, Int, Int, Int)
 }
 
 priv struct Dx12PipelineState {
@@ -25,10 +26,12 @@ priv struct Dx12PipelineState {
 }
 
 priv struct Dx12BufferState {
+  dev_id : UInt64
   device : @d3d12.Device
   buffer : @d3d12.Buffer
   size : Int
   storage : Bool
+  placed_offset : UInt64?
 }
 
 priv struct Dx12TextureState {
@@ -48,7 +51,7 @@ priv struct Dx12SwapchainState {
   device : @d3d12.Device
   swapchain : @d3d12.Swapchain
   commands : @d3d12.CommandList
-  readback : @d3d12.Readback
+  mut readback : @d3d12.Readback
   /// `0` when wrapping an externally owned HWND (`SwapchainDesc.external_surface`).
   window : UInt64
   mut width : Int
@@ -264,7 +267,11 @@ fn dx12_buffer_pool_ensure(state : Dx12DeviceState) -> Dx12BufferPool? {
   }
 }
 
-fn dx12_buffer_place(state : Dx12DeviceState, size : Int) -> Dx12BufferState? {
+fn dx12_buffer_place(
+  dev_id : UInt64,
+  state : Dx12DeviceState,
+  size : Int,
+) -> Dx12BufferState? {
   match dx12_buffer_pool_ensure(state) {
     None => None
     Some(pool) =>
@@ -273,7 +280,16 @@ fn dx12_buffer_place(state : Dx12DeviceState, size : Int) -> Dx12BufferState? {
         Some(offset) =>
           match @d3d12.Buffer::place(pool.heap, offset.to_int(), size) {
             Some(buffer) =>
-              Some({ device: state.device, buffer, size, storage: false })
+              Some(
+                {
+                  dev_id,
+                  device: state.device,
+                  buffer,
+                  size,
+                  storage: false,
+                  placed_offset: Some(offset),
+                },
+              )
             None => {
               pool.pool.free(offset, size.to_uint64())
               None

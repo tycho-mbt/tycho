@@ -150,6 +150,9 @@ fn Dx12Driver::end_frame_impl(
     }
     None => ok = false
   }
+  for pool in cmd.ts_pools {
+    let _ = pool.resolve(cmd.commands)
+  }
   ok = ok && cmd.commands.execute_wait(sc.device)
   match cmd.target {
     Some(target) => if cmd.owned_target { target.destroy() }
@@ -183,6 +186,16 @@ fn Dx12Driver::sync_size_impl(
   if !sc.swapchain.resize(sc.device, w, h) {
     self.fail("DX12 swapchain resize failed")
     return (-1 : Int32)
+  }
+  match @d3d12.Readback::create(sc.device, w, h) {
+    Some(new_rb) => {
+      sc.readback.destroy()
+      sc.readback = new_rb
+    }
+    None => {
+      self.fail("DX12 readback resize allocation failed")
+      return (-1 : Int32)
+    }
   }
   sc.width = w
   sc.height = h

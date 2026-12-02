@@ -1961,8 +1961,8 @@ pub fn DriverRouter::command_buffer_draw_indirect(
   self : DriverRouter,
   cmd : UInt64,
   buf : UInt64,
-  offset : Int32,
   draw_count : Int32,
+  offset : Int32,
   stride : Int32,
 ) -> Unit {
   match self.resolve(cmd, "draw_indirect") {
@@ -1970,7 +1970,7 @@ pub fn DriverRouter::command_buffer_draw_indirect(
       match self.unpack_same(slot, buf, "draw_indirect(buffer)") {
         Some(buf_local) =>
           drv.command_buffer_draw_indirect(
-            cmd_local, buf_local, offset, draw_count, stride,
+            cmd_local, buf_local, draw_count, offset, stride,
           )
         None => ()
       }
@@ -1983,8 +1983,8 @@ pub fn DriverRouter::command_buffer_draw_indexed_indirect(
   self : DriverRouter,
   cmd : UInt64,
   buf : UInt64,
-  offset : Int32,
   draw_count : Int32,
+  offset : Int32,
   stride : Int32,
 ) -> Unit {
   match self.resolve(cmd, "draw_indexed_indirect") {
@@ -1992,7 +1992,7 @@ pub fn DriverRouter::command_buffer_draw_indexed_indirect(
       match self.unpack_same(slot, buf, "draw_indexed_indirect(buffer)") {
         Some(buf_local) =>
           drv.command_buffer_draw_indexed_indirect(
-            cmd_local, buf_local, offset, draw_count, stride,
+            cmd_local, buf_local, draw_count, offset, stride,
           )
         None => ()
       }
@@ -2006,9 +2006,9 @@ pub fn DriverRouter::command_buffer_draw_indirect_count(
   cmd : UInt64,
   buf : UInt64,
   count_buf : UInt64,
+  max_draws : Int32,
   offset : Int32,
   count_offset : Int32,
-  max_draws : Int32,
   stride : Int32,
 ) -> Unit {
   match self.resolve(cmd, "draw_indirect_count") {
@@ -2024,7 +2024,7 @@ pub fn DriverRouter::command_buffer_draw_indirect_count(
         None => return
       }
       drv.command_buffer_draw_indirect_count(
-        cmd_local, buf_local, cnt_local, offset, count_offset, max_draws, stride,
+        cmd_local, buf_local, cnt_local, max_draws, offset, count_offset, stride,
       )
     }
     None => ()
@@ -2037,9 +2037,9 @@ pub fn DriverRouter::command_buffer_draw_indexed_indirect_count(
   cmd : UInt64,
   buf : UInt64,
   count_buf : UInt64,
+  max_draws : Int32,
   offset : Int32,
   count_offset : Int32,
-  max_draws : Int32,
   stride : Int32,
 ) -> Unit {
   match self.resolve(cmd, "draw_indexed_indirect_count") {
@@ -2057,7 +2057,7 @@ pub fn DriverRouter::command_buffer_draw_indexed_indirect_count(
         None => return
       }
       drv.command_buffer_draw_indexed_indirect_count(
-        cmd_local, buf_local, cnt_local, offset, count_offset, max_draws, stride,
+        cmd_local, buf_local, cnt_local, max_draws, offset, count_offset, stride,
       )
     }
     None => ()
