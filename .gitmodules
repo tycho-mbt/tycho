@@ -46,3 +46,6 @@
 [submodule "io"]
 	path = io
 	url = git@github.com:tycho-mbt/io.git
+[submodule "metal"]
+	path = metal
+	url = git@github.com:tycho-mbt/metal.git

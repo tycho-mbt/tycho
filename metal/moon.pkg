@@ -1,7 +1,0 @@
-supported_targets = "native"
-
-pkgtype(kind: "foreign_library")
-
-options(
-  "native-stub": [ "metal_stub.c" ],
-)
