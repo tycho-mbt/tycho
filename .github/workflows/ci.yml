@@ -59,8 +59,6 @@ jobs:
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-      - name: Prepare toolchain
-        run: ./setup-unix.sh
       - name: Update MoonBit registry
         run: moon update
       # The whole module is planned for the browser. This is the gate that the
@@ -69,11 +67,11 @@ jobs:
       # errors.
       - name: Type-check the browser target
         run: |
-          export PATH="$PWD/.toolchain:$HOME/.moon/bin:$PATH"
+          export PATH="$HOME/.moon/bin:$PATH"
           moon check --target js
       - name: Build the browser probes and the 2d example
         run: |
-          export PATH="$PWD/.toolchain:$HOME/.moon/bin:$PATH"
+          export PATH="$HOME/.moon/bin:$PATH"
           moon build --target js tycho/rhi/smoke_js
           moon build --target js tycho/app/smoke_js
           moon build --target js 2d/smoke_js
@@ -127,6 +125,15 @@ jobs:
           $valJson = Get-ChildItem -Path "C:\msys64\ucrt64" -Filter "VkLayer_khronos_validation.json" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $valJson) { throw "Missing VkLayer_khronos_validation.json" }
           "VK_LAYER_PATH=$($valJson.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          # GitHub's windows-latest runner executes elevated (high integrity), where
+          # the Khronos Vulkan loader ignores VK_DRIVER_FILES / VK_LAYER_PATH env
+          # overrides and reads only from HKLM registry keys.
+          $drvKey = "HKLM:\SOFTWARE\Khronos\Vulkan\Drivers"
+          New-Item -Path $drvKey -Force | Out-Null
+          New-ItemProperty -Path $drvKey -Name $icdOut -Value 0 -PropertyType DWord -Force | Out-Null
+          $layerKey = "HKLM:\SOFTWARE\Khronos\Vulkan\ExplicitLayers"
+          New-Item -Path $layerKey -Force | Out-Null
+          New-ItemProperty -Path $layerKey -Name $valJson.FullName -Value 0 -PropertyType DWord -Force | Out-Null
           Write-Host "Loader: $vkLoader"
           Write-Host "ICD: $icdOut (api_version=$apiVer)"
           Write-Host "VK_LAYER_PATH: $($valJson.DirectoryName)"
@@ -181,7 +188,10 @@ jobs:
         run: python tools/build.py
       - name: Unit tests
         shell: pwsh
-        run: moon test --target native
+        run: |
+          moon test --target native 2d
+          moon test --target native 3d
+          moon test --target native ui
       - name: Static gates (examples purity, layering)
         shell: pwsh
         run: python tools/check-gates.py
@@ -254,7 +264,10 @@ jobs:
       - name: Build
         run: python3 tools/build.py
       - name: Unit tests
-        run: moon test --target native
+        run: |
+          moon test --target native 2d
+          moon test --target native 3d
+          moon test --target native ui
       - name: Static gates (examples purity, layering)
         run: python3 tools/check-gates.py
       - name: Run RHI examples on MoltenVK
