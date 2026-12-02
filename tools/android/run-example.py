@@ -38,10 +38,33 @@ def device_present() -> bool:
     return any(l.strip() and "device" in l for l in out.splitlines()[1:])
 
 
+def entry_pkg(cat_name: str) -> tuple[str, str]:
+    """Resolve the built package and executable name for an example.
+
+    Cross-target scenes have a thin `android/` entry package (whose last segment
+    is therefore "android"); top-level `examples/android/<name>` examples (and
+    the RHI probes) are a single package built under their own name.
+    """
+    std = ROOT / "examples" / cat_name / "android"
+    if (std / "moon.pkg").is_file():
+        return f"examples/{cat_name}/android", "android"
+    top = ROOT / "examples" / cat_name
+    if (top / "moon.pkg").is_file():
+        return f"examples/{cat_name}", Path(cat_name).name
+    raise SystemExit(f"error: no moon.pkg for example '{cat_name}'")
+
+
 def artifact(cat_name: str) -> Path:
-    # moon names the executable after the package's last segment, which is
-    # always "android" for these entry packages.
-    return ROOT / f"_build/native/debug/build/laplaceliu/tycho_examples/{cat_name}/android/android.exe"
+    pkg, exe = entry_pkg(cat_name)
+    sub = pkg[len("examples/"):]
+    return (ROOT / f"_build/native/debug/build/laplaceliu/tycho_examples/{sub}/{exe}.exe")
+
+
+# Per-example APK screen orientation (default: leave it to the system). Wide,
+# pond-style scenes read best locked to landscape.
+APK_ORIENTATION = {
+    "android/frog-ferry": "sensorLandscape",
+}
 
 
 FONT_SOURCES = {
@@ -100,9 +123,9 @@ def build(cat_name: str, so: bool) -> Path:
     # Normalize explicitly: a leaked TYCHO_ANDROID_SO=1 in the parent shell would
     # otherwise link a headless executable as a shared object (entry point 0).
     env["TYCHO_ANDROID_SO"] = "1" if so else "0"
-    pkg = f"examples/{cat_name}/android"
-    # moon names the artifact after the package's last segment ("android").
-    out = ROOT / f"_build/native/debug/build/laplaceliu/tycho_examples/{cat_name}/android/android.exe"
+    pkg, _exe = entry_pkg(cat_name)
+    # moon names the artifact after the package's last segment.
+    out = artifact(cat_name)
     # The link mode (executable vs shared object) is env-driven, so moon's cache
     # cannot see it change; drop the artifact to force a relink in the right mode.
     if out.exists():
@@ -154,9 +177,12 @@ def main(argv: list[str]) -> int:
     # Android package segments must start with a letter; prefix the slug.
     package = f"io.tycho.x{slug}"
     apk = ROOT / f"_build/tycho-{slug}.apk"
-    r = subprocess.run([sys.executable, str(ROOT / "tools/android/package-apk.py"),
-                        str(so), "-o", str(apk), "--package", package,
-                        "--label", cat_name], cwd=str(ROOT))
+    pkg_cmd = [sys.executable, str(ROOT / "tools/android/package-apk.py"),
+               str(so), "-o", str(apk), "--package", package,
+               "--label", cat_name]
+    if cat_name in APK_ORIENTATION:
+        pkg_cmd += ["--orientation", APK_ORIENTATION[cat_name]]
+    r = subprocess.run(pkg_cmd, cwd=str(ROOT))
     if r.returncode != 0:
         print(f"[{cat_name}] apk: FAIL (packaging)")
         return 1

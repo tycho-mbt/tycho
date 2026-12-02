@@ -1183,7 +1183,17 @@ fn submit_and_present(s : VkSwapState, c : VkCmdState) -> Int32 {
   }
   s.last_frame_idx = fi
   s.frame_idx = (fi + 1) % MAX_FRAMES
-  pr
+  // VK_SUBOPTIMAL_KHR / VK_ERROR_OUT_OF_DATE_KHR are status codes, not
+  // failures: the image presented (or is retried next frame) and the swapchain
+  // is simply due a recreate, which `needs_recreate` above schedules. Reporting
+  // the raw non-zero code made `swapchain_end_frame`'s return value trip the
+  // core `check()`, aborting a running game the moment the surface reported
+  // suboptimal (e.g. after a rotation). Normalize them to success.
+  if pr == (1000001003 : Int32) || pr == (-1000001004 : Int32) {
+    (0 : Int32)
+  } else {
+    pr
+  }
 }
 
 fn swapchain_readback(s : VkSwapState) -> FixedArray[Byte] {

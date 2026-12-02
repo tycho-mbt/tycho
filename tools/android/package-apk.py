@@ -51,6 +51,9 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--package", default="io.tycho.smoke",
                     help="Android application id (per-example APKs use distinct ids)")
     ap.add_argument("--label", default="Tycho Smoke", help="launcher label")
+    ap.add_argument("--orientation", default="unspecified",
+                    help="android:screenOrientation (unspecified|portrait|landscape|"
+                         "sensorLandscape|sensorPortrait|fullSensor); default unspecified")
     args = ap.parse_args(argv)
 
     sdk = sdk_root()
@@ -76,10 +79,15 @@ def main(argv: list[str]) -> int:
         base = td / "base.apk"
         manifest = td / "AndroidManifest.xml"
         template = (HERE / "apk/AndroidManifest.xml").read_text()
-        manifest.write_text(
-            template.replace('package="io.tycho.smoke"', f'package="{args.package}"')
-            .replace('android:label="Tycho Smoke"', f'android:label="{args.label}"')
-        )
+        mtext = (template.replace('package="io.tycho.smoke"', f'package="{args.package}"')
+                 .replace('android:label="Tycho Smoke"', f'android:label="{args.label}"'))
+        if args.orientation != "unspecified":
+            mtext = mtext.replace(
+                '<activity android:name="android.app.NativeActivity"',
+                '<activity android:name="android.app.NativeActivity"\n'
+                f'            android:screenOrientation="{args.orientation}"',
+            )
+        manifest.write_text(mtext)
         run([bt / "aapt2", "link", "-o", base,
              "--manifest", manifest,
              "-I", android_jar, "--auto-add-overlay"])
