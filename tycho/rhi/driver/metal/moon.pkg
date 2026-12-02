@@ -1,11 +1,15 @@
 import {
   "laplaceliu/tycho/rhi/driver" @driver,
   "laplaceliu/tycho/rhi/types" @types,
+  "laplaceliu/tycho/plat" @tycho_plat,
+  "laplaceliu/tycho_metal" @mtl,
+  "laplaceliu/tycho_window" @win,
 }
 
-// Planned native Metal driver seam (macOS & iOS).
+// Isolated Apple Metal driver (macOS & iOS).
 //
-// Isolated from Vulkan, DX12, and WebGPU so that adding the Objective-C/Metal
-// binding module (`laplaceliu/tycho_metal`) later only touches this package.
+// Zero dependency on Vulkan, DX12, or WebGPU. Implements `@driver.RhiDriver`
+// over `laplaceliu/tycho_metal` (Metal 2.4, CAMetalLayer, Tier 2 Argument
+// Buffers bindless, MSL shader pipeline).
 pkgtype(kind: "library")
 supported_targets = "native"

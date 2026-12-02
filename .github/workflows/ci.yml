@@ -235,6 +235,60 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: recursive
+      - name: Probe Apple Metal GPU capabilities
+        run: |
+          cat <<'EOF' > /tmp/probe_metal.m
+          #import <Foundation/Foundation.h>
+          #import <Metal/Metal.h>
+          #include <stdio.h>
+          int main(void) {
+            @autoreleasepool {
+              id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
+              if (!dev) { printf("NO METAL DEVICE\n"); return 1; }
+              printf("device=%s registryID=%llu unified=%d lowPower=%d headless=%d\n",
+                dev.name.UTF8String, (unsigned long long)dev.registryID,
+                (int)dev.hasUnifiedMemory, (int)dev.isLowPower, (int)dev.isHeadless);
+              printf("argBufTier=%lu (0=Tier1,1=Tier2) d24s8=%d maxBuf=%llu rwTex=%lu\n",
+                (unsigned long)dev.argumentBuffersSupport,
+                (int)dev.isDepth24Stencil8PixelFormatSupported,
+                (unsigned long long)dev.maxBufferLength,
+                (unsigned long)dev.readWriteTextureSupport);
+              printf("families: Apple7=%d Apple8=%d Apple9=%d Mac2=%d Metal3=%d Common3=%d\n",
+                (int)[dev supportsFamily:MTLGPUFamilyApple7],
+                (int)[dev supportsFamily:MTLGPUFamilyApple8],
+                (int)[dev supportsFamily:MTLGPUFamilyApple9],
+                (int)[dev supportsFamily:MTLGPUFamilyMac2],
+                (int)[dev supportsFamily:MTLGPUFamilyMetal3],
+                (int)[dev supportsFamily:MTLGPUFamilyCommon3]);
+              printf("msaa: 1x=%d 2x=%d 4x=%d 8x=%d\n",
+                (int)[dev supportsTextureSampleCount:1],
+                (int)[dev supportsTextureSampleCount:2],
+                (int)[dev supportsTextureSampleCount:4],
+                (int)[dev supportsTextureSampleCount:8]);
+              printf("raytracing=%d rtFromRender=%d funcPtrs=%d dynLibs=%d 32fFilter=%d 32fMSAA=%d queryLOD=%d\n",
+                (int)dev.supportsRaytracing,
+                (int)dev.supportsRaytracingFromRender,
+                (int)dev.supportsFunctionPointers,
+                (int)dev.supportsDynamicLibraries,
+                (int)dev.supports32BitFloatFiltering,
+                (int)dev.supports32BitMSAA,
+                (int)dev.supportsQueryTextureLOD);
+              printf("counterSampling: atStage=%d atDraw=%d atBlit=%d atDispatch=%d\n",
+                (int)[dev supportsCounterSampling:MTLCounterSamplingPointAtStageBoundary],
+                (int)[dev supportsCounterSampling:MTLCounterSamplingPointAtDrawBoundary],
+                (int)[dev supportsCounterSampling:MTLCounterSamplingPointAtBlitBoundary],
+                (int)[dev supportsCounterSampling:MTLCounterSamplingPointAtDispatchBoundary]);
+              printf("maxThreadsPerGroup=(%lu,%lu,%lu)\n",
+                (unsigned long)dev.maxThreadsPerThreadgroup.width,
+                (unsigned long)dev.maxThreadsPerThreadgroup.height,
+                (unsigned long)dev.maxThreadsPerThreadgroup.depth);
+            }
+            return 0;
+          }
+          EOF
+          clang -fobjc-arc /tmp/probe_metal.m -framework Foundation -framework Metal -o /tmp/probe_metal
+          /tmp/probe_metal
+          rm -f /tmp/probe_metal.m /tmp/probe_metal
       - name: Install MoonBit
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
@@ -280,4 +334,9 @@ jobs:
       - name: Static gates (examples purity, layering)
         run: python3 tools/check-gates.py
       - name: Run RHI examples on MoltenVK
-        run: python3 tools/run-ci-suite.py --mode rhi --skip window/wayland --require-pass 15
+        run: python3 tools/run-ci-suite.py --mode rhi --skip window/wayland --require-pass 26
+      - name: Run native Metal RHI / 2D / UI / 3D suite (MTL_DEBUG_LAYER=1)
+        env:
+          MTL_DEBUG_LAYER: "1"
+          TYCHO_BACKEND: "metal"
+        run: python3 tools/run-ci-suite.py --mode metal --backend metal --require-pass 36

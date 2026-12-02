@@ -30,6 +30,7 @@ priv struct VkDeviceState {
   // (otherwise slot 0's set cursor would grow without bound).
   mut cmd_gen : UInt64
   deferred : Array[(UInt64, () -> Unit)]
+  depth_stencil_vk_format : UInt32
 }
 
 ///|
@@ -362,7 +363,24 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
   let supports_indirect_draw = core_feat.get_multiDrawIndirect() !=
     (0 : UInt32) &&
     has_draw_indirect_count
+  let mut bindless_limits_ok = false
+  if !below_12 {
+    let p12 = @vk.VkPhysicalDeviceVulkan12Properties::new()
+    let p2 = @vk.VkPhysicalDeviceProperties2::new()
+    p2.set_pNext(p12.as_ptr())
+    (ifn.vkGetPhysicalDeviceProperties2)(chosen_phys, p2)
+    let min_bindless : UInt32 = (256 : UInt32)
+    bindless_limits_ok = p12.get_maxPerStageDescriptorUpdateAfterBindSamplers() >=
+      min_bindless &&
+      p12.get_maxPerStageDescriptorUpdateAfterBindSampledImages() >=
+      min_bindless &&
+      p12.get_maxDescriptorSetUpdateAfterBindSamplers() >= min_bindless &&
+      p12.get_maxDescriptorSetUpdateAfterBindSampledImages() >= min_bindless
+    p2.free()
+    p12.free()
+  }
   let supports_bindless = !below_12 &&
+    bindless_limits_ok &&
     f12q.get_descriptorIndexing() != (0 : UInt32) &&
     f12q.get_shaderSampledImageArrayNonUniformIndexing() != (0 : UInt32) &&
     f12q.get_descriptorBindingPartiallyBound() != (0 : UInt32) &&
@@ -373,6 +391,21 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
   f13q.free()
   drq.free()
   s2q.free()
+  let d24_props = @vk.VkFormatProperties::new()
+  (ifn.vkGetPhysicalDeviceFormatProperties)(
+    chosen_phys,
+    @vk.VK_FORMAT_D24_UNORM_S8_UINT,
+    d24_props,
+  )
+  let depth_stencil_vk_format = if (
+      d24_props.get_optimalTilingFeatures() &
+      @vk.VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT
+    ) != (0 : UInt32) {
+    @vk.VK_FORMAT_D24_UNORM_S8_UINT
+  } else {
+    @vk.VK_FORMAT_D32_SFLOAT_S8_UINT
+  }
+  d24_props.free()
   if has_dyn == (0 : UInt32) || has_sync2 == (0 : UInt32) {
     if use_debug {
       @vk.destroy_debug_messenger(inst, ifn, messenger)
@@ -540,6 +573,7 @@ fn create_device(desc : @types.DeviceDesc) -> VkDeviceState? {
       completed_gen: (0 : UInt64),
       cmd_gen: (0 : UInt64),
       deferred: [],
+      depth_stencil_vk_format,
     },
   )
 }

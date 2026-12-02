@@ -69,7 +69,7 @@ fn refresh_layout(t : VkTextureState) -> Unit {
 
 // ---------------------------------------------------------------- formats
 
-fn vk_texture_format(format : @types.TextureFormat) -> UInt32 {
+fn vk_texture_format(d : VkDeviceState, format : @types.TextureFormat) -> UInt32 {
   match format {
     @types.TextureFormat::RGBA8 => @vk.VK_FORMAT_R8G8B8A8_UNORM
     @types.TextureFormat::BGRA8 => @vk.VK_FORMAT_B8G8R8A8_UNORM
@@ -80,7 +80,7 @@ fn vk_texture_format(format : @types.TextureFormat) -> UInt32 {
     @types.TextureFormat::R8 => @vk.VK_FORMAT_R8_UNORM
     @types.TextureFormat::RGBA32F => @vk.VK_FORMAT_R32G32B32A32_SFLOAT
     @types.TextureFormat::Depth32F => @vk.VK_FORMAT_D32_SFLOAT
-    @types.TextureFormat::Depth24Stencil8 => @vk.VK_FORMAT_D24_UNORM_S8_UINT
+    @types.TextureFormat::Depth24Stencil8 => d.depth_stencil_vk_format
   }
 }
 
@@ -643,7 +643,7 @@ fn create_texture_from_desc(
   } else {
     @vk.VK_IMAGE_ASPECT_COLOR_BIT
   }
-  let vk_format = vk_texture_format(desc.format)
+  let vk_format = vk_texture_format(d, desc.format)
   let (image, alloc) = match create_image(
     d,
     desc.width,
@@ -748,7 +748,7 @@ fn create_texture_mipmapped(
       .combine(@types.TextureUsage::copy_dst()),
     mip_levels=levels,
   )
-  let vk_format = vk_texture_format(format)
+  let vk_format = vk_texture_format(d, format)
   let usage = vk_image_usage(desc.usage, false)
   let (image, alloc) = match create_image(
     d,

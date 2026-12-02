@@ -1,6 +1,7 @@
 members = [
   "vulkan",
   "dx12",
+  "metal",
   "webgpu",
   "window",
   "shader",

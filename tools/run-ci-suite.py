@@ -85,6 +85,11 @@ DX12_RHI_EXAMPLES = [
     "3d/showcase/native",
 ]
 
+METAL_RHI_EXAMPLES = [
+    "metal/smoke",
+    *DX12_RHI_EXAMPLES,
+]
+
 WORD_FAIL = re.compile(r"\bFAIL\b")
 WORD_SKIP = re.compile(r"\bSKIP\b")
 VACUOUS_OK = re.compile(r"OK — 0 |commands=0 ")
@@ -101,6 +106,12 @@ def discover_examples(root: pathlib.Path, mode: str) -> list[str]:
         return [
             name
             for name in DX12_RHI_EXAMPLES
+            if (root / "examples" / name / "moon.pkg").is_file()
+        ]
+    if mode == "metal":
+        return [
+            name
+            for name in METAL_RHI_EXAMPLES
             if (root / "examples" / name / "moon.pkg").is_file()
         ]
     names = []
@@ -121,7 +132,7 @@ def main() -> int:
         "--build-dir",
         default="_build/native/debug/build/laplaceliu/tycho_examples",
     )
-    parser.add_argument("--mode", choices=("rhi", "dx12", "all"), default="rhi")
+    parser.add_argument("--mode", choices=("rhi", "dx12", "metal", "all"), default="rhi")
     parser.add_argument("--backend", default="", help="Forward TYCHO_BACKEND=<name>")
     parser.add_argument("--skip", default="")
     parser.add_argument("--timeout", type=int, default=90)

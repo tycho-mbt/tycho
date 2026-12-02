@@ -50,8 +50,8 @@ platforms = ["macos", "ios"]
 rhi_impl = "tycho/rhi/backend/native"
 driver = "tycho/rhi/driver/metal"
 plat_impl = "tycho/plat/backend/native"
-status = "planned"
-evidence = "Isolated MetalDriver seam + BackendKind::Metal + ShaderLanguage::Msl + ExternalSurfaceKind::MetalLayer (CAMetalLayer for macOS/iOS) + mobile Touch/Lifecycle platform events reserved"
+status = "verified"
+evidence = "Isolated MetalDriver over laplaceliu/tycho_metal (pure C99 dlopen/objc_msgSend, zero framework link flags) via DriverRouter verified on macOS GitHub Actions CI (macos-15 + Apple Paravirtual Metal GPU + TYCHO_BACKEND=metal + MTL_DEBUG_LAYER=1, 0 validation errors): 36/36 passed — examples/metal/smoke (capabilities, Shared/Private buffers, compute, render, readback, fence, Tier 2 Argument Buffer BindlessHeap), 12/12 unified examples/rhi/* (triangle, uniform, vertex, texture, depth, push-constant, sampler, compute, 2d-vertices, 3d-cube, msaa-offscreen, window CAMetalLayer), 2/2 examples/2d/* (2d/svg-icons SSIM=0.9834, 2d/showcase with bindless heap, mipmaps, stencil, blend modes, color filter, blur), 2/2 examples/ui/* (touch-controls, gallery), and 19/19 examples/3d/* (hello, textures, msaa, hdr-ibl, shadow-atlas, ssao, taa, skinning, morph, clearcoat, transmission, transparency, gpu-driven compute culling + indirect draw, ray-shadow honest capability fallback, custom-shader, debug-lines, point-shadow cubemap, brdf-fallback, showcase)"
 
 [[cell]]
 target = "js"

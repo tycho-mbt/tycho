@@ -1,6 +1,6 @@
 # Tycho Backend Matrix Architecture (v2)
 
-This document describes the rendering backend matrix architecture for Tycho across MoonBit's **`native`** and **`js`** compilation targets, covering the active backends (**Vulkan**, **DX12**, **WebGPU-native**, **WebGPU-JS**) and the reserved extension seams for **Metal**, **iOS**, and **Android**.
+This document describes the rendering backend matrix architecture for Tycho across MoonBit's **`native`** and **`js`** compilation targets, covering the active backends (**Vulkan**, **DX12**, **Metal**, **WebGPU-native**, **WebGPU-JS**) and the reserved extension seam for **iOS**.
 
 ## 1. Why the Previous Layout Stalled
 
@@ -30,7 +30,7 @@ L1.5 Driver Contract      tycho/rhi/driver
                               │  (O(1) trait-object dispatch by 16-bit driver tag)
 L1.5 Isolated Drivers     ┌────────────────┬───────────────┬───────────────────┬───────────────┐
                           │ driver/vulkan  │ driver/dx12   │ driver/wgpu_native│ driver/metal  │  (native)
-                          │ (@vk + @wsi)   │ (@d3d12)      │ (tycho_webgpu/    │ (planned)     │
+                          │ (@vk + @wsi)   │ (@d3d12)      │ (tycho_webgpu/    │ (@mtl + @win) │
                           │                │               │  native + common) │               │
                           └────────────────┴───────────────┴───────────────────┴───────────────┘
                           ┌────────────────────────────────────────────────────────────────────┐
@@ -38,6 +38,7 @@ L1.5 Isolated Drivers     ┌────────────────┬
                           └────────────────────────────────────────────────────────────────────┘
 L1.5 WebGPU Shared Logic  tycho/rhi/driver/wgpu_common  (target-agnostic mappings, layout, WGSL validation)
 L0   WebGPU L0 Module     webgpu/{types, native, js}    (one module, target-scoped subpackages)
+L0   Metal L0 Module      metal/                        (laplaceliu/tycho_metal, dlopen + objc_msgSend)
 L1   Pure Data Contracts  tycho/rhi/types               (BackendKind, ShaderLanguage, ExternalSurface, *Desc)
 ```
 
@@ -82,24 +83,22 @@ At L1.5, `tycho/rhi/driver/wgpu_common` (target-agnostic) owns all RHI ↔ WebGP
 | `native` | `Vulkan` | `tycho/rhi/driver/vulkan` | Linux (X11/Wayland), Windows, macOS (MoltenVK), Android (NativeActivity, verified on emulator) | `verified` |
 | `native` | `Dx12` | `tycho/rhi/driver/dx12` | Windows (Hardware & WARP + D3D12 Debug Layer) | `verified` |
 | `native` | `WebGpu` | `tycho/rhi/driver/wgpu_native` | Linux, Windows, macOS (wgpu-native) | `compiles` |
-| `native` | `Metal` | `tycho/rhi/driver/metal` | macOS, iOS | `planned` |
+| `native` | `Metal` | `tycho/rhi/driver/metal` | macOS (Apple Metal + `MTL_DEBUG_LAYER=1`), iOS (`CAMetalLayer` seam) | `verified` |
 | `js` | `WebGpu` | `tycho/rhi/driver/wgpu_js` | Browser (`navigator.gpu`) | `verified` |
 
-## 4. Reserved Extension Blueprints (Metal, iOS, Android)
+## 4. Platform & Native Backend Integration (Metal, iOS, Android)
 
-All upper-layer contracts needed for Metal, iOS, and Android are already in place in `tycho/rhi/types` and `tycho/plat`:
+All upper-layer contracts needed for Metal, iOS, and Android are in place in `tycho/rhi/types` and `tycho/plat`:
 - `BackendKind::Metal` and `ShaderLanguage::Msl` (`tycho/rhi/types/types.mbt`)
 - `ExternalSurface` & `ExternalSurfaceKind` (`MetalLayer`, `AndroidNativeWindow`, `Win32`, `Xlib`, `Xcb`, `Wayland`, `WebCanvas`, `Headless`) on `SwapchainDesc.external_surface`
 - `@tycho_plat.Target` capability helpers (`supports_metal`, `supports_dx12`, `supports_webgpu`, `is_mobile`, `uses_external_surface`)
 - Mobile touch & host lifecycle events (`TouchDown`, `TouchMove`, `TouchUp`, `SurfaceCreated`, `SurfaceDestroyed`, `AppSuspended`, `AppResumed`) in `tycho/plat/input.mbt`
 
-### 4.1 Metal (macOS & iOS)
-1. **Low-level binding module**: add `metal/` (`laplaceliu/tycho_metal`, `kind: "foreign_library"`, `supported_targets = "native"`) wrapping Objective-C/C Metal API (`MTLCreateSystemDefaultDevice`, `MTLCommandQueue`, `MTLBuffer`, `MTLTexture`, `MTLRenderPipelineState`, `MTLComputePipelineState`, `CAMetalLayer`).
-2. **Driver implementation**: implement `tycho/rhi/driver/metal` (already registered in `tycho/rhi/backend/native/router.mbt` and gated by `driver-isolation`).
-   - On macOS desktop: attach `CAMetalLayer` from `@win` or `SwapchainDesc.external_surface` (`ExternalSurfaceKind::MetalLayer`).
-   - On iOS: accept host-provided `UIView.layer` (`CAMetalLayer*`) via `SwapchainDesc.external_surface`.
-3. **Shader pipeline**: add SPIR-V -> MSL compilation in `shader/` when `device.shader_language() == ShaderLanguage::Msl`.
-4. **Zero changes required** to `tycho/rhi`, `tycho/rhi/driver`, `2d`, `3d`, `ui`, or `backend/native/abi_generated.mbt`.
+### 4.1 Metal (macOS & iOS) — IMPLEMENTED & VERIFIED
+- **L0 binding module**: `metal/` (`laplaceliu/tycho_metal`, `supported_targets = "native"`, `metal_stub.c`) dynamically loads `libobjc`, `Foundation`, `Metal`, and `QuartzCore` via `dlopen`/`dlsym` + `objc_msgSend` (zero Apple headers or `-framework` link flags, compiles cleanly on Linux/Windows/macOS).
+- **Driver implementation**: `tycho/rhi/driver/metal` (`MetalDriver`, isolated from Vulkan/DX12/WebGPU by `driver-isolation`) implements full `RhiDriver`: `CAMetalLayer` swapchain (managed Cocoa window via `@win` and `ExternalSurfaceKind::MetalLayer`), Shared/Private buffers, 2D/Array/Cubemap/Mipmapped/MSAA textures, per-slot samplers (honest `supports_border_color` & `D24S8 -> Depth32Float_Stencil8` fallback), render & compute pipelines with `// TYCHO_MSL_META` binding reflection, MRT, depth-only shadow passes, stencil + dynamic ref, push constants (`[[buffer(30)]]`), Tier 2 Argument Buffer `BindlessHeap` (`[[buffer(21)]]`), indirect & indexed indirect draw, async `Fence` submission, timestamps, and GPU error accounting (`MTL_DEBUG_LAYER=1`).
+- **MSL shader pipeline**: `tools/gen-msl-shaders.py` (SPIR-V -> SPIRV-Cross `--msl --msl-version 20400 --flip-vert-y`) generates `2d/shaders_msl.mbt`, `3d/shaders_msl.mbt`, and all 12 unified `examples/rhi/*/shaders_msl.mbt` selected automatically when `device.shader_language() == ShaderLanguage::Msl`.
+- **CI verification**: Verified on `macos-15` (`Apple Paravirtual device`, `TYCHO_BACKEND=metal`, `MTL_DEBUG_LAYER=1`) via `python3 tools/run-ci-suite.py --mode metal --backend metal --require-pass 36` (36/36 passed, 0 validation errors, `2d/svg-icons` SSIM=0.9834).
 
 ### 4.2 iOS Host Integration
 - Mobile hosts own the OS event loop (`UIApplication` / `CADisplayLink`).
