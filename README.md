@@ -47,7 +47,7 @@
   to mouse events, and a GameActivity host is packaged by
   `tools/android/package-gameactivity-apk.py` (offscreen readback verified; on-screen
   compositing still in progress).
-- **`laplaceliu/tycho_3d` (0.12)** — a three.js-inspired 3D layer on top of the RHI: arena scene graph
+- **`laplaceliu/tycho_3d` (0.13)** — a three.js-inspired 3D layer on top of the RHI: arena scene graph
   with generation-checked `NodeId`s, glTF/binary-glTF loading, `AnimationClip` / `AnimationMixer`,
   forward PBR with split-sum IBL, shadow atlas, TAA, SSAO, MSAA, bloom + ACES, physical
   clearcoat/sheen/iridescence/transmission, GPU skinning, morph targets, distance LOD, automatic
@@ -66,7 +66,7 @@
   **`laplaceliu/tycho_nurbs_mesh` (0.1)** adapter converts Double tessellations into
   `tycho_geometry::MeshData` for rendering, keeping the core math-only. Compiles on `native`,
   `wasm` and `js`.
-- **`laplaceliu/tycho_image` (0.9)** — pure-MoonBit `stb_image` v2.34 decoder (PNG, JPEG, BMP,
+- **`laplaceliu/tycho_image` (0.10)** — pure-MoonBit `stb_image` v2.34 decoder (PNG, JPEG, BMP,
   TGA, GIF, PSD, HDR, PNM) plus `Image` helpers; the C `stb_image.h` shim is gone.
 - **`laplaceliu/tycho_io` (0.1)** — the four-function IO seam `tycho_image` needed: `read_file`,
   `write_file`, `asset_exists` and `now_ms`, implemented per target (POSIX + executable-directory
@@ -257,7 +257,7 @@ Still manual:
 1. **New platform header**: the update script only refreshes the headers this package already vendors and *lists* the ones upstream adds; pass `--add-headers` to adopt them (this also widens the compilable surface that `tools/vulkan-coverage.py` measures). If a backend needs one, add a matching `VK_USE_PLATFORM_*` entry to the `platforms` map in `codegen/main.mbt` (plus WSI wiring in `tycho_window`).
 2. **The RHI is hand-written** and stays on Vulkan 1.3 (with the 1.1/1.2 KHR-extension fallback): header bumps do not move its runtime requirement. Adopting a newer core version is a deliberate change in `tycho/rhi/driver/vulkan/vk_device.mbt` (`set_apiVersion`), not part of an upgrade.
 3. **Doc numbers** (`813` commands, `5,520` constants, `664/664` coverage) are quoted for 1.4.363 and need a refresh; `tools/vulkan-coverage.py` recomputes them from `vk.xml`.
-4. **Package versions**: bump the eleven published `moon.mod` versions (`vulkan`, `shader`, `window`, `math`, `geometry`, `io`, `image`, `tycho`, `2d`, `3d`, `ui`) and republish in dependency order; dependents pin exact versions (`@0.8.0` / `@0.9.0` / `@0.10.0` / `@0.11.0` today), so their `import` lines move too.
+4. **Package versions**: bump the twelve published `moon.mod` versions (`vulkan`, `shader`, `window`, `webgpu`, `math`, `geometry`, `io`, `image`, `tycho`, `2d`, `3d`, `ui`) and republish in dependency order; dependents pin exact versions (`@0.1.0` / `@0.9.0` / `@0.10.0` / `@0.12.0` / `@0.13.0` today), so their `import` lines move too.
 
 ## Linux Vulkan API Coverage
 
@@ -407,6 +407,7 @@ Install in downstream MoonBit packages with:
 moon add laplaceliu/tycho_vulkan
 moon add laplaceliu/tycho_shader
 moon add laplaceliu/tycho_window
+moon add laplaceliu/tycho_webgpu
 moon add laplaceliu/tycho_math
 moon add laplaceliu/tycho_geometry
 moon add laplaceliu/tycho_nurbs
@@ -433,6 +434,7 @@ Or publish from source in dependency order (after `moon login` as `laplaceliu`):
 (cd nurbs_mesh && moon publish) # adapter: nurbs + geometry + math
 (cd io && moon publish)         # backend-neutral file/asset/clock seam; image depends on it
 (cd image && moon publish)      # 2d / 3d depend on it
+(cd webgpu && moon publish)     # webgpu.h bindings (wgpu-native / Dawn); tycho needs it
 (cd tycho && moon publish)      # RHI: needs math
 (cd 2d && moon publish)
 (cd 3d && moon publish)
