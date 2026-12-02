@@ -642,7 +642,7 @@ fn create_graphics_pipeline(
   } else if desc.color_targets.length() > 0 {
     FixedArray::makei(desc.color_targets.length(), fn(i) {
       match desc.color_targets[i].format {
-        Some(f) => vk_texture_format(f)
+        Some(f) => vk_texture_format(d, f)
         None => default_color_format
       }
     })
@@ -805,7 +805,7 @@ fn create_graphics_pipeline(
   }
   match depth_state.format {
     Some(format) => {
-      let vk_depth = vk_texture_format(format)
+      let vk_depth = vk_texture_format(d, format)
       rendering_ci.set_depthAttachmentFormat(vk_depth)
       if format == @types.TextureFormat::Depth24Stencil8 {
         rendering_ci.set_stencilAttachmentFormat(vk_depth)

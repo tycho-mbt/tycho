@@ -81,7 +81,7 @@ fn create_depth_resources(
 ) -> (@vk.VkImage, @vk.VkImageView, MemAlloc)? {
   let na = @vk.VkAllocationCallbacks::null()
   let vk_format = if format == @types.TextureFormat::Depth24Stencil8 {
-    @vk.VK_FORMAT_D24_UNORM_S8_UINT
+    d.depth_stencil_vk_format
   } else {
     @vk.VK_FORMAT_D32_SFLOAT
   }
