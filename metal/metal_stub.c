@@ -359,6 +359,7 @@ typedef struct TychoMtlDevice {
   int32_t max_samples;
   int32_t supports_raytracing;
   int32_t supports_mesh;
+  int32_t supports_border_color;
   int32_t counter_mask;
   int32_t validation;
   int32_t validation_errors;
@@ -652,7 +653,14 @@ MOONBIT_FFI_EXPORT uint64_t tycho_mtl_device_create(int32_t validation) {
   int rt = m_call0_bool(dev, "supportsRaytracing");
   int rt_render = m_call0_bool(dev, "supportsRaytracingFromRender");
   d->supports_raytracing = (rt && rt_render) ? 1 : 0;
-  d->supports_mesh = m_call1_ulong_bool(dev, "supportsFamily:", 5001ul /* MTLGPUFamilyMetal3 */) ? 1 : 0;
+  int fam_apple7 = m_call1_ulong_bool(dev, "supportsFamily:", 1007ul /* MTLGPUFamilyApple7 */);
+  int fam_metal3 = m_call1_ulong_bool(dev, "supportsFamily:", 5001ul /* MTLGPUFamilyMetal3 */);
+  int fam_mac2 = m_call1_ulong_bool(dev, "supportsFamily:", 2002ul /* MTLGPUFamilyMac2 */);
+  d->supports_mesh = fam_metal3 ? 1 : 0;
+  // ClampToBorderColor + MTLSamplerBorderColor is supported on Apple7+, Metal3+,
+  // and physical Mac2 GPUs, but rejected by Metal API Validation on Apple Paravirtual
+  // GPUs (Mac2=1, Apple7=0, Metal3=0) and pre-Apple7 iOS GPUs.
+  d->supports_border_color = (fam_apple7 || fam_metal3 || (fam_mac2 && strstr(d->name, "Paravirtual") == NULL)) ? 1 : 0;
 
   // Compile built-in blit library + samplers
   char err_buf[256] = {0};
@@ -1067,10 +1075,13 @@ MOONBIT_FFI_EXPORT uint64_t tycho_mtl_sampler_create(
   m_call1_ulong_void(sd, "setMagFilter:", mag_linear ? 1ul : 0ul);
   // mipFilter: 1=Nearest, 2=Linear
   m_call1_ulong_void(sd, "setMipFilter:", mip_linear ? 2ul : 1ul);
-  m_call1_ulong_void(sd, "setSAddressMode:", mtl_address_mode(addr_u));
-  m_call1_ulong_void(sd, "setTAddressMode:", mtl_address_mode(addr_v));
-  m_call1_ulong_void(sd, "setRAddressMode:", mtl_address_mode(addr_w));
-  int is_border = (addr_u == 3 || addr_v == 3 || addr_w == 3);
+  int32_t eff_u = (addr_u == 3 && !d->supports_border_color) ? 2 : addr_u;
+  int32_t eff_v = (addr_v == 3 && !d->supports_border_color) ? 2 : addr_v;
+  int32_t eff_w = (addr_w == 3 && !d->supports_border_color) ? 2 : addr_w;
+  m_call1_ulong_void(sd, "setSAddressMode:", mtl_address_mode(eff_u));
+  m_call1_ulong_void(sd, "setTAddressMode:", mtl_address_mode(eff_v));
+  m_call1_ulong_void(sd, "setRAddressMode:", mtl_address_mode(eff_w));
+  int is_border = (eff_u == 3 || eff_v == 3 || eff_w == 3);
   if (is_border) {
     m_call1_ulong_void(sd, "setBorderColor:", (unsigned long)(border_color >= 0 && border_color <= 2 ? border_color : 0));
   }
