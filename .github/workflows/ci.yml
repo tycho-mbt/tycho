@@ -334,4 +334,9 @@ jobs:
       - name: Static gates (examples purity, layering)
         run: python3 tools/check-gates.py
       - name: Run RHI examples on MoltenVK
-        run: python3 tools/run-ci-suite.py --mode rhi --skip window/wayland --require-pass 15
+        run: python3 tools/run-ci-suite.py --mode rhi --skip window/wayland --require-pass 26
+      - name: Run native Metal RHI / 2D / UI / 3D suite (MTL_DEBUG_LAYER=1)
+        env:
+          MTL_DEBUG_LAYER: "1"
+          TYCHO_BACKEND: "metal"
+        run: python3 tools/run-ci-suite.py --mode metal --backend metal --require-pass 30
