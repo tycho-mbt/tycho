@@ -57,6 +57,8 @@ VARIANTS: dict[str, list[tuple[tuple[str, ...], str | None, str]]] = {
 }
 
 PUSH_CBUFFER_RE = re.compile(r"^(cbuffer\s+\w+)\s*$", re.M)
+INST_SEMANTIC_RE = re.compile(r":\s*SV_InstanceID\s*;")
+BASE_INST_ADD_RE = re.compile(r"\s*\+\s*(?:uint\()?SPIRV_Cross_BaseInstance\)?")
 
 
 def stage_prefix(suffix: str) -> str:
@@ -73,11 +75,20 @@ def hlsl_profile(suffix: str, sm: str) -> str:
     return f"{stage_prefix(suffix)}_{sm[0]}_{sm[1]}"
 
 
-def patch_hlsl(hlsl: str) -> str:
+def patch_hlsl(hlsl: str, suffix: str = "") -> str:
     # spirv-cross emits GLSL `layout(push_constant)` blocks as `cbuffer <Name>`
     # without a `: register(...)` clause. Pin them to b15, space0 so they match
     # Tycho's DX12 root-constant convention.
-    return PUSH_CBUFFER_RE.sub(r"\1 : register(b15, space0)", hlsl)
+    hlsl = PUSH_CBUFFER_RE.sub(r"\1 : register(b15, space0)", hlsl)
+    # D3D12's SV_InstanceID does not include StartInstanceLocation even inside
+    # ExecuteIndirect (where root constants cannot vary per-draw). Route
+    # gl_InstanceIndex through a per-instance TYCHO_INSTID vertex input stream
+    # backed by an identity {0,1,2,...} buffer at input slot 7 so every direct
+    # and indirect draw matches Vulkan's gl_InstanceIndex semantics exactly.
+    if suffix == ".vert" and "SV_InstanceID" in hlsl:
+        hlsl = INST_SEMANTIC_RE.sub(": TYCHO_INSTID;", hlsl)
+        hlsl = BASE_INST_ADD_RE.sub("", hlsl)
+    return hlsl
 
 
 def compile_glsl_to_dxil(
@@ -129,7 +140,7 @@ def compile_glsl_to_dxil(
         if res.returncode != 0:
             raise RuntimeError(f"spirv-cross failed for {label}:\n{res.stdout}\n{res.stderr}")
 
-        hlsl = patch_hlsl(hlsl_path.read_text(encoding="utf-8"))
+        hlsl = patch_hlsl(hlsl_path.read_text(encoding="utf-8"), suffix)
         hlsl_path.write_text(hlsl, encoding="utf-8")
 
         profile = hlsl_profile(suffix, sm)
@@ -229,7 +240,7 @@ def compile_spv_to_dxil(
         if res.returncode != 0:
             raise RuntimeError(f"spirv-cross failed for {label}:\n{res.stdout}\n{res.stderr}")
 
-        hlsl = patch_hlsl(hlsl_path.read_text(encoding="utf-8"))
+        hlsl = patch_hlsl(hlsl_path.read_text(encoding="utf-8"), suffix)
         hlsl_path.write_text(hlsl, encoding="utf-8")
 
         profile = hlsl_profile(suffix, sm)

@@ -69,8 +69,7 @@ fn Dx12Driver::create_buffer_impl(
       }
     @types.MemoryLocation::CpuToGpu => ()
   }
-  let is_storage = usage.contains(@types.BufferUsage::storage()) &&
-    !usage.contains(@types.BufferUsage::indirect())
+  let is_storage = usage.contains(@types.BufferUsage::storage())
   if is_storage {
     return match @d3d12.Buffer::create_storage(state.device, size) {
       Some(b) =>
