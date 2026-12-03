@@ -42,6 +42,8 @@ PIPELINES = {
     "blur": ("blur.vert", "blur.frag", 1),
     "path_cover": ("path_cover.vert", "path_cover.frag", 0),
     "path_stencil": ("path_stencil.vert", "path_stencil.frag", 0),
+    "convex_aa": ("convex_aa.vert", "convex_aa.frag", 0),
+    "curve_stencil": ("curve_stencil.vert", "curve_stencil.frag", 0),
     "prim2d": ("prim2d.vert", "prim2d.frag", 3),
     "prim2d_bindless": ("prim2d.vert", "prim2d_bindless.frag", 3),
 }
@@ -71,6 +73,10 @@ PLANS = {
     "path_cover": {"textures": [], "samplers": [], "push": 0},
     # vert: push only. frag: no push, no resources.
     "path_stencil": {"textures": [], "samplers": [], "push": 0, "allow_missing_push": True},
+    # Fast-Path A: same push block as `path_cover`, no resources in either stage.
+    "convex_aa": {"textures": [], "samplers": [], "push": 0},
+    # Fast-Path B: vert has the push block only, frag has neither push nor resources.
+    "curve_stencil": {"textures": [], "samplers": [], "push": 0, "allow_missing_push": True},
     # storage @0 (PrimBuf) and @1 (GradBuf) stay put; the three atlases move to
     # 2/3/4, their samplers to 5/6/7, and the push block to 8.
     "prim2d": {

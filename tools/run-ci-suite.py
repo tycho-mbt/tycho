@@ -46,6 +46,7 @@ RHI_EXAMPLES = [
     "2d/svg-icons/native",
     "2d/path-effects/native",
     "2d/pathops-torture/native",
+    "2d/aa-probe",
     "ui/gallery/native",
 ]
 
