@@ -46,6 +46,11 @@ PIPELINES = {
     "curve_stencil": ("curve_stencil.vert", "curve_stencil.frag", 0),
     "prim2d": ("prim2d.vert", "prim2d.frag", 3),
     "prim2d_bindless": ("prim2d.vert", "prim2d_bindless.frag", 3),
+    # M3 filter passes: all four share `filter_pass.vert` (24-float push).
+    "advanced_blend": ("filter_pass.vert", "advanced_blend.frag", 2),
+    "morphology": ("filter_pass.vert", "morphology.frag", 1),
+    "blur_downsample": ("filter_pass.vert", "blur_downsample.frag", 1),
+    "filter_arithmetic": ("filter_pass.vert", "filter_arithmetic.frag", 2),
 }
 
 # Per-pipeline binding plans, for shaders that already occupy binding numbers of
@@ -77,13 +82,13 @@ PLANS = {
     "convex_aa": {"textures": [], "samplers": [], "push": 0},
     # Fast-Path B: vert has the push block only, frag has neither push nor resources.
     "curve_stencil": {"textures": [], "samplers": [], "push": 0, "allow_missing_push": True},
-    # storage @0 (PrimBuf) and @1 (GradBuf) stay put; the three atlases move to
-    # 2/3/4, their samplers to 5/6/7, and the push block to 8.
+    # storage @0 (PrimBuf), @1 (GradBuf) and @2 (CFMatBuf) stay put; the three
+    # atlases move to 3/4/5, their samplers to 6/7/8, and the push block to 9.
     "prim2d": {
-        "textures": [2, 3, 4],
-        "samplers": [5, 6, 7],
-        "push": 8,
-        "storage": [0, 1],
+        "textures": [3, 4, 5],
+        "samplers": [6, 7, 8],
+        "push": 9,
+        "storage": [0, 1, 2],
         # Every one of prim2d's samples is guarded by per-instance state (is this
         # a glyph? a gradient? which atlas?), and WGSL forbids implicit-derivative
         # sampling in non-uniform control flow -- `textureSample` there is a
@@ -95,10 +100,40 @@ PLANS = {
     # Same group 0 layout as prim2d, plus @group(1) binding_array<texture_2d<f32>>
     # (@binding(0)) and binding_array<sampler> (@binding(1)) for wgpu-native.
     "prim2d_bindless": {
-        "textures": [2, 3, 4],
-        "samplers": [5, 6, 7],
-        "push": 8,
-        "storage": [0, 1],
+        "textures": [3, 4, 5],
+        "samplers": [6, 7, 8],
+        "push": 9,
+        "storage": [0, 1, 2],
+        "sample_level0": True,
+    },
+    # M3 filter passes. `filter_pass.vert` is push-only; the fragments differ:
+    #   advanced_blend / filter_arithmetic: tex0 @0, tex1 @2, cmat SSBO @1,
+    #     samplers 3/4, push 5.
+    #   morphology / blur_downsample: tex0 @0 only, sampler 2, push 3.
+    "advanced_blend": {
+        "textures": [0, 2],
+        "samplers": [3, 4],
+        "push": 5,
+        "storage": [1],
+        "sample_level0": True,
+    },
+    "filter_arithmetic": {
+        "textures": [0, 2],
+        "samplers": [3, 4],
+        "push": 5,
+        "storage": [1],
+        "sample_level0": True,
+    },
+    "morphology": {
+        "textures": [0],
+        "samplers": [2],
+        "push": 3,
+        "sample_level0": True,
+    },
+    "blur_downsample": {
+        "textures": [0],
+        "samplers": [2],
+        "push": 3,
         "sample_level0": True,
     },
 }
