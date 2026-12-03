@@ -54,6 +54,8 @@ EXAMPLES_2D = (
     "2d/msdf",
     "2d/clip-stress",
     "2d/damage-rect",
+    "2d/path-effects",
+    "2d/pathops-torture",
 )
 
 EXAMPLES_3D = (

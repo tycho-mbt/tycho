@@ -97,6 +97,8 @@ jobs:
           moon build --target js tycho/app/smoke_js
           moon build --target js 2d/smoke_js
           moon build --target js examples/2d/svg-icons/js
+          moon build --target js examples/2d/path-effects/js
+          moon build --target js examples/2d/pathops-torture/js
       - name: Matrix file and layering gates
         run: python3 tools/check-gates.py
 

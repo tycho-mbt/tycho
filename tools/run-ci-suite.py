@@ -44,6 +44,8 @@ RHI_EXAMPLES = [
     "rhi/2d-sdf-batch",
     "2d/showcase/native",
     "2d/svg-icons/native",
+    "2d/path-effects/native",
+    "2d/pathops-torture/native",
     "ui/gallery/native",
 ]
 
@@ -62,6 +64,8 @@ DX12_RHI_EXAMPLES = [
     "rhi/3d-cube/native",
     "2d/svg-icons/native",
     "2d/showcase/native",
+    "2d/path-effects/native",
+    "2d/pathops-torture/native",
     "ui/touch-controls/native",
     "ui/gallery/native",
     "3d/hello/native",
