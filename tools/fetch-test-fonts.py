@@ -34,6 +34,24 @@ FONTS = (
         "https://github.com/rsms/inter/raw/master/docs/font-files/InterVariable.ttf",
         "InterVariable.ttf",
     ),
+    # M5 color/outline fixtures: COLRv1 over glyf / CFF / CFF2 (googlefonts
+    # color-fonts, SIL OFL 1.1) and a COLRv0 + CPAL emoji font (Twemoji, CC-BY 4.0).
+    (
+        "https://raw.githubusercontent.com/googlefonts/color-fonts/main/fonts/noto-glyf_colr_1.ttf",
+        "noto-glyf_colr_1.ttf",
+    ),
+    (
+        "https://raw.githubusercontent.com/googlefonts/color-fonts/main/fonts/noto-cff_colr_1.otf",
+        "noto-cff_colr_1.otf",
+    ),
+    (
+        "https://raw.githubusercontent.com/googlefonts/color-fonts/main/fonts/noto-cff2_colr_1.otf",
+        "noto-cff2_colr_1.otf",
+    ),
+    (
+        "https://github.com/mozilla/twemoji-colr/releases/download/v0.7.0/Twemoji.Mozilla.ttf",
+        "Twemoji.Mozilla.ttf",
+    ),
 )
 
 
