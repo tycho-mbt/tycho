@@ -684,6 +684,21 @@ def main() -> None:
         lines.append("")
         print(f"{name}: {push_bytes} B push block, {texture_slots} texture slot(s)")
 
+    # M6 compute shaders: standalone .comp stages converted straight to WGSL
+    # word arrays (the WebGPU compute path consumes words, not a String). The
+    # binding numbers GLSL declares survive the naga round-trip, so the renderer
+    # binds storage buffers by their raw binding on every backend.
+    comp_files = sorted(
+        p for p in src_dir.iterdir() if p.is_file() and p.suffix == ".comp"
+    )
+    for path in comp_files:
+        ident = "wgsl_" + path.name.replace(".", "_").replace("-", "_").lower()
+        wgsl = to_wgsl(glslang, naga, path.read_text(encoding="utf-8"), ".comp")
+        validate_wgsl(naga, wgsl, f"2d/{ident}")
+        words = pack_wgsl_words(wgsl)
+        lines.extend(format_mbt_words(ident, words))
+        print(f"{ident}: {len(wgsl)} B WGSL ({len(words)} words)")
+
     out_file.write_text("\n".join(lines), encoding="utf-8")
     print(f"Generated {out_file}")
 
