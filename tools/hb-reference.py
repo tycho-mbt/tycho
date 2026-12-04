@@ -36,7 +36,32 @@ class HbVariation(ctypes.Structure):
     _fields_ = [("tag", ctypes.c_uint32), ("value", ctypes.c_float)]
 
 
-def shape_ctypes(font_path, text, size, wght=None):
+class HbFeature(ctypes.Structure):
+    _fields_ = [
+        ("tag", ctypes.c_uint32),
+        ("value", ctypes.c_uint32),
+        ("start", ctypes.c_uint),
+        ("end", ctypes.c_uint),
+    ]
+
+
+def parse_features(spec):
+    """Parse 'tag=value,tag=value' into an ordered dict (value defaults to 1)."""
+    out = {}
+    if not spec:
+        return out
+    for part in spec.split(","):
+        if not part:
+            continue
+        if "=" in part:
+            tag, val = part.split("=", 1)
+            out[tag] = int(val)
+        else:
+            out[part] = 1
+    return out
+
+
+def shape_ctypes(font_path, text, size, wght=None, features=None):
     lib_name = ctypes.util.find_library("harfbuzz") or "libharfbuzz.so.0"
     hb = ctypes.CDLL(lib_name)
     hb.hb_blob_create_from_file.argtypes = [ctypes.c_char_p]
@@ -93,7 +118,14 @@ def shape_ctypes(font_path, text, size, wght=None):
     data = text.encode("utf-8")
     hb.hb_buffer_add_utf8(buf, data, -1, 0, -1)
     hb.hb_buffer_guess_segment_properties(buf)
-    hb.hb_shape(font, buf, None, 0)
+    feats = features or {}
+    feat_arr = (HbFeature * len(feats))()
+    for i, (tag, val) in enumerate(feats.items()):
+        feat_arr[i].tag = int.from_bytes(tag.encode("ascii")[:4].ljust(4, b" "), "big")
+        feat_arr[i].value = val
+        feat_arr[i].start = 0
+        feat_arr[i].end = 0xFFFFFFFF
+    hb.hb_shape(font, buf, feat_arr, len(feats))
     n = ctypes.c_uint(0)
     infos = hb.hb_buffer_get_glyph_infos(buf, ctypes.byref(n))
     positions = hb.hb_buffer_get_glyph_positions(buf, ctypes.byref(n))
@@ -122,7 +154,7 @@ def shape_ctypes(font_path, text, size, wght=None):
     return glyphs
 
 
-def shape_uharfbuzz(font_path, text, size, wght=None):
+def shape_uharfbuzz(font_path, text, size, wght=None, features=None):
     import uharfbuzz as hb
 
     blob = hb.Blob.from_file_path(font_path)
@@ -134,7 +166,7 @@ def shape_uharfbuzz(font_path, text, size, wght=None):
     buf = hb.Buffer()
     buf.add_str(text)
     buf.guess_segment_properties()
-    hb.shape(font, buf)
+    hb.shape(font, buf, features or {})
     glyphs = []
     x = 0.0
     for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
@@ -160,12 +192,13 @@ def main():
     font_path = sys.argv[1]
     text = sys.argv[2]
     size = float(sys.argv[3]) if len(sys.argv) >= 4 else 48.0
-    wght = float(sys.argv[4]) if len(sys.argv) >= 5 else None
+    wght = float(sys.argv[4]) if len(sys.argv) >= 5 and sys.argv[4] else None
+    features = parse_features(sys.argv[5]) if len(sys.argv) >= 6 else {}
     try:
-        glyphs = shape_uharfbuzz(font_path, text, size, wght)
+        glyphs = shape_uharfbuzz(font_path, text, size, wght, features)
         backend = "uharfbuzz"
     except Exception:
-        glyphs = shape_ctypes(font_path, text, size, wght)
+        glyphs = shape_ctypes(font_path, text, size, wght, features)
         backend = "ctypes"
     print(
         json.dumps(
