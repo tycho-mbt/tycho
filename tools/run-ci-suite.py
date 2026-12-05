@@ -44,6 +44,9 @@ RHI_EXAMPLES = [
     "rhi/2d-sdf-batch",
     "2d/showcase/native",
     "2d/svg-icons/native",
+    "2d/path-effects/native",
+    "2d/pathops-torture/native",
+    "2d/aa-probe",
     "ui/gallery/native",
 ]
 
@@ -62,6 +65,8 @@ DX12_RHI_EXAMPLES = [
     "rhi/3d-cube/native",
     "2d/svg-icons/native",
     "2d/showcase/native",
+    "2d/path-effects/native",
+    "2d/pathops-torture/native",
     "ui/touch-controls/native",
     "ui/gallery/native",
     "3d/hello/native",
@@ -98,6 +103,16 @@ WEBGPU_RHI_EXAMPLES = [
 WORD_FAIL = re.compile(r"\bFAIL\b")
 WORD_SKIP = re.compile(r"\bSKIP\b")
 VACUOUS_OK = re.compile(r"OK — 0 |commands=0 ")
+
+# Only link on Windows (same list as tools/build.py): these examples call
+# Vulkan accessors that `vulkan/structs_stub.c` emits only when
+# VK_USE_PLATFORM_WIN32_KHR is defined, which happens on Windows and nowhere
+# else. On other platforms build.py does not produce their binaries, so they
+# are skipped rather than counted as MISSING failures.
+WIN32_ONLY = (
+    "vulkan/win32-interop",
+    "dx12/vulkan-interop",
+)
 
 
 def discover_examples(root: pathlib.Path, mode: str) -> list[str]:
@@ -172,11 +187,16 @@ def main() -> int:
     passed = 0
     failed = 0
     skipped = 0
+    links_on_windows = sys.platform == "win32"
 
     for name in examples:
         short = name[:-len("/native")] if name.endswith("/native") else name
         if name in skip_set or short in skip_set or short.rsplit("/", 1)[-1] in skip_set:
             print(f"  SKIP     {name} (--skip)")
+            skipped += 1
+            continue
+        if not links_on_windows and (name in WIN32_ONLY or short in WIN32_ONLY):
+            print(f"  SKIP     {name} (win32-only: links only on Windows)")
             skipped += 1
             continue
         exe = build_dir / name / f"{name.rsplit('/', 1)[-1]}.exe"

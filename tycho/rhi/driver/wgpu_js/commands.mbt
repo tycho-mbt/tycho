@@ -299,11 +299,11 @@ fn WgpuJsDriver::bind_uniform_impl(
   offset : Int32,
   size : Int32,
 ) -> Unit {
-  let binding = slot_nonneg(slot)
   match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id), self.buffers.get(buf_id)) {
     (Some(c), Some(p), Some(b)) =>
       match p.compute {
         Some(_) => {
+          let binding = slot_nonneg(slot)
           c.cbinds[binding] = @wgpu.BindEntry::Buffer(
             binding,
             b.buffer,
@@ -313,6 +313,15 @@ fn WgpuJsDriver::bind_uniform_impl(
           c.cbinds_dirty = true
         }
         None => {
+          // Same slot-index convention as wgpu_native and Vulkan: the slot
+          // indexes the pipeline's resolved uniform bindings (runtime-effect
+          // bundles put the instance UBO at binding 4, not 0).
+          let s_idx = slot_nonneg(slot)
+          let binding = if s_idx < p.plan.uniform_bindings.length() {
+            p.plan.uniform_bindings[s_idx]
+          } else {
+            s_idx
+          }
           c.rbinds[binding] = @wgpu.BindEntry::Buffer(
             binding,
             b.buffer,
