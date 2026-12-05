@@ -267,17 +267,10 @@ fn WgpuJsDriver::bind_pipeline_impl(
   match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id)) {
     (Some(c), Some(p)) =>
       match p.compute {
-        Some(cp) => {
+        Some(_) => {
           c.cbinds.clear()
           c.cbinds_dirty = false
           c.cpipe = Some(p)
-          // A multi-stage compute frame binds several pipelines into one
-          // encoder; re-set the pipeline on the open pass so each dispatch
-          // runs its own stage (WebGPU orders draws within a pass).
-          match c.cpass {
-            Some(pass) => pass.set_pipeline(cp)
-            None => ()
-          }
         }
         None =>
           match (c.rpass, p.render) {
