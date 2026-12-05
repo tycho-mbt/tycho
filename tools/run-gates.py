@@ -54,6 +54,12 @@ EXAMPLES_2D = (
     "2d/msdf",
     "2d/clip-stress",
     "2d/damage-rect",
+    "2d/path-effects",
+    "2d/pathops-torture",
+    "2d/color-space",
+    "2d/blend-modes",
+    "2d/shaders-gallery",
+    "2d/runtime-effect",
 )
 
 EXAMPLES_3D = (

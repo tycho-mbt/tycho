@@ -28,17 +28,20 @@ MODULES = (
     "dx12",
 )
 
+# Cross-target examples are split into `scene.mbt` plus thin `native/`, `js/` and
+# `android/` executables, so the runnable entry is the `<name>/native` subpackage
+# (same convention as run-ci-suite.py). 2-level main packages keep bare paths.
 HEADLESS_EXAMPLES = (
-    "examples/rhi/triangle",
-    "examples/rhi/texture",
+    "examples/rhi/triangle/native",
+    "examples/rhi/texture/native",
     "examples/rhi/mrt-postprocess",
-    "examples/2d/showcase",
-    "examples/3d/showcase",
-    "examples/3d/skinning",
-    "examples/3d/morph",
-    "examples/3d/gltf",
-    "examples/general/3d-hud",
-    "examples/ui/gallery",
+    "examples/2d/showcase/native",
+    "examples/3d/showcase/native",
+    "examples/3d/skinning/native",
+    "examples/3d/morph/native",
+    "examples/3d/gltf/native",
+    "examples/general/3d-hud/native",
+    "examples/ui/gallery/native",
 )
 
 # Only buildable and runnable where the Win32 Vulkan structs exist.

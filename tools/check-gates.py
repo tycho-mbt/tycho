@@ -194,11 +194,11 @@ _LAYERS = (
 )
 
 _SOURCE_RULES = (
-    ("3d", r"@g2d|@ui\b|tycho_2d|tycho_ui", "references 2d/ui"),
-    ("geometry", r"@tycho\b|@g2d|@ui\b|create_buffer|create_texture|PipelineDesc",
+    ("3d", r"@t2d|@ui\b|tycho_2d|tycho_ui", "references 2d/ui"),
+    ("geometry", r"@tycho\b|@t2d|@ui\b|create_buffer|create_texture|PipelineDesc",
      "touches GPU/RHI concepts"),
     ("nurbs",
-     r"@tgeo|@tycho\b|@t3d|@g2d|@ui\b|@vk|@shader|tycho_geometry"
+     r"@tgeo|@tycho\b|@t3d|@t2d|@ui\b|@vk|@shader|tycho_geometry"
      r"|create_buffer|create_texture|PipelineDesc",
      "touches geometry/RHI/2d/ui (nurbs core must be math-only)"),
 )
