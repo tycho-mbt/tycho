@@ -154,12 +154,21 @@ fn find_memory_type(
   let props = @vk.VkPhysicalDeviceMemoryProperties::new()
   (ifn.vkGetPhysicalDeviceMemoryProperties)(phys, props)
   let count = props.get_memoryTypeCount().reinterpret_as_int()
+  // Among the types that satisfy the request, prefer the one backed by the
+  // largest heap. On discrete GPUs the first host-visible type is often the
+  // small device-local BAR aperture (a few hundred MiB); routing large
+  // host-visible allocations there exhausts it long before system RAM does.
   let mut found : Int? = None
+  let mut best_size : UInt64 = (0 : UInt64)
   for i = 0; i < count; i = i + 1 {
     if (type_bits & ((1 : UInt32) << i)) != (0 : UInt32) {
       if (props.get_memoryTypes_at(i).get_propertyFlags() & flags) == flags {
-        found = Some(i)
-        break
+        let heap = props.get_memoryTypes_at(i).get_heapIndex().reinterpret_as_int()
+        let size = props.get_memoryHeaps_at(heap).get_size()
+        if found is None || size > best_size {
+          found = Some(i)
+          best_size = size
+        }
       }
     }
   }

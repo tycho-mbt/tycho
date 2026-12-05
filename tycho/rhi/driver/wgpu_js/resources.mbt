@@ -364,6 +364,27 @@ fn WgpuJsDriver::create_graphics_pipeline_impl(
     }
   }
   let plan = @wgpu_common.plan_pipeline_bindings(desc)
+  // The desc's binding arrays come from SPIR-V reflection, whose binding
+  // numbers differ from the WGSL the browser actually compiles (the generator
+  // remaps them). Reflect the WGSL itself so texture slots resolve to the
+  // real `@group(0)` bindings, including sparse layouts like filter_arithmetic
+  // (textures at 0 and 2 with a storage buffer at 1).
+  let vb = @wgpu_common.reflect_wgsl_stage(vert_wgsl, 1)
+  let fb = @wgpu_common.reflect_wgsl_stage(frag_wgsl, 2)
+  let merged = @wgpu_common.merge_wgsl_bindings(vb, fb)
+  let t_list : Array[Int] = []
+  for b in merged {
+    if b.kind == 6 || b.kind == 7 || b.kind == 10 {
+      t_list.push(b.binding)
+    }
+  }
+  t_list.sort()
+  let wgsl_texture_bindings = FixedArray::makei(t_list.length(), fn(i) { t_list[i] })
+  let plan = {
+    ..plan,
+    texture_bindings: wgsl_texture_bindings,
+    texture_slots: wgsl_texture_bindings.length(),
+  }
   self.pipelines.insert({ render: Some(pipe), compute: None, plan })
 }
 

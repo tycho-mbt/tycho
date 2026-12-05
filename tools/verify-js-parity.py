@@ -208,7 +208,11 @@ def main() -> int:
     ap.add_argument("--all-runnable", action="store_true", help="Run all rhi/*, 2d/*, ui/* JS examples")
     ap.add_argument("--backend", default="", help="Native backend override (e.g. vulkan, webgpu)")
     ap.add_argument("--min-ssim", type=float, default=0.98)
-    ap.add_argument("--timeout-ms", type=int, default=25000)
+    # Generous ceiling: heavy 2D scenes (e.g. 2d/blend-modes' 29-mode grid)
+    # compile many pipeline variants on first draw under a software WebGPU
+    # renderer (SwiftShader), which can take ~2 minutes. Real GPUs finish in
+    # milliseconds, so the large default only matters on software renderers.
+    ap.add_argument("--timeout-ms", type=int, default=200000)
     ap.add_argument("--save-dir", default="", help="Optional directory to save native/js PNG pairs")
     args = ap.parse_args()
 
