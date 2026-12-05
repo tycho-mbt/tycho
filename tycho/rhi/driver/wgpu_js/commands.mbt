@@ -299,11 +299,11 @@ fn WgpuJsDriver::bind_uniform_impl(
   offset : Int32,
   size : Int32,
 ) -> Unit {
-  let binding = slot_nonneg(slot)
   match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id), self.buffers.get(buf_id)) {
     (Some(c), Some(p), Some(b)) =>
       match p.compute {
         Some(_) => {
+          let binding = slot_nonneg(slot)
           c.cbinds[binding] = @wgpu.BindEntry::Buffer(
             binding,
             b.buffer,
@@ -313,6 +313,15 @@ fn WgpuJsDriver::bind_uniform_impl(
           c.cbinds_dirty = true
         }
         None => {
+          // Same slot-index convention as wgpu_native and Vulkan: the slot
+          // indexes the pipeline's resolved uniform bindings (runtime-effect
+          // bundles put the instance UBO at binding 4, not 0).
+          let s_idx = slot_nonneg(slot)
+          let binding = if s_idx < p.plan.uniform_bindings.length() {
+            p.plan.uniform_bindings[s_idx]
+          } else {
+            s_idx
+          }
           c.rbinds[binding] = @wgpu.BindEntry::Buffer(
             binding,
             b.buffer,
@@ -374,7 +383,15 @@ fn WgpuJsDriver::bind_texture_impl(
   match (self.cmds.get(cmd_id), self.pipelines.get(pipe_id), self.textures.get(tex_id)) {
     (Some(c), Some(p), Some(t)) => {
       let s_idx = slot_nonneg(slot)
-      let tex_binding = p.plan.texture_base + s_idx
+      // Resolve through the pipeline's reflected texture bindings: sparse
+      // layouts (filter_arithmetic puts its two textures at 0 and 2 with a
+      // storage buffer at 1) are not contiguous from texture_base. Samplers
+      // stay contiguous from sampler_base.
+      let tex_binding = if s_idx < p.plan.texture_bindings.length() {
+        p.plan.texture_bindings[s_idx]
+      } else {
+        p.plan.texture_base + s_idx
+      }
       let sampler_binding = p.plan.sampler_base + s_idx
       c.rbinds[tex_binding] = @wgpu.BindEntry::TextureView(
         tex_binding,

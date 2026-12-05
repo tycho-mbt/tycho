@@ -23,15 +23,13 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-CASES = [
-    ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", ["fi", "ffi", "AV", "با", "שלום"]),
-    (
-        "/usr/share/fonts/truetype/lohit-devanagari/Lohit-Devanagari.ttf",
-        ["नमस्ते", "कि", "स्ते"],
-    ),
-]
+DEJAVU = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+LOHIT = "/usr/share/fonts/truetype/lohit-devanagari/Lohit-Devanagari.ttf"
+NOTO_ARABIC = os.path.join(ROOT, "testdata", "fonts", "NotoNaskhArabic-Regular.ttf")
+LOMA = "/usr/share/fonts/truetype/tlwg/Loma.ttf"
+UBUNTU = "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf"
 
-# M8.5.3 reordering/reph gaps are visible here; not part of the default gate.
+# M5: complex Devanagari conjuncts / Reph are part of the default gate.
 EXTRA_DEVA = [
     "कर्म",
     "श्रद्धा",
@@ -43,6 +41,20 @@ EXTRA_DEVA = [
     "ज्ञान",
     "द्वार",
     "स्त्री",
+]
+
+# Each case: (font, texts, feature_spec). feature_spec is "tag=value,...".
+CASES = [
+    (DEJAVU, ["fi", "ffi", "AV", "با", "שלום"], ""),
+    (LOHIT, ["नमस्ते", "कि", "स्ते"] + EXTRA_DEVA, ""),
+    # Arabic with vowel marks (ccmp decomposition + joining + mark clusters).
+    (NOTO_ARABIC, ["بِسْمِ", "كَتَبَ", "نَعْبُدُ"], ""),
+    # Thai tone/vowel stacking (mark cluster merging).
+    (LOMA, ["กี่ปี", "ไทย"], ""),
+    # Latin OpenType feature toggles.
+    (UBUNTU, ["1234567890"], "tnum=1"),
+    (UBUNTU, ["Hello"], "ss01=1"),
+    (DEJAVU, ["fi", "ffi"], "liga=0"),
 ]
 
 
@@ -62,19 +74,21 @@ def utf8_to_cp_clusters(text: str) -> dict[int, int]:
     return mapping
 
 
-def compare(dump: str, font: str, text: str, size: str = "48", weight: str | None = None) -> dict:
+def compare(dump: str, font: str, text: str, size: str = "48", weight: str | None = None, features: str = "") -> dict:
     """Shape one string with the example and with HarfBuzz, and diff them."""
-    ours_cmd = [dump, font, text, size]
-    ref_cmd = [sys.executable, os.path.join(ROOT, "tools", "hb-reference.py"), font, text, size]
-    if weight is not None:
-        ours_cmd.append(weight)
-        ref_cmd.append(weight)
+    ours_cmd = [dump, font, text, size, weight or "", features]
+    ref_cmd = [sys.executable, os.path.join(ROOT, "tools", "hb-reference.py"), font, text, size, weight or "", features]
 
     ours = run_json(ours_cmd)
     ref = run_json(ref_cmd)
     a = ours["glyphs"]
     b = ref["glyphs"]
     clusters = utf8_to_cp_clusters(text)
+
+    # Whitespace is not emitted as a placed glyph by Paragraph; drop the
+    # matching HarfBuzz space glyphs so counts compare like-for-like.
+    ws_idx = {i for i, ch in enumerate(text) if ch.isspace()}
+    b = [y for y in b if clusters.get(y["cluster"], -1) not in ws_idx]
 
     ok = len(a) == len(b)
     diffs = []
@@ -115,7 +129,7 @@ def parse_flag(argv: list[str], name: str) -> str | None:
 USAGE = (
     "usage: shape-corpus.py <shape-dump.exe> [--extended]\n"
     "       shape-corpus.py <shape-dump.exe> --font <font.ttf> --text <text> "
-    "[--size 48] [--weight <wght>]"
+    "[--size 48] [--weight <wght>] [--features tag=val,...]"
 )
 
 
@@ -137,28 +151,27 @@ def main() -> int:
             text,
             parse_flag(sys.argv, "--size") or "48",
             parse_flag(sys.argv, "--weight"),
+            parse_flag(sys.argv, "--features") or "",
         )
         print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
         return 0 if result["ok"] else 1
 
-    cases = list(CASES)
-    if "--extended" in sys.argv:
-        cases[-1] = (cases[-1][0], cases[-1][1] + EXTRA_DEVA)
-
+    # EXTRA_DEVA is already part of the default gate; --extended is accepted
+    # for backward compatibility but adds nothing.
     failed = []
     passed = 0
-    for case_font, texts in cases:
+    for case_font, texts, feats in CASES:
         if not os.path.exists(case_font):
             print(f"skip missing font {case_font}")
             continue
         for case_text in texts:
-            result = compare(dump, case_font, case_text)
+            result = compare(dump, case_font, case_text, features=feats)
             if result["ok"]:
                 passed += 1
             else:
                 failed.append((case_font, case_text))
                 print(
-                    f"FAIL {os.path.basename(case_font)} {case_text!r}: "
+                    f"FAIL {os.path.basename(case_font)} {case_text!r} [{feats}]: "
                     f"{json.dumps(result, ensure_ascii=False, separators=(',', ':'))}"
                 )
 
